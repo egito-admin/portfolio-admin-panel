@@ -17,8 +17,10 @@ const spaFallback = (): Plugin => ({
 });
 
 export default defineConfig(({ command, isPreview }) => ({
-  // Served at roger-egito.github.io/admin/ once deployed. Locally it runs at the root.
-  base: command === 'build' || isPreview ? '/admin/' : '/',
+  // Served at egito-admin.github.io/<repository>/ once deployed, its own origin, apart from
+  // the portfolio and Wander. The deploy workflow passes the repository's exact name, since
+  // that part of the URL is case-sensitive. Locally it runs at the root.
+  base: command === 'build' || isPreview ? (process.env.BASE_PATH ?? '/portfolio-admin-panel/') : '/',
   plugins: [react(), spaFallback()],
   // 5173 is the address Supabase sign-in and the portfolio function already accept from
   // a local run (Wander uses it too, so the two don't run at the same time).

@@ -1,0 +1,238 @@
+/**
+ * The site as the panel edits it: the files on the working branch (draft, once it
+ * exists), with everyone's saved changes laid over them. Every screen reads files through
+ * here, so a change saved on one shows on the others, and a file saved back to exactly
+ * what the branch has stops counting as a change.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  discardChange,
+  loadChanges,
+  loadContent,
+  saveChange,
+  saveUpload,
+  uploadUrl,
+  type Change,
+  type Content,
+} from './api.ts';
+import { REPO } from './config.ts';
+import { GAMES_DIR, ORDER_PATH, gameOf, pagePath } from './content/paths.ts';
+import { checkBody, type Problem } from './content/body.ts';
+import { loadSchema, type Schema } from './content/schema.ts';
+
+interface Workspace {
+  loading: boolean;
+  error: string | null;
+  content: Content | null;
+  changes: Change[];
+  schema: Schema | null;
+  schemaError: string | null;
+  reload: () => Promise<void>;
+  /** The file's text with saved changes applied: undefined when it doesn't exist. */
+  textOf: (path: string) => string | undefined;
+  /** True when the path exists, as a file on the branch or a saved upload, and isn't deleted. */
+  exists: (path: string) => boolean;
+  changeOf: (path: string) => Change | undefined;
+  saveText: (path: string, text: string) => Promise<void>;
+  upload: (path: string, file: Blob, contentType: string) => Promise<void>;
+  remove: (paths: string[]) => Promise<void>;
+  discard: (change: Change) => Promise<void>;
+  /** The games in their order, as the site will list them. */
+  order: () => string[];
+  /** Pictures and clips in a game's folder, as paths relative to src/content/games/. */
+  mediaIn: (slug: string) => string[];
+  /** A URL that shows a picture or clip, committed or still waiting in the bucket. */
+  urlOf: (path: string) => Promise<string | null>;
+  /**
+   * The tag problems in a write-up (a page's body, as the editor shows it), checked
+   * against the site's sections and the files that exist with saved changes applied.
+   */
+  checkWriteUp: (body: string) => Problem[];
+}
+
+const WorkspaceContext = createContext<Workspace | null>(null);
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [content, setContent] = useState<Content | null>(null);
+  const [changes, setChanges] = useState<Change[]>([]);
+  const [schema, setSchema] = useState<Schema | null>(null);
+  const [schemaError, setSchemaError] = useState<string | null>(null);
+  const signed = useRef(new Map<string, string>());
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [nextContent, nextChanges] = await Promise.all([loadContent(), loadChanges()]);
+      setContent(nextContent);
+      setChanges(nextChanges);
+      setError(null);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setLoading(false);
+    }
+    loadSchema().then(
+      (next) => {
+        setSchema(next);
+        setSchemaError(null);
+      },
+      (failure: Error) => setSchemaError(failure.message),
+    );
+  }, []);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const files = useMemo(() => new Map((content?.files ?? []).map((file) => [file.path, file])), [content]);
+  const media = useMemo(() => new Map((content?.media ?? []).map((file) => [file.path, file])), [content]);
+  const byPath = useMemo(() => new Map(changes.map((change) => [change.path, change])), [changes]);
+
+  const changeOf = useCallback((path: string) => byPath.get(path), [byPath]);
+  const shaOf = useCallback((path: string) => files.get(path)?.sha ?? media.get(path)?.sha ?? null, [files, media]);
+
+  const textOf = useCallback(
+    (path: string) => {
+      const change = byPath.get(path);
+      if (change?.kind === 'delete') return undefined;
+      if (change?.kind === 'text') return change.content ?? '';
+      return files.get(path)?.content;
+    },
+    [byPath, files],
+  );
+
+  const exists = useCallback(
+    (path: string) => {
+      const change = byPath.get(path);
+      if (change) return change.kind !== 'delete';
+      return files.has(path) || media.has(path);
+    },
+    [byPath, files, media],
+  );
+
+  /** Puts a change in the local list right away, ahead of the database answering. */
+  const putLocal = (path: string, change: Change | null) =>
+    setChanges((list) => {
+      const rest = list.filter((item) => item.path !== path);
+      return change ? [...rest, change] : rest;
+    });
+
+  const baseOf = useCallback((path: string) => (byPath.has(path) ? byPath.get(path)!.baseSha : shaOf(path)), [byPath, shaOf]);
+
+  const saveText = useCallback(
+    async (path: string, text: string) => {
+      const existing = byPath.get(path);
+      // Back to exactly what the branch has: no longer a change.
+      if (files.get(path)?.content === text) {
+        if (existing) {
+          putLocal(path, null);
+          await discardChange(existing);
+        }
+        return;
+      }
+      const base = baseOf(path);
+      putLocal(path, { path, kind: 'text', content: text, baseSha: base, updatedBy: existing?.updatedBy ?? null, updatedAt: new Date().toISOString() });
+      await saveChange(path, 'text', text, base);
+    },
+    [byPath, files, baseOf],
+  );
+
+  const upload = useCallback(
+    async (path: string, file: Blob, contentType: string) => {
+      const base = baseOf(path);
+      await saveUpload(path, file, contentType, base);
+      signed.current.delete(path);
+      putLocal(path, { path, kind: 'file', content: null, baseSha: base, updatedBy: null, updatedAt: new Date().toISOString() });
+    },
+    [baseOf],
+  );
+
+  const remove = useCallback(
+    async (paths: string[]) => {
+      for (const path of paths) {
+        const existing = byPath.get(path);
+        if (!shaOf(path)) {
+          // Never committed: dropping the saved change is the whole deletion.
+          if (existing) {
+            putLocal(path, null);
+            await discardChange(existing);
+          }
+          continue;
+        }
+        const base = baseOf(path);
+        putLocal(path, { path, kind: 'delete', content: null, baseSha: base, updatedBy: null, updatedAt: new Date().toISOString() });
+        await saveChange(path, 'delete', null, base);
+      }
+    },
+    [byPath, shaOf, baseOf],
+  );
+
+  const discard = useCallback(async (change: Change) => {
+    putLocal(change.path, null);
+    await discardChange(change);
+  }, []);
+
+  const order = useCallback(() => {
+    const text = textOf(ORDER_PATH);
+    let list: string[] = [];
+    try {
+      list = text ? (JSON.parse(text) as string[]) : [];
+    } catch {
+      list = [];
+    }
+    return list.filter((slug) => exists(pagePath(slug)));
+  }, [textOf, exists]);
+
+  const mediaIn = useCallback(
+    (slug: string) => {
+      const prefix = `${GAMES_DIR}/${slug}/`;
+      const paths = new Set([...media.keys()].filter((path) => path.startsWith(prefix)));
+      for (const change of changes) {
+        if (!change.path.startsWith(prefix)) continue;
+        if (change.kind === 'file') paths.add(change.path);
+        if (change.kind === 'delete') paths.delete(change.path);
+      }
+      return [...paths].filter((path) => gameOf(path) === slug).map((path) => path.slice(GAMES_DIR.length + 1)).sort();
+    },
+    [media, changes],
+  );
+
+  const urlOf = useCallback(
+    async (path: string) => {
+      if (byPath.get(path)?.kind === 'file') {
+        const cached = signed.current.get(path);
+        if (cached) return cached;
+        const url = await uploadUrl(path);
+        if (url) signed.current.set(path, url);
+        return url;
+      }
+      if (!content || !shaOf(path)) return null;
+      return `https://raw.githubusercontent.com/${REPO}/${content.branch}/${path}`;
+    },
+    [byPath, content, shaOf],
+  );
+
+  const checkWriteUp = useCallback(
+    (body: string) =>
+      checkBody(body, {
+        // Without the site's schema, any section passes, and the build check catches the rest.
+        sections: schema?.workSections.map((section) => section.id),
+        mediaExists: (media) => exists(`${GAMES_DIR}/${media}`),
+      }),
+    [schema, exists],
+  );
+
+  const value = useMemo(
+    () => ({ loading, error, content, changes, schema, schemaError, reload, textOf, exists, changeOf, saveText, upload, remove, discard, order, mediaIn, urlOf, checkWriteUp }),
+    [loading, error, content, changes, schema, schemaError, reload, textOf, exists, changeOf, saveText, upload, remove, discard, order, mediaIn, urlOf, checkWriteUp],
+  );
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+}
+
+export function useWorkspace() {
+  const state = useContext(WorkspaceContext);
+  if (!state) throw new Error('useWorkspace needs a <WorkspaceProvider> above it');
+  return state;
+}

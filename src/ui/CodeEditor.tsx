@@ -1,0 +1,174 @@
+/**
+ * The write-up's text, in CodeMirror: Markdown with its tags highlighted, the panel's own
+ * undo history, problems underlined in the text, and the calls the rest of the editor
+ * needs to move the cursor and change text from outside (the toolbar, the popovers, a
+ * click in the preview).
+ *
+ * The editor keeps its own copy of the text. Every change is reported through onChange,
+ * and a change from outside goes in through setText as the smallest edit that turns one
+ * text into the other, so the cursor stays put and Ctrl+Z still takes it back.
+ */
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { markdown } from '@codemirror/lang-markdown';
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { EditorSelection, EditorState } from '@codemirror/state';
+import { drawSelection, EditorView, keymap, lineNumbers, type KeyBinding } from '@codemirror/view';
+import { tags } from '@lezer/highlight';
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import type { Problem } from '../content/body.ts';
+
+export interface CodeEditorHandle {
+  text: () => string;
+  selection: () => { start: number; end: number };
+  /** Replaces a range and selects part of the new text, given relative to its start. */
+  replace: (from: number, to: number, insert: string, select?: [number, number]) => void;
+  /** Turns the text into `next` with the smallest edit, keeping the cursor where it was. */
+  setText: (next: string) => void;
+  /** Puts the cursor at a position, in the middle of the box, and focuses it. */
+  goTo: (position: number) => void;
+  /** Where a 1-based line starts. */
+  lineStart: (line: number) => number;
+  focus: () => void;
+}
+
+interface Props {
+  ref?: Ref<CodeEditorHandle>;
+  value: string;
+  onChange: (value: string) => void;
+  problems: Problem[];
+  /** The cursor landed somewhere by a click or a tap: its 1-based line and position. */
+  onPointer?: (line: number, position: number) => void;
+  /** Extra keys, like Ctrl+B for bold. */
+  keys?: KeyBinding[];
+}
+
+/** Colors on the panel's dark background. Tags stand out from text, and Markdown marks fade. */
+const highlight = HighlightStyle.define([
+  { tag: tags.heading, color: '#ffffff', fontWeight: '700' },
+  { tag: tags.strong, color: '#ffffff', fontWeight: '700' },
+  { tag: tags.emphasis, fontStyle: 'italic' },
+  { tag: tags.link, color: '#78a9ff' },
+  { tag: tags.url, color: '#6f8fbf' },
+  { tag: tags.processingInstruction, color: '#7a7a7a' },
+  { tag: tags.list, color: '#e4e4e4' },
+  { tag: tags.tagName, color: '#78a9ff', fontWeight: '600' },
+  { tag: tags.angleBracket, color: '#5b7bb0' },
+  { tag: tags.attributeName, color: '#d4a6ff' },
+  { tag: tags.attributeValue, color: '#9ccc8a' },
+  { tag: tags.string, color: '#9ccc8a' },
+]);
+
+const theme = EditorView.theme(
+  {
+    '&': { height: '100%', backgroundColor: '#0e0e0e', color: '#e4e4e4', fontSize: '14px' },
+    '.cm-scroller': { fontFamily: "ui-monospace, 'Cascadia Mono', Consolas, monospace", lineHeight: '1.6' },
+    '.cm-content': { padding: '0.5rem 0', caretColor: '#78a9ff' },
+    '.cm-gutters': { backgroundColor: '#0e0e0e', color: '#555', border: 'none' },
+    '&.cm-focused': { outline: '2px solid #78a9ff', outlineOffset: '-1px' },
+    '&.cm-focused .cm-cursor': { borderLeftColor: '#78a9ff' },
+    '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'rgb(120 169 255 / 0.28) !important' },
+  },
+  { dark: true },
+);
+
+const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
+  problems
+    .filter((problem) => problem.line <= state.doc.lines)
+    .map((problem) => {
+      const line = state.doc.line(problem.line);
+      return { from: line.from, to: line.to, severity: problem.severity, message: problem.message };
+    });
+
+export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = [] }: Props) {
+  const holder = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  // The latest callbacks, read by the editor's listeners, which are set up once.
+  const latest = useRef({ onChange, onPointer });
+  latest.current = { onChange, onPointer };
+
+  useEffect(() => {
+    const editor = new EditorView({
+      parent: holder.current!,
+      state: EditorState.create({
+        doc: value,
+        extensions: [
+          lineNumbers(),
+          history(),
+          drawSelection(),
+          EditorView.lineWrapping,
+          markdown(),
+          syntaxHighlighting(highlight),
+          theme,
+          keymap.of([...keys, ...defaultKeymap, ...historyKeymap]),
+          EditorView.contentAttributes.of({ 'aria-label': 'Write-up', spellcheck: 'true', autocapitalize: 'sentences' }),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) latest.current.onChange(update.state.doc.toString());
+            if (update.selectionSet && update.transactions.some((transaction) => transaction.isUserEvent('select.pointer'))) {
+              const head = update.state.selection.main.head;
+              latest.current.onPointer?.(update.state.doc.lineAt(head).number, head);
+            }
+          }),
+        ],
+      }),
+    });
+    view.current = editor;
+    return () => {
+      editor.destroy();
+      view.current = null;
+    };
+    // The editor is made once. Later values come in through the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** The smallest edit from the editor's text to `next`: what differs between the shared start and end. */
+  const setText = (next: string) => {
+    const editor = view.current;
+    if (!editor) return;
+    const current = editor.state.doc.toString();
+    if (current === next) return;
+    let start = 0;
+    while (start < current.length && start < next.length && current[start] === next[start]) start++;
+    let end = 0;
+    while (end < current.length - start && end < next.length - start && current[current.length - 1 - end] === next[next.length - 1 - end]) end++;
+    editor.dispatch({ changes: { from: start, to: current.length - end, insert: next.slice(start, next.length - end) } });
+  };
+
+  // A value from outside that isn't what the editor holds, like a page opened again.
+  useEffect(() => {
+    setText(value);
+  }, [value]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (editor) editor.dispatch(setDiagnostics(editor.state, toDiagnostics(editor.state, problems)));
+  }, [problems]);
+
+  useImperativeHandle(ref, () => ({
+    text: () => view.current?.state.doc.toString() ?? '',
+    selection: () => {
+      const main = view.current!.state.selection.main;
+      return { start: main.from, end: main.to };
+    },
+    replace: (from, to, insert, select) => {
+      const editor = view.current!;
+      const [start, end] = select ?? [insert.length, insert.length];
+      editor.dispatch({ changes: { from, to, insert }, selection: EditorSelection.range(from + start, from + end), scrollIntoView: true, userEvent: 'input' });
+      editor.focus();
+    },
+    setText,
+    goTo: (position) => {
+      const editor = view.current!;
+      const at = Math.min(position, editor.state.doc.length);
+      editor.dispatch({ selection: EditorSelection.cursor(at), effects: EditorView.scrollIntoView(at, { y: 'center' }) });
+      editor.focus();
+    },
+    lineStart: (line) => {
+      const doc = view.current!.state.doc;
+      return doc.line(Math.max(1, Math.min(line, doc.lines))).from;
+    },
+    focus: () => view.current?.focus(),
+  }));
+
+  return <div ref={holder} className="code-editor" />;
+}

@@ -1,0 +1,202 @@
+/**
+ * The write-up as the site will draw it, in a frame of its own so the site's stylesheet
+ * and the panel's never touch. It redraws a moment after typing stops.
+ *
+ * The frame is laid out at a real page width and scaled to fit the column, because the
+ * site's stylesheet decides the layout from the frame's width: drawn at the column's own
+ * width, which is often under the site's 768px breakpoint, every picture would stack
+ * above its text, and the sides being edited wouldn't show.
+ *
+ * Every paragraph, picture and section in it carries the line it starts on in the editor
+ * (data-line, from preview.ts). That's how a click here finds its text, and how the editor
+ * asks for the part its cursor is in to be shown.
+ */
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import type { Block } from '../content/mdx.ts';
+import { GAMES_DIR } from '../content/paths.ts';
+import { mediaPaths, previewDocument } from '../content/preview.ts';
+import { useWorkspace } from '../workspace.tsx';
+
+/** The article's width on a desktop screen (856px) plus the preview's padding on each side. */
+const WIDTHS = { desktop: 896, phone: 390 } as const;
+type Mode = keyof typeof WIDTHS;
+
+export interface PreviewHandle {
+  /** Scrolls the part that starts at or before a 1-based line to the middle, and blinks it if asked. */
+  reveal: (line: number, flash: boolean) => void;
+  /** Where a picture or section heading on a 1-based line sits, in the window's coordinates. */
+  rectOf: (line: number) => DOMRect | null;
+}
+
+interface Props {
+  ref?: Ref<PreviewHandle>;
+  blocks: Block[];
+  sections: { id: string; label: string }[];
+  initialMode?: Mode;
+  /** A click on text: its element's 1-based line, and its text up to the click. */
+  onPickText?: (line: number, before: string) => void;
+  /** A click on a picture or clip: its tag's 1-based line. */
+  onPickMedia?: (line: number) => void;
+  /** A click on a section's heading: its tag's 1-based line. */
+  onPickSection?: (line: number) => void;
+  /** The view moved or redrew, so anything placed next to it should look again. */
+  onViewChange?: () => void;
+}
+
+/** The text of `element` from its start to a point inside it. */
+function textBefore(element: Element, node: Node, offset: number): string {
+  const range = element.ownerDocument.createRange();
+  range.setStart(element, 0);
+  range.setEnd(node, offset);
+  return range.toString();
+}
+
+/** The text node and offset under a point, in either browser's way of asking. */
+function caretAt(doc: Document, x: number, y: number): { node: Node; offset: number } | null {
+  const withPosition = doc as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+  if (withPosition.caretPositionFromPoint) {
+    const position = withPosition.caretPositionFromPoint(x, y);
+    return position ? { node: position.offsetNode, offset: position.offset } : null;
+  }
+  const range = doc.caretRangeFromPoint?.(x, y);
+  return range ? { node: range.startContainer, offset: range.startOffset } : null;
+}
+
+export function Preview({ ref, blocks, sections, initialMode = 'desktop', onPickText, onPickMedia, onPickSection, onViewChange }: Props) {
+  const { urlOf } = useWorkspace();
+  const [doc, setDoc] = useState('');
+  const [mode, setMode] = useState<Mode>(initialMode);
+  // A window turned or resized across the phone width starts over from its default.
+  useEffect(() => setMode(initialMode), [initialMode]);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const frame = useRef<HTMLIFrameElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+  const scroll = useRef(0);
+  const latest = useRef({ onPickText, onPickMedia, onPickSection, onViewChange });
+  latest.current = { onPickText, onPickMedia, onPickSection, onViewChange };
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const paths = [...new Set(mediaPaths(blocks))];
+      const urls = new Map(await Promise.all(paths.map(async (path) => [path, await urlOf(`${GAMES_DIR}/${path}`)] as const)));
+      if (!cancelled) {
+        scroll.current = frame.current?.contentWindow?.scrollY ?? 0;
+        setDoc(previewDocument(blocks, urls, new Map(sections.map((section) => [section.id, section.label]))));
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [blocks, sections, urlOf]);
+
+  useLayoutEffect(() => {
+    const element = holder.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    latest.current.onViewChange?.();
+  }, [box, mode]);
+
+  const width = WIDTHS[mode];
+  const scale = box.width ? Math.min(1, box.width / width) : 1;
+
+  /** The element for a line: the last one starting at or before it, the innermost on a tie. */
+  const elementFor = (line: number) => {
+    const page = frame.current?.contentDocument;
+    if (!page) return null;
+    let best: HTMLElement | null = null;
+    let bestLine = 0;
+    for (const element of page.querySelectorAll<HTMLElement>('[data-line]')) {
+      const start = Number(element.dataset.line);
+      if (start <= line && start >= bestLine) {
+        best = element;
+        bestLine = start;
+      }
+    }
+    return best;
+  };
+
+  useImperativeHandle(ref, () => ({
+    reveal: (line, flash) => {
+      const element = elementFor(line);
+      const view = frame.current?.contentWindow;
+      if (!element || !view) return;
+      const rect = element.getBoundingClientRect();
+      // Centered when it fits, otherwise its top at the top. scrollIntoView would scroll the
+      // panel's own page too, since the frame shares its origin.
+      const top = rect.height < view.innerHeight ? rect.top + view.scrollY - (view.innerHeight - rect.height) / 2 : rect.top + view.scrollY - 16;
+      view.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      if (flash) {
+        for (const done of element.ownerDocument.querySelectorAll('.sync-flash')) done.classList.remove('sync-flash');
+        void element.offsetWidth;
+        element.classList.add('sync-flash');
+      }
+    },
+    rectOf: (line) => {
+      const element = elementFor(line);
+      const iframe = frame.current;
+      if (!element || !iframe || Number(element.dataset.line) !== line) return null;
+      const part = element.querySelector(':scope > figure, :scope > summary') ?? element;
+      const inner = part.getBoundingClientRect();
+      const outer = iframe.getBoundingClientRect();
+      return new DOMRect(outer.left + inner.left * scale, outer.top + inner.top * scale, inner.width * scale, inner.height * scale);
+    },
+  }));
+
+  /** Wires the freshly drawn page's clicks and scrolling to the editor. */
+  const onLoad = () => {
+    const view = frame.current?.contentWindow;
+    const page = frame.current?.contentDocument;
+    if (!view || !page) return;
+    // Keeps the reader's place when the preview redraws after an edit.
+    view.scrollTo(0, scroll.current);
+    view.addEventListener('scroll', () => latest.current.onViewChange?.(), { passive: true });
+    page.addEventListener('click', (event) => {
+      const target = event.target as Element;
+      // Links and the sections' open-and-close stay put: a click here is for editing.
+      if (target.closest('a, summary, button')) event.preventDefault();
+      const media = target.closest('figure')?.closest<HTMLElement>('.media-block[data-line]');
+      if (media) return latest.current.onPickMedia?.(Number(media.dataset.line));
+      const section = target.closest('summary')?.closest<HTMLElement>('details[data-line]');
+      if (section) return latest.current.onPickSection?.(Number(section.dataset.line));
+      const text = target.closest<HTMLElement>('[data-line]');
+      if (!text) return;
+      const caret = caretAt(page, event.clientX, event.clientY);
+      const before = caret && text.contains(caret.node) ? textBefore(text, caret.node, caret.offset) : '';
+      latest.current.onPickText?.(Number(text.dataset.line), before);
+    });
+    latest.current.onViewChange?.();
+  };
+
+  return (
+    <div className="preview">
+      <div className="preview-modes" role="radiogroup" aria-label="Preview width">
+        {(Object.keys(WIDTHS) as Mode[]).map((option) => (
+          <button key={option} type="button" role="radio" aria-checked={mode === option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
+            {option === 'desktop' ? 'Desktop' : 'Phone'}
+          </button>
+        ))}
+      </div>
+      <div ref={holder} className="preview-box">
+        <iframe
+          ref={frame}
+          title="Preview"
+          srcDoc={doc}
+          style={{
+            width,
+            height: box.height / scale,
+            transform: `scale(${scale})`,
+            marginLeft: Math.max(0, (box.width - width * scale) / 2),
+          }}
+          onLoad={onLoad}
+        />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,54 @@
+/**
+ * Where things live in the portfolio repo, and who may change them. The same rules as
+ * the portfolio function (egito-backend: supabase/functions/portfolio/logic.ts) and the
+ * database's portfolio_path_role(). The panel only uses them to decide what to show: the
+ * database refuses anything outside them on save.
+ */
+export const ROLES = ['owner', 'admin', 'moderator', 'editor'] as const;
+export type Role = (typeof ROLES)[number];
+
+const RANK: Record<Role, number> = { owner: 4, admin: 3, moderator: 2, editor: 1 };
+export const atLeast = (role: Role | null, least: Role) => role !== null && RANK[role] >= RANK[least];
+export const isRole = (value: unknown): value is Role => (ROLES as readonly unknown[]).includes(value);
+
+export const GAMES_DIR = 'src/content/games';
+export const ORDER_PATH = `${GAMES_DIR}/order.json`;
+export const THEME_PATH = 'src/config/theme.json';
+export const SITE_PATH = 'src/config/site.json';
+export const CVS_PATH = 'src/config/cvs.json';
+export const BANNER_PATH = 'src/assets/banner.webp';
+
+export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const GAME_FILE = /^src\/content\/games\/([a-z0-9]+(?:-[a-z0-9]+)*)\.(?:mdx|webp|mp4)$/;
+const GAME_MEDIA = /^src\/content\/games\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[a-z0-9]+(?:[_-][a-z0-9]+)*\.(?:webp|mp4)$/;
+
+/** A game's page, the .mdx file that holds its details and write-up. */
+export const GAME_PAGE = /^src\/content\/games\/[a-z0-9]+(?:-[a-z0-9]+)*\.mdx$/;
+export const pagePath = (slug: string) => `${GAMES_DIR}/${slug}.mdx`;
+export const coverPath = (slug: string) => `${GAMES_DIR}/${slug}.webp`;
+export const hoverClipPath = (slug: string) => `${GAMES_DIR}/${slug}.mp4`;
+export const mediaPath = (slug: string, file: string) => `${GAMES_DIR}/${slug}/${file}`;
+
+/** The game a repo path belongs to, or null. */
+export const gameOf = (path: string) => GAME_FILE.exec(path)?.[1] ?? GAME_MEDIA.exec(path)?.[1] ?? null;
+
+/** A media path as written in a <Media> tag: relative to src/content/games/. */
+export const inGames = (path: string) => path.slice(GAMES_DIR.length + 1);
+
+/**
+ * A file name the repo accepts for a picture or clip: lowercase words joined by dashes,
+ * with the extension it will be saved as.
+ */
+export function mediaFileName(original: string, extension: 'webp' | 'mp4'): string {
+  const stem = original
+    .replace(/\.[^.]+$/, '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `${stem || 'media'}.${extension}`;
+}
+
+/** A slug from a title: "BLINC: Requiem" -> "blinc-requiem". */
+export const slugFrom = (title: string) => mediaFileName(title, 'webp').replace(/\.webp$/, '');

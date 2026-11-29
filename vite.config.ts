@@ -1,0 +1,26 @@
+import { copyFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import react from '@vitejs/plugin-react';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * GitHub Pages answers any path it has no file for with 404.html. A copy of the app there
+ * means a link straight into the panel loads it instead of GitHub's error page.
+ */
+const spaFallback = (): Plugin => ({
+  name: 'admin-404',
+  apply: 'build',
+  closeBundle() {
+    const dist = resolve(import.meta.dirname, 'dist');
+    copyFileSync(resolve(dist, 'index.html'), resolve(dist, '404.html'));
+  },
+});
+
+export default defineConfig(({ command, isPreview }) => ({
+  // Served at roger-egito.github.io/admin/ once deployed. Locally it runs at the root.
+  base: command === 'build' || isPreview ? '/admin/' : '/',
+  plugins: [react(), spaFallback()],
+  // 5173 is the address Supabase sign-in and the portfolio function already accept from
+  // a local run (Wander uses it too, so the two don't run at the same time).
+  server: { port: 5173, strictPort: true },
+}));

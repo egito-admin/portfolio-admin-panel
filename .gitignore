@@ -1,0 +1,20 @@
+node_modules/
+dist/
+
+# Environment files: only the committed .env.development, which holds no secrets.
+.env
+.env.local
+.env.*.local
+
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Working notes between Roger and Claude. Reports asked for under docs/ are committed.
+docs/*-notes.md
+
+# Claude Code: project notes and local settings.
+CLAUDE.md
+CLAUDE.local.md
+.claude/

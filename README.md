@@ -8,6 +8,19 @@ Sign-in is Google through the Supabase project shared with Wander, but portfolio
 in their own table (`portfolio_members`, in [egito-backend](https://github.com/Roger-Egito/egito-backend)),
 so a Wander admin has no say here, and the other way round.
 
+It lives at [egito-admin.github.io/portfolio-admin-panel](https://egito-admin.github.io/portfolio-admin-panel/),
+on purpose not under roger-egito.github.io. Browsers keep each origin's storage apart, so
+nothing running on the portfolio or on Wander can read the panel's sign-in.
+`roger-egito.github.io/admin/` redirects here.
+
+## Deploying
+
+Every push to `main` type checks, tests, builds and publishes to GitHub Pages
+(`.github/workflows/deploy.yml`). Pages has to be set to "GitHub Actions" in the repository's
+settings once. Supabase Auth's redirect URLs need `https://egito-admin.github.io/portfolio-admin-panel/**`,
+and the portfolio Edge Function only answers browsers from `https://egito-admin.github.io`
+and `http://localhost:5173`.
+
 ## Running it
 
 Node 24 or newer.
@@ -35,9 +48,11 @@ npm run dev        # http://localhost:4321, which .env.development points at
 1. **Edits save themselves** to a shared list of changes in the database a moment after
    you stop typing. Closing the tab loses nothing, and everyone with access sees the same
    list.
-2. **Commit to draft** (Changes page) sends every saved change to the `draft` branch as one
-   commit, through the portfolio Edge Function, which holds the GitHub token. GitHub then
-   builds the site on that commit and the Changes page shows whether it passed.
+2. **Commit to draft** (Changes page) sends the ticked changes to the `draft` branch as one
+   commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
+   change shows its diff. A game's files are ticked together, and a new or deleted game goes
+   with the game list, so a commit of only some changes still builds. GitHub then builds
+   the site on that commit and the Changes page shows whether it passed.
 3. **Looking at it:** pull `draft` and run `npm run dev` in the portfolio.
 
 Nothing here touches `main` or the live site.

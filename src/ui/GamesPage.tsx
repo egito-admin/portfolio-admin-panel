@@ -6,13 +6,15 @@
 import { useEffect, useState } from 'react';
 import { loadDeletions, restoreGame, type Deletion } from '../api.ts';
 import { toWebp } from '../content/images.ts';
-import { readFields, splitMdx } from '../content/mdx.ts';
+import { pageTitle } from '../content/mdx.ts';
 import { GAMES_DIR, ORDER_PATH, SLUG, coverPath, gameOf, pagePath, slugFrom } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { useConfirm } from './Confirm.tsx';
 
 const formatOrder = (order: string[]) => `${JSON.stringify(order, null, 2)}\n`;
 
 export function GamesPage({ open }: { open: (slug: string) => void }) {
+  const [confirmDialog, confirm] = useConfirm();
   const ws = useWorkspace();
   const order = ws.order();
   const [dragging, setDragging] = useState<number | null>(null);
@@ -28,8 +30,13 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
   };
 
   const deleteGame = async (slug: string) => {
-    const title = titleOf(ws.textOf(pagePath(slug))) ?? slug;
-    if (!window.confirm(`Delete ${title}? It stays restorable from Deleted games after it's committed.`)) return;
+    const title = pageTitle(ws.textOf(pagePath(slug))) ?? slug;
+    const yes = await confirm({
+      title: `Delete ${title}?`,
+      body: <p>Its page, cover, clip and pictures are deleted, and it leaves the game list. Once committed, it can be brought back from Deleted games.</p>,
+      action: 'Delete game',
+    });
+    if (!yes) return;
     const prefix = `${GAMES_DIR}/${slug}`;
     const paths = [...new Set([...(ws.content?.files ?? []), ...(ws.content?.media ?? []), ...ws.changes].map((file) => file.path))].filter(
       (path) => gameOf(path) === slug && (path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}/`)),
@@ -44,6 +51,7 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
 
   return (
     <div className="page">
+      {confirmDialog}
       <div className="page-head">
         <h1>Games</h1>
         <p>Top to bottom is the order on the site. Drag a game, or use its arrows.</p>
@@ -68,7 +76,7 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
             </span>
             <Thumb slug={slug} />
             <button type="button" className="game-name" onClick={() => open(slug)}>
-              <strong dangerouslySetInnerHTML={{ __html: titleOf(ws.textOf(pagePath(slug))) ?? slug }} />
+              <strong>{pageTitle(ws.textOf(pagePath(slug))) ?? slug}</strong>
               <small>{slug}{ws.changes.some((change) => gameOf(change.path) === slug) ? ' · has saved changes' : ''}</small>
             </button>
             <div className="block-actions">
@@ -129,12 +137,6 @@ function DeletedGames() {
       </ul>
     </details>
   );
-}
-
-function titleOf(text: string | undefined): string | null {
-  if (!text) return null;
-  const title = readFields(splitMdx(text).frontmatter).title;
-  return typeof title === 'string' ? title : null;
 }
 
 function Thumb({ slug }: { slug: string }) {

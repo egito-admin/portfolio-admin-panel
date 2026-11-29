@@ -10,6 +10,7 @@ import { atLeast } from './content/paths.ts';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage } from './ui/GamesPage.tsx';
+import { navTabs } from './ui/navTabs.ts';
 import { PeoplePage } from './ui/PeoplePage.tsx';
 import { SitePage } from './ui/SitePage.tsx';
 import { useWorkspace, WorkspaceProvider } from './workspace.tsx';
@@ -108,12 +109,7 @@ function Shell() {
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
 
-  const tabs = [
-    { path: '/', label: 'Games', show: true },
-    { path: '/site', label: 'Site', show: atLeast(role, 'admin') },
-    { path: '/people', label: 'People', show: atLeast(role, 'moderator') },
-    { path: '/changes', label: `Changes${ws.changes.length ? ` (${ws.changes.length})` : ''}`, show: true },
-  ].filter((tab) => tab.show);
+  const tabs = navTabs(role, ws.changes.length);
 
   let page;
   if (ws.loading && !ws.content) page = <p className="empty">Reading the site…</p>;

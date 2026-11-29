@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import type { Change } from '../src/api.ts';
+import { lineDiff, withContext, wordDiff } from '../src/content/diff.ts';
+import { groupChanges, listDifference, withRequired } from '../src/content/groups.ts';
+
+describe('diff', () => {
+  it('marks removed and added lines around the kept ones', () => {
+    const rows = lineDiff('a\nb\nc', 'a\nB\nc\nd');
+    expect(rows.map((row) => row.kind)).toEqual(['same', 'removed', 'added', 'same', 'added']);
+    expect(rows[3]).toMatchObject({ kind: 'same', text: 'c', before: 3, after: 3 });
+  });
+
+  it('says which words changed inside an edited paragraph', () => {
+    const { before, after } = wordDiff('The robot boots up fast.', 'The robot wakes up fast.');
+    expect(before.filter((segment) => segment.changed).map((segment) => segment.text)).toEqual(['boots']);
+    expect(after.filter((segment) => segment.changed).map((segment) => segment.text)).toEqual(['wakes']);
+  });
+
+  it('folds long stretches of kept lines', () => {
+    const before = Array.from({ length: 20 }, (_, n) => `line ${n}`).join('\n');
+    const after = before.replace('line 10', 'line ten');
+    const shown = withContext(lineDiff(before, after), 2);
+    expect(shown.map((row) => row.kind)).toEqual(['gap', 'same', 'same', 'removed', 'added', 'same', 'same', 'gap']);
+    expect(shown[0]).toMatchObject({ count: 8 });
+  });
+});
+
+const change = (path: string, kind: Change['kind'] = 'text'): Change => ({ path, kind, content: '', baseSha: null, updatedBy: null, updatedAt: '' });
+
+describe('commit groups', () => {
+  const groups = groupChanges(
+    [change('src/content/games/hotel-77.mdx'), change('src/content/games/hotel-77/lobby.webp', 'file'), change('src/content/games/new-one.mdx'), change('src/content/games/order.json'), change('src/config/theme.json')],
+    (slug) => ({ 'hotel-77': 'Hotel 77', 'new-one': 'New One' })[slug] ?? slug,
+  );
+
+  it("keeps a game's files together and sorts games by title", () => {
+    expect(groups.map((group) => [group.label, group.changes.length])).toEqual([
+      ['Hotel 77', 2],
+      ['New One', 1],
+      ['Colors', 1],
+      ['Game order', 1],
+    ]);
+  });
+
+  it('adds the game order when a new game goes in, and says why', () => {
+    const { ids, forced } = withRequired(new Set(['game:new-one']), groups, ['new-one']);
+    expect([...ids].sort()).toEqual(['file:src/content/games/order.json', 'game:new-one']);
+    expect(forced.has('file:src/content/games/order.json')).toBe(true);
+  });
+
+  it('adds the new game when the game order goes in', () => {
+    const { ids } = withRequired(new Set(['file:src/content/games/order.json']), groups, ['new-one']);
+    expect(ids.has('game:new-one')).toBe(true);
+    expect(ids.has('game:hotel-77')).toBe(false);
+  });
+
+  it('leaves a plain reorder on its own', () => {
+    expect(withRequired(new Set(['file:src/content/games/order.json']), groups, []).ids.size).toBe(1);
+  });
+
+  it('finds the games a list adds or drops', () => {
+    expect(listDifference('["a","b"]', '["b","c"]')).toEqual(['c', 'a']);
+  });
+});

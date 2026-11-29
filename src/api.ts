@@ -73,7 +73,8 @@ async function call<T>(action: string, args: Record<string, unknown> = {}): Prom
 }
 
 export const loadContent = () => call<Content>('content');
-export const commitChanges = () => call<CommitResult>('commit');
+/** Commits the saved changes to draft: all of them, or only the ones to `paths`. */
+export const commitChanges = (paths?: string[]) => call<CommitResult>('commit', paths ? { paths } : {});
 export const draftStatus = () => call<Status>('status');
 export const restoreGame = (slug: string) => call<{ files: string[] }>('restore', { slug });
 

@@ -1,13 +1,19 @@
 /**
- * Everything saved and not committed yet, and the button that sends it all to the draft
- * branch as one commit. The draft is where the site gets built and checked. Nothing here
- * touches main or the live site.
+ * Everything saved and not committed yet, what each change does (a diff, a click away),
+ * and the button that sends the chosen ones to the draft branch as one commit. The draft
+ * is where the site gets built and checked. Nothing here touches main or the live site.
+ *
+ * Changes are chosen by group (groups.ts): a game's files go together, and a new or
+ * deleted game goes with the game list, so a commit of only some changes still builds.
  */
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError, commitChanges, draftStatus, type CommitResult, type Status } from '../api.ts';
-import { splitBody, splitMdx } from '../content/mdx.ts';
-import { gameOf, GAME_PAGE } from '../content/paths.ts';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ApiError, commitChanges, draftStatus, type Change, type CommitResult, type Status } from '../api.ts';
+import { groupChanges, listDifference, withRequired } from '../content/groups.ts';
+import { pageTitle, splitBody, splitMdx } from '../content/mdx.ts';
+import { gameOf, GAME_PAGE, GAMES_DIR, ORDER_PATH, pagePath } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { useConfirm } from './Confirm.tsx';
+import { DiffView } from './DiffView.tsx';
 
 const KIND: Record<string, string> = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
 
@@ -17,6 +23,10 @@ export function ChangesPage() {
   const [result, setResult] = useState<CommitResult | null>(null);
   const [error, setError] = useState<{ message: string; files?: string[] } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
+  const [confirmDialog, confirm] = useConfirm();
+  /** The groups left out of the next commit. Everything starts chosen. */
+  const [left, setLeft] = useState<Set<string>>(new Set());
+  const [openPath, setOpenPath] = useState<string | null>(null);
 
   const refreshStatus = useCallback(() => {
     draftStatus().then(setStatus, () => setStatus(null));
@@ -33,13 +43,36 @@ export function ChangesPage() {
     return () => clearInterval(timer);
   }, [status?.checks, refreshStatus]);
 
+  const groups = useMemo(() => groupChanges(ws.changes, (slug) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug), [ws]);
+  const listChanges = listDifference(ws.branchText(ORDER_PATH), ws.textOf(ORDER_PATH));
+  const chosen = new Set(groups.map((group) => group.id).filter((id) => !left.has(id)));
+  const { ids, forced } = withRequired(chosen, groups, listChanges);
+  const committing = groups.filter((group) => ids.has(group.id)).flatMap((group) => group.changes);
+
+  // Pages whose tags would stop the site from building. The commit waits until they're
+  // fixed, rather than sending a draft that's sure to fail its checks.
+  const broken = committing.flatMap((change) => {
+    if (change.kind !== 'text' || !GAME_PAGE.test(change.path)) return [];
+    const errors = ws.checkWriteUp(splitBody(splitMdx(change.content ?? '').body).text).filter((problem) => problem.severity === 'error');
+    return errors.length ? [{ path: change.path, slug: gameOf(change.path)!, count: errors.length }] : [];
+  });
+
+  const toggle = (id: string) => setLeft((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+
   const commit = async () => {
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const next = await commitChanges();
+      const all = committing.length === ws.changes.length;
+      const next = await commitChanges(all ? undefined : committing.map((change) => change.path));
       setResult(next);
+      setLeft(new Set());
       await ws.reload();
       refreshStatus();
     } catch (failure) {
@@ -50,42 +83,50 @@ export function ChangesPage() {
     }
   };
 
-  const sorted = [...ws.changes].sort((a, b) => a.path.localeCompare(b.path));
-
-  // Pages whose tags would stop the site from building. The commit waits until they're
-  // fixed, rather than sending a draft that's sure to fail its checks.
-  const broken = sorted.flatMap((change) => {
-    if (change.kind !== 'text' || !GAME_PAGE.test(change.path)) return [];
-    const errors = ws.checkWriteUp(splitBody(splitMdx(change.content ?? '').body).text).filter((problem) => problem.severity === 'error');
-    return errors.length ? [{ path: change.path, slug: gameOf(change.path)!, count: errors.length }] : [];
-  });
+  const discard = async (change: Change) => {
+    const yes = await confirm({ title: 'Discard this change?', body: <p>The saved change to <code>{change.path}</code> is thrown away, and the file goes back to how the draft branch has it. This can't be undone.</p>, action: 'Discard' });
+    if (yes) ws.discard(change);
+  };
 
   return (
     <div className="page">
+      {confirmDialog}
       <div className="page-head">
         <h1>Changes</h1>
-        <p>Saved edits wait here. Commit sends all of them to the draft branch at once.</p>
+        <p>Saved edits wait here. Click one to see what it changes. Commit sends the ticked ones to the draft branch as one commit.</p>
       </div>
 
       <section className="panel">
-        <h2>Saved, not committed ({sorted.length})</h2>
-        {sorted.length === 0 ? (
+        <h2>Saved, not committed ({ws.changes.length})</h2>
+        {groups.length === 0 ? (
           <p className="hint">Nothing waiting.</p>
         ) : (
-          <ul className="plain-list">
-            {sorted.map((change) => (
-              <li key={change.path}>
-                <span>
-                  <strong>{KIND[change.kind]}</strong> {change.path}
-                  {gameOf(change.path) && <small> · {gameOf(change.path)}</small>}
-                  <small> · {new Date(change.updatedAt).toLocaleString()}</small>
-                </span>
-                <button type="button" className="danger" onClick={() => window.confirm(`Throw away the saved change to ${change.path}?`) && ws.discard(change)}>
-                  Discard
-                </button>
-              </li>
-            ))}
-          </ul>
+          groups.map((group) => (
+            <div key={group.id} className="change-group">
+              <label className="change-group-head">
+                <input type="checkbox" checked={ids.has(group.id)} disabled={forced.has(group.id)} onChange={() => toggle(group.id)} />
+                <strong>{group.label}</strong>
+                {forced.has(group.id) && <small className="warning">{forced.get(group.id)}</small>}
+              </label>
+              <ul className="change-list">
+                {group.changes.map((change) => (
+                  <li key={change.path}>
+                    <div className="change-row">
+                      <button type="button" className="change-open" aria-expanded={openPath === change.path} onClick={() => setOpenPath(openPath === change.path ? null : change.path)}>
+                        <span className="chevron">{openPath === change.path ? '▾' : '▸'}</span>
+                        <strong>{KIND[change.kind]}</strong> <code>{change.path.startsWith(`${GAMES_DIR}/`) ? change.path.slice(GAMES_DIR.length + 1) : change.path}</code>
+                        <small> · {new Date(change.updatedAt).toLocaleString()}</small>
+                      </button>
+                      <button type="button" className="danger" onClick={() => discard(change)}>
+                        Discard
+                      </button>
+                    </div>
+                    {openPath === change.path && <DiffView change={change} />}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
         )}
         {broken.length > 0 && (
           <div className="error">
@@ -99,8 +140,8 @@ export function ChangesPage() {
             </ul>
           </div>
         )}
-        <button type="button" className="primary" disabled={busy || sorted.length === 0 || broken.length > 0} onClick={commit}>
-          {busy ? 'Committing…' : 'Commit to draft'}
+        <button type="button" className="primary" disabled={busy || committing.length === 0 || broken.length > 0} onClick={commit}>
+          {busy ? 'Committing…' : committing.length === ws.changes.length ? `Commit all ${committing.length} to draft` : `Commit ${committing.length} of ${ws.changes.length} to draft`}
         </button>
         {error && (
           <div className="error">

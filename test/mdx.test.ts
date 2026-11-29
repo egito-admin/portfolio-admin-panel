@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { attachParagraph, checkBody, contextAt, insertBlock, mediaTag, paragraphAfter, rewriteTag, sourceOffset, workTag, type Insertion } from '../src/content/body.ts';
 import { previewDocument } from '../src/content/preview.ts';
-import { getAttr, joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, withAttr, type MediaBlock } from '../src/content/mdx.ts';
+import { getAttr, joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines, withAttr, type MediaBlock } from '../src/content/mdx.ts';
 
 // The real game pages, when a checkout of the portfolio sits next to this repo. Opening
 // and saving one untouched has to give back the same file, and every page the site
@@ -212,6 +212,14 @@ describe('adding tags', () => {
     const result = apply(text, insertBlock(text, 0, text.length, workTag('designer')));
     expect(result).toBe('<Work section="designer">\n\nA.\n\nB.\n\n</Work>\n');
     expect(checkBody(result)).toEqual([]);
+  });
+});
+
+describe('titles', () => {
+  it('keeps line breaks, decodes entities and drops every other tag', () => {
+    expect(titleLines('BLINC:<br>Requiem &amp; more')).toEqual(['BLINC:', 'Requiem & more']);
+    expect(titleLines('Hotel <img src=x onerror="alert(1)">77')).toEqual(['Hotel 77']);
+    expect(titleLines('A &#x26; B &lt;3')).toEqual(['A & B <3']);
   });
 });
 

@@ -30,6 +30,8 @@ interface Workspace {
   reload: () => Promise<void>;
   /** The file's text with saved changes applied: undefined when it doesn't exist. */
   textOf: (path: string) => string | undefined;
+  /** The file's text on the branch, before any saved change: undefined when it isn't there. */
+  branchText: (path: string) => string | undefined;
   /** True when the path exists, as a file on the branch or a saved upload, and isn't deleted. */
   exists: (path: string) => boolean;
   changeOf: (path: string) => Change | undefined;
@@ -37,6 +39,8 @@ interface Workspace {
   upload: (path: string, file: Blob, contentType: string) => Promise<void>;
   remove: (paths: string[]) => Promise<void>;
   discard: (change: Change) => Promise<void>;
+  /** Throws away every saved change to one game: its page, cover, clip and pictures. */
+  revertGame: (slug: string) => Promise<void>;
   /** The games in their order, as the site will list them. */
   order: () => string[];
   /** Pictures and clips in a game's folder, as paths relative to src/content/games/. */
@@ -214,6 +218,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [byPath, content, shaOf],
   );
 
+  const branchText = useCallback((path: string) => files.get(path)?.content, [files]);
+
+  const revertGame = useCallback(
+    async (slug: string) => {
+      // A game that only exists as saved changes goes away with them, so it leaves the
+      // order list too, or the site would list a game with no page.
+      if (!files.has(pagePath(slug))) {
+        const list = JSON.parse(textOf(ORDER_PATH) ?? '[]') as string[];
+        if (list.includes(slug)) await saveText(ORDER_PATH, `${JSON.stringify(list.filter((item) => item !== slug), null, 2)}\n`);
+      }
+      for (const change of changes.filter((item) => gameOf(item.path) === slug)) await discard(change);
+    },
+    [files, textOf, saveText, changes, discard],
+  );
+
   const checkWriteUp = useCallback(
     (body: string) =>
       checkBody(body, {
@@ -225,8 +244,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, schemaError, reload, textOf, exists, changeOf, saveText, upload, remove, discard, order, mediaIn, urlOf, checkWriteUp }),
-    [loading, error, content, changes, schema, schemaError, reload, textOf, exists, changeOf, saveText, upload, remove, discard, order, mediaIn, urlOf, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, schemaError, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp }),
+    [loading, error, content, changes, schema, schemaError, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

@@ -45,11 +45,12 @@ function mediaHtml(block: MediaBlock, urls: Map<string, string | null>): string 
   const caption = getAttr(block, 'caption');
   const src = urls.get(image ?? video ?? '') ?? '';
   // Media.astro sets --ratio from the picture's size, which caps tall phone shots beside
-  // text. The preview only learns the size once the picture loads.
+  // text. The preview only learns the size once the picture loads, and its frame runs no
+  // scripts, so Preview.tsx sets it from outside.
   const media = video
     ? `<video src="${escape(src)}" autoplay muted loop playsinline></video>`
     : src
-      ? `<img src="${escape(src)}" alt="${escape(alt)}" onload="this.closest('figure').style.setProperty('--ratio', this.naturalWidth / this.naturalHeight)">`
+      ? `<img src="${escape(src)}" alt="${escape(alt)}">`
       : `<div class="missing">No picture chosen</div>`;
   const text = block.markdown.trim() ? `<div class="text">${markdownHtml(block.markdown, block.markdownLine)}</div>` : '';
   return `<div class="media-block" data-side="${sideOf(block)}"${lineAttr(block.line)}><figure><button type="button" class="inspect-open">${media}</button>${

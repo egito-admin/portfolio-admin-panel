@@ -45,6 +45,7 @@ button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: 0.4; cursor: default; }
 button.primary { border-color: var(--accent); background: var(--accent); color: #0b1a33; font-weight: 600; }
 button.danger { color: var(--danger); }
+button.danger-solid { border-color: var(--danger); background: var(--danger); color: #2a0000; font-weight: 600; }
 input, select, textarea {
   width: 100%;
   padding: 0.45em 0.6em;
@@ -121,14 +122,32 @@ main { padding: 1.25rem; }
 .preview-modes button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .preview-box { height: calc(100vh - 8rem); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #151515; }
 .preview-box iframe { display: block; border: 0; transform-origin: top left; }
-/* On a phone (useNarrow.ts), the text and the preview are tabs, one at a time. */
-.editor.narrow { display: block; }
+/* On a phone (useNarrow.ts) the game editor fills the screen over the panel's own bar:
+   the menu and the Write and Preview tabs on top, then the toolbar, then the text or the
+   preview taking the rest. Only the text or the preview scrolls, inside itself, so the
+   controls above never move. Both tabs share the one bar, so the buttons stay put. */
+.editor.narrow {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; flex-direction: column; align-items: stretch; gap: 0.5rem;
+  padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
 .editor.narrow.show-write .editor-preview, .editor.narrow.show-preview .editor-main { display: none; }
+.editor.narrow .editor-main, .editor.narrow .editor-preview, .editor.narrow .body-editor, .editor.narrow .preview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .editor.narrow .editor-preview { position: static; }
-.editor.narrow .preview-box { height: calc(100dvh - 11rem); }
-.editor-tabs { position: sticky; top: 3.2rem; z-index: 3; display: flex; gap: 0.3rem; margin: 0.25rem 0 0.75rem; padding: 0.3rem 0; background: var(--bg); }
+.editor.narrow .body-editor .toolbar { position: static; padding: 0 0 0.4rem; }
+.editor.narrow .code-editor { flex: 1; min-height: 0; height: auto; }
+.editor.narrow .problems { flex: none; max-height: 22%; overflow: auto; }
+.editor.narrow .preview-box { flex: 1; min-height: 0; height: auto; }
+.editor-bar { display: flex; gap: 0.4rem; }
+.editor-bar button { height: 2.5rem; }
+.menu-button { flex: none; width: 2.75rem; font-size: 1.25rem; line-height: 1; }
+.editor-tabs { flex: 1; display: flex; gap: 0.3rem; }
 .editor-tabs button { flex: 1; }
 .editor-tabs button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.menu-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.6rem 0; }
+.menu-list a { padding: 0.55em 0.8em; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--text); text-decoration: none; }
+.menu-list button { text-align: left; padding: 0.55em 0.8em; }
 
 .cover { display: flex; gap: 1rem; align-items: center; }
 .cover img, .cover .missing { width: 200px; aspect-ratio: 16 / 9; border-radius: var(--radius); object-fit: cover; background: var(--raised); }
@@ -156,11 +175,8 @@ main { padding: 1.25rem; }
 .body-editor .toolbar button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .body-editor .toolbar select { width: auto; padding: 0.25em 0.5em; font-size: 0.9em; }
 .toolbar-gap { flex: 0 0 0.75rem; }
-/* A fixed height with its own scrolling on a desktop, so a line can be brought to the
-   middle of it. On a phone it grows with its text and the page scrolls, as phones expect. */
+/* A fixed height with its own scrolling, so a line can be brought to the middle of it. */
 .code-editor { height: max(24rem, calc(100vh - 13rem)); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); }
-.editor.narrow .code-editor { height: auto; min-height: 50vh; }
-.editor.narrow .code-editor .cm-editor { height: auto; min-height: 50vh; }
 
 /* Floats next to what it edits (Popover.tsx). On a phone, a sheet along the bottom. */
 .popover {
@@ -225,4 +241,41 @@ main { padding: 1.25rem; }
   .media-pick { flex-wrap: wrap; }
   .side-switch button { flex: 1; justify-content: center; }
   button, select, input { min-height: 2.25rem; }
+}
+
+/* The confirmation pop-up (Confirm.tsx), over everything, popovers included. */
+.modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 1rem; background: rgb(0 0 0 / 0.6); }
+.modal { width: min(32rem, 100%); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 40px rgb(0 0 0 / 0.6); }
+.modal h2 { margin-top: 0; }
+.modal-body ul { padding-left: 1.2rem; }
+.modal-actions { justify-content: flex-end; margin-top: 1rem; }
+
+/* Changes page: groups to tick, and the diff a click opens (DiffView.tsx). */
+.change-group { margin: 0.75rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; }
+.change-group-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; cursor: pointer; }
+.change-group-head input { width: auto; min-height: 0; }
+.change-list { margin: 0.35rem 0 0; padding: 0; list-style: none; }
+.change-row { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; padding: 0.2rem 0; }
+.change-open { flex: 1; min-width: 0; display: block; padding: 0.3em 0.4em; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.change-open:hover { background: var(--raised); }
+.chevron { display: inline-block; width: 1em; color: var(--muted); }
+.diff { margin: 0.35rem 0 0.75rem; overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: var(--radius); background: #0e0e0e; font: 13px/1.55 ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+.diff .hint { margin: 0.4rem 0.6rem; font-family: system-ui, sans-serif; }
+.diff-line { display: grid; grid-template-columns: 3em 3em 1.5em minmax(0, 1fr); }
+.diff-line code { padding: 0 0.6em 0 0; background: none; border-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-number { padding-right: 0.5em; color: #5a5a5a; text-align: right; user-select: none; }
+.diff-mark { color: var(--muted); text-align: center; user-select: none; }
+.diff-line.removed { background: rgb(255 107 107 / 0.1); }
+.diff-line.removed .diff-mark { color: var(--danger); }
+.diff-line.removed mark { background: rgb(255 107 107 / 0.38); color: inherit; border-radius: 2px; }
+.diff-line.added { background: rgb(66 190 101 / 0.1); }
+.diff-line.added .diff-mark { color: var(--ok); }
+.diff-line.added mark { background: rgb(66 190 101 / 0.38); color: inherit; border-radius: 2px; }
+.diff-gap { display: block; width: 100%; padding: 0.15em 0.6em; border: 0; border-radius: 0; background: #171a20; color: var(--muted); text-align: left; font: inherit; }
+.media-diff { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0.35rem 0 0.75rem; }
+.media-diff figure { margin: 0; }
+.media-diff img, .media-diff video, .media-diff .missing { display: grid; place-items: center; width: 240px; max-width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: var(--radius); background: var(--raised); color: var(--muted); }
+.media-diff figcaption { color: var(--muted); font-size: 0.85em; }
+@media (max-width: 899px) {
+  .diff-line { grid-template-columns: 2.4em 2.4em 1.2em minmax(0, 1fr); }
 }

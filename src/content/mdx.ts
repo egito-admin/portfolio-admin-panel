@@ -244,3 +244,32 @@ export function splitBody(body: string): { lead: string; text: string } {
 
 /** The body back from what the editor shows, ending in exactly one line break. */
 export const joinBody = (lead: string, text: string) => `${lead}${text.replace(/\n*$/, '')}\n`;
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/**
+ * A title field as lines of plain text. Titles keep their line breaks as <br> in the file,
+ * and that's the only markup they're meant to have, so every other tag is dropped and
+ * entities become the characters they stand for. The lines are shown as text, never as
+ * HTML: a title is something anyone with access can type, and HTML from it would run as
+ * code in the panel of whoever opens the page next.
+ */
+export function titleLines(title: string): string[] {
+  return title.split(/<br\s*\/?>/i).map((line) =>
+    line
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, code: string) => {
+        if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? entity;
+        const point = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+        return Number.isFinite(point) && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+      })
+      .trim(),
+  );
+}
+
+/** A page's title as plain text, line breaks as spaces, or null when it has none. */
+export function pageTitle(text: string | undefined): string | null {
+  if (!text) return null;
+  const title = readFields(splitMdx(text).frontmatter).title;
+  return typeof title === 'string' ? titleLines(title).join(' ') : null;
+}

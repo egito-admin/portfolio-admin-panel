@@ -16,23 +16,31 @@ import { MAX_CLIP_BYTES } from '../config.ts';
 import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset } from '../content/body.ts';
 import { toWebp } from '../content/images.ts';
 import { joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx } from '../content/mdx.ts';
-import { coverPath, hoverClipPath, pagePath } from '../content/paths.ts';
+import { coverPath, gameOf, hoverClipPath, pagePath } from '../content/paths.ts';
 import type { Schema } from '../content/schema.ts';
+import { useAuth } from '../auth.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
+import { useConfirm } from './Confirm.tsx';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { attrOf, MediaFields, setAttr } from './MediaFields.tsx';
+import { navTabs } from './navTabs.ts';
 import { Popover } from './Popover.tsx';
 import { Preview, type PreviewHandle } from './Preview.tsx';
+import { Title } from './Title.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 /** Text fields that keep paragraphs as <br><br> in the file, shown as blank lines here. */
 const toLines = (value: unknown) => (typeof value === 'string' ? value.replace(/<br\s*\/?>\s*<br\s*\/?>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n') : '');
 const fromLines = (value: string) => value.trim().replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
+/** The title as plain text: line breaks become spaces, for dialogs and menus. */
+const plainTitleOf = (frontmatter: string, slug: string) => (str(readFields(frontmatter).title) || slug).replace(/<br\s*\/?>/gi, ' ');
+const KIND_LABEL = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' } as const;
 
 export function GameEditor({ slug }: { slug: string }) {
-  const { textOf, saveText, schema, changeOf, checkWriteUp } = useWorkspace();
+  const { textOf, branchText, saveText, schema, changes, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
+  const { role, session, signOut } = useAuth();
   const path = pagePath(slug);
   const original = textOf(path);
 
@@ -134,6 +142,44 @@ export function GameEditor({ slug }: { slug: string }) {
     editor.current.goTo(sourceOffset(editor.current.text(), line, before));
   };
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [confirmDialog, confirm] = useConfirm();
+  const gameChanges = changes.filter((item) => gameOf(item.path) === slug);
+
+  /** Throws away every saved change to this game, once confirmed, and opens the page again as the branch has it. */
+  const revertAll = async () => {
+    setMenuOpen(false);
+    const plainTitle = plainTitleOf(frontmatter, slug);
+    const isNew = branchText(path) === undefined;
+    const yes = await confirm({
+      title: 'Revert all changes?',
+      action: 'Revert all',
+      body: (
+        <>
+          <p>
+            This throws away {gameChanges.length === 1 ? 'the saved change' : `all ${gameChanges.length} saved changes`} to {plainTitle}:
+          </p>
+          <ul>
+            {gameChanges.map((item) => (
+              <li key={item.path}>
+                {KIND_LABEL[item.kind]} <code>{item.path.replace(/^src\/content\/games\//, '')}</code>
+              </li>
+            ))}
+          </ul>
+          <p>{isNew ? "This game was never committed, so it goes away completely and leaves the game list." : 'The game goes back to how the draft branch has it.'} This can't be undone.</p>
+        </>
+      ),
+    });
+    if (!yes) return;
+    await revertGame(slug);
+    if (isNew) window.location.hash = '/';
+    else {
+      dirty.current = false;
+      setLoadedSlug(null);
+    }
+  };
+
   if (original === undefined) return <p className="empty">There's no game called {slug}.</p>;
   if (loadedSlug !== slug) return <p className="empty">Opening…</p>;
 
@@ -147,6 +193,7 @@ export function GameEditor({ slug }: { slug: string }) {
     setBody(next);
   };
   const change = changeOf(path);
+  const plainTitle = plainTitleOf(frontmatter, slug);
 
   // The popover's tag as the text has it now. When typing has moved it off its line, the
   // popover has nothing to edit and closes.
@@ -155,32 +202,56 @@ export function GameEditor({ slug }: { slug: string }) {
   /** Changes go through the editor, so Ctrl+Z takes them back like typing. */
   const edit = (next: string) => editor.current?.setText(next);
 
+  const saveLabel = saving === 'error' ? `Not saved: ${saveError}` : slow ? 'Still saving…' : change || gameChanges.length ? 'Saved, not committed yet' : 'No changes';
+  const revertButton = (
+    <button type="button" className="danger" disabled={!gameChanges.length || saving === 'saving'} onClick={revertAll} title="Throws away every saved change to this game">
+      Revert all changes
+    </button>
+  );
+  const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} />;
+
   return (
     <div className={narrow ? `editor narrow show-${tab}` : 'editor'}>
-      <div className="editor-head">
-        <h1 dangerouslySetInnerHTML={{ __html: str(fields.title) || slug }} />
-        <span className={`save-state ${saving}`} title={saveError ?? undefined}>
-          {saving === 'error' ? `Not saved: ${saveError}` : slow ? 'Still saving…' : change ? 'Saved, not committed yet' : 'No changes'}
-        </span>
-      </div>
-
-      {narrow && (
-        <div className="editor-tabs" role="tablist">
-          {(['write', 'preview'] as const).map((option) => (
-            <button key={option} type="button" role="tab" aria-selected={tab === option} className={tab === option ? 'on' : ''} onClick={() => setTab(option)}>
-              {option === 'write' ? 'Write' : 'Preview'}
-            </button>
-          ))}
+      {confirmDialog}
+      {narrow ? (
+        // On a phone the panel's own bar is hidden while editing (App.tsx), and this bar
+        // takes its place: the menu, then the two tabs, always in reach.
+        <div className="editor-bar">
+          <button type="button" className="menu-button" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            ⋯
+          </button>
+          <div className="editor-tabs" role="tablist">
+            {(['write', 'preview'] as const).map((option) => (
+              <button key={option} type="button" role="tab" aria-selected={tab === option} className={tab === option ? 'on' : ''} onClick={() => setTab(option)}>
+                {option === 'write' ? 'Write' : 'Preview'}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="editor-head">
+          <h1>
+            <Title title={str(fields.title) || slug} />
+          </h1>
+          <span className="row">
+            <span className={`save-state ${saving}`} title={saveError ?? undefined}>
+              {saveLabel}
+            </span>
+            {revertButton}
+          </span>
         </div>
       )}
 
       <div className="editor-main">
-        <details className="panel" open={!fields.title}>
-          <summary>Details</summary>
-          <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} />
-        </details>
-
-        <h2>Write-up</h2>
+        {!narrow && (
+          <>
+            <details className="panel" open={!fields.title}>
+              <summary>Details</summary>
+              {details}
+            </details>
+            <h2>Write-up</h2>
+          </>
+        )}
         <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} editor={editor} onPointer={onPointer} narrow={narrow} />
       </div>
       <aside className="editor-preview">
@@ -223,6 +294,36 @@ export function GameEditor({ slug }: { slug: string }) {
               </select>
             </label>
           )}
+        </Popover>
+      )}
+
+      {narrow && menuOpen && (
+        <Popover title={plainTitle} anchor={null} sheet onClose={() => setMenuOpen(false)}>
+          <p className={`save-state ${saving}`}>{saveLabel}</p>
+          <div className="menu-list">
+            <button type="button" onClick={() => (setMenuOpen(false), setDetailsOpen(true))}>
+              Game details
+            </button>
+            {revertButton}
+          </div>
+          <nav className="menu-list">
+            {navTabs(role, changes.length).map((item) => (
+              <a key={item.path} href={`#${item.path}`}>
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <p className="hint">
+            {session?.user.email} · {role} · on {content?.branch}
+          </p>
+          <button type="button" onClick={signOut}>
+            Sign out
+          </button>
+        </Popover>
+      )}
+      {narrow && detailsOpen && (
+        <Popover title="Game details" anchor={null} sheet onClose={() => setDetailsOpen(false)}>
+          {details}
         </Popover>
       )}
     </div>

@@ -156,6 +156,12 @@ export function Preview({ ref, blocks, sections, initialMode = 'desktop', onPick
     if (!view || !page) return;
     // Keeps the reader's place when the preview redraws after an edit.
     view.scrollTo(0, scroll.current);
+    // Each picture's shape, which Media.astro's layout reads from --ratio.
+    for (const image of page.querySelectorAll('figure img')) {
+      const setRatio = () => (image.closest('figure') as HTMLElement | null)?.style.setProperty('--ratio', String((image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight));
+      if ((image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth) setRatio();
+      else image.addEventListener('load', setRatio);
+    }
     view.addEventListener('scroll', () => latest.current.onViewChange?.(), { passive: true });
     page.addEventListener('click', (event) => {
       const target = event.target as Element;
@@ -188,6 +194,11 @@ export function Preview({ ref, blocks, sections, initialMode = 'desktop', onPick
           ref={frame}
           title="Preview"
           srcDoc={doc}
+          // The write-up is text anyone with access can type, and Markdown lets HTML
+          // through. A frame drawn from srcdoc shares the panel's origin, so a script in it
+          // could act with the viewer's sign-in. Without allow-scripts nothing in it runs.
+          // allow-same-origin keeps it readable from here, for the clicks and the scroll.
+          sandbox="allow-same-origin"
           style={{
             width,
             height: box.height / scale,

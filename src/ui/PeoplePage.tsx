@@ -6,12 +6,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadMembers, loadRequests, setRole, type AccessRequest, type Member } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { useConfirm } from './Confirm.tsx';
 import { ROLES, type Role } from '../content/paths.ts';
 
 const RANK: Record<Role, number> = { owner: 4, admin: 3, moderator: 2, editor: 1 };
 const LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', editor: 'Editor' };
 
 export function PeoplePage() {
+  const [confirmDialog, confirm] = useConfirm();
   const { role: mine, session } = useAuth();
   const [members, setMembers] = useState<Member[]>([]);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
@@ -45,6 +47,7 @@ export function PeoplePage() {
 
   return (
     <div className="page">
+      {confirmDialog}
       <div className="page-head">
         <h1>People</h1>
         <p>You're {LABEL[mine].toLowerCase()}. You can manage {below.map((role) => `${LABEL[role].toLowerCase()}s`).join(', ') || 'nobody'}.</p>
@@ -92,7 +95,10 @@ export function PeoplePage() {
                         </option>
                       ))}
                     </select>
-                    <button type="button" className="danger" onClick={() => window.confirm(`Remove ${member.displayName || member.email}'s access?`) && change(member.userId, null)}>
+                    <button type="button" className="danger" onClick={async () => {
+                        const yes = await confirm({ title: `Remove ${member.displayName || member.email}'s access?`, body: <p>They can still sign in, but they won't see the panel until someone gives them a role again.</p>, action: 'Remove access' });
+                        if (yes) change(member.userId, null);
+                      }}>
                       Remove
                     </button>
                   </span>

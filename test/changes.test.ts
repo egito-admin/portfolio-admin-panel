@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Change } from '../src/api.ts';
 import { lineDiff, withContext, wordDiff } from '../src/content/diff.ts';
 import { groupChanges, listDifference, withRequired } from '../src/content/groups.ts';
+import { themeVariables } from '../src/content/preview.ts';
 
 describe('diff', () => {
   it('marks removed and added lines around the kept ones', () => {
@@ -60,5 +61,17 @@ describe('commit groups', () => {
 
   it('finds the games a list adds or drops', () => {
     expect(listDifference('["a","b"]', '["b","c"]')).toEqual(['c', 'a']);
+  });
+});
+
+describe('theme colors in the preview', () => {
+  it('makes the same variables as the site, so saved colors show before a build', () => {
+    const theme = JSON.stringify({ groups: {}, colors: { bg: { value: '#101010' }, backdropDeep: { value: 'rgb(0 0 0 / 0.5)' } } });
+    expect(themeVariables(theme)).toBe(':root {\n  --color-bg: #101010;\n  --color-backdrop-deep: rgb(0 0 0 / 0.5);\n}');
+  });
+
+  it('skips a value that could break out of the rule, and survives broken JSON', () => {
+    expect(themeVariables(JSON.stringify({ colors: { bg: { value: 'red; } body { display: none' } } }))).toBe('');
+    expect(themeVariables('{ not json')).toBe('');
   });
 });

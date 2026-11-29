@@ -81,6 +81,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .topbar nav a.active { background: var(--raised); }
 .topbar .who { display: flex; gap: 0.75rem; align-items: center; margin-left: auto; }
 .banner-warning { margin: 0; padding: 0.6rem 1.25rem; background: #3a3000; color: var(--warn); }
+/* The draft is still building (CatchUpNotice.tsx): news, not a problem, so it's blue. */
+.notice-bar { margin: 0; padding: 0.55rem 1.25rem; background: #142033; color: #cfe0ff; font-size: 0.92em; }
+.editor.narrow .notice-bar { padding: 0.45rem 0.6rem; border-radius: var(--radius); }
 main { padding: 1.25rem; }
 .page { max-width: 60rem; margin: 0 auto; }
 .page-head p { color: var(--muted); }

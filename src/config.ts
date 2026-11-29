@@ -10,10 +10,11 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_yc_P_DGrjXtPmz3pmp1-fQ_2
 export const REPO = 'Roger-Egito/roger-egito.github.io';
 
 /**
- * Where the site's /editor-schema.json and /article.css come from. Locally that's the
- * portfolio's dev server on the draft branch (.env.development), deployed it's the site.
+ * The portfolio's dev server, set only locally (.env.development). The panel reads the
+ * editor schema and write-up styles from it while it's set, and from the draft's last
+ * build otherwise (siteAssets.ts).
  */
-export const SITE_URL = (import.meta.env.VITE_SITE_URL as string | undefined) ?? 'https://roger-egito.github.io';
+export const LOCAL_SITE_URL = import.meta.env.VITE_SITE_URL as string | undefined;
 
 /** The private bucket uploads wait in until they're committed. */
 export const MEDIA_BUCKET = 'portfolio-media';

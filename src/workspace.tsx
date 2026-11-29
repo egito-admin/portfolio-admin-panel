@@ -15,10 +15,11 @@ import {
   type Change,
   type Content,
 } from './api.ts';
-import { REPO } from './config.ts';
+import { LOCAL_SITE_URL, REPO } from './config.ts';
 import { GAMES_DIR, ORDER_PATH, gameOf, pagePath } from './content/paths.ts';
 import { checkBody, type Problem } from './content/body.ts';
-import { loadSchema, type Schema } from './content/schema.ts';
+import type { Schema } from './content/schema.ts';
+import { loadSiteAssets } from './content/siteAssets.ts';
 
 interface Workspace {
   loading: boolean;
@@ -27,6 +28,13 @@ interface Workspace {
   changes: Change[];
   schema: Schema | null;
   schemaError: string | null;
+  /** The site's built write-up stylesheet, for the preview. */
+  articleCss: string | null;
+  /**
+   * When the panel first saw the draft's newest commit still building: the schema and
+   * styles in use came from an earlier commit until it's done. Null when they're current.
+   */
+  buildingSince: number | null;
   reload: () => Promise<void>;
   /** The file's text with saved changes applied: undefined when it doesn't exist. */
   textOf: (path: string) => string | undefined;
@@ -54,6 +62,9 @@ interface Workspace {
   checkWriteUp: (body: string) => Problem[];
 }
 
+/** How long the panel keeps looking for a commit's build before it says the build may have failed. */
+export const BUILD_WAIT = 3 * 60 * 1000;
+
 const WorkspaceContext = createContext<Workspace | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -63,32 +74,58 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [changes, setChanges] = useState<Change[]>([]);
   const [schema, setSchema] = useState<Schema | null>(null);
   const [schemaError, setSchemaError] = useState<string | null>(null);
+  const [articleCss, setArticleCss] = useState<string | null>(null);
+  /** The draft commit still building, and when the panel first saw it. */
+  const [building, setBuilding] = useState<{ sha: string; since: number } | null>(null);
   const signed = useRef(new Map<string, string>());
+
+  /** Waiting for a commit to build, or not: a new commit starts the wait over. */
+  const waitFor = (sha: string | null) => setBuilding((current) => (sha === null ? null : current?.sha === sha ? current : { sha, since: Date.now() }));
 
   const reload = useCallback(async () => {
     setLoading(true);
+    let nextContent: Content;
     try {
-      const [nextContent, nextChanges] = await Promise.all([loadContent(), loadChanges()]);
-      setContent(nextContent);
+      const [loaded, nextChanges] = await Promise.all([loadContent(), loadChanges()]);
+      nextContent = loaded;
+      setContent(loaded);
       setChanges(nextChanges);
       setError(null);
     } catch (failure) {
       setError((failure as Error).message);
+      return;
     } finally {
       setLoading(false);
     }
-    loadSchema().then(
-      (next) => {
-        setSchema(next);
-        setSchemaError(null);
-      },
-      (failure: Error) => setSchemaError(failure.message),
-    );
+    try {
+      const assets = await loadSiteAssets(nextContent);
+      setSchema(assets.schema);
+      setArticleCss(assets.articleCss);
+      setSchemaError(null);
+      waitFor(assets.builtFrom !== null && assets.builtFrom !== nextContent.sha ? nextContent.sha : null);
+    } catch (failure) {
+      setSchemaError((failure as Error).message);
+      waitFor(LOCAL_SITE_URL ? null : nextContent.sha);
+    }
   }, []);
 
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // While the draft's newest commit builds, look again every 20 seconds, so its tags and
+  // styles come in by themselves once the build is done (it takes under a minute). Only
+  // for BUILD_WAIT, though: each look reads every editable file from GitHub, and a build
+  // that failed would otherwise keep a forgotten tab spending the token's hourly limit.
+  useEffect(() => {
+    if (building === null) return;
+    const timer = setInterval(() => {
+      if (Date.now() - building.since > BUILD_WAIT) clearInterval(timer);
+      else reload();
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [building, reload]);
+  const buildingSince = building?.since ?? null;
 
   const files = useMemo(() => new Map((content?.files ?? []).map((file) => [file.path, file])), [content]);
   const media = useMemo(() => new Map((content?.media ?? []).map((file) => [file.path, file])), [content]);
@@ -213,7 +250,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return url;
       }
       if (!content || !shaOf(path)) return null;
-      return `https://raw.githubusercontent.com/${REPO}/${content.branch}/${path}`;
+      // By commit, not branch: GitHub caches a branch's files for 5 minutes, so a picture
+      // replaced by the last commit would still show the old one.
+      return `https://raw.githubusercontent.com/${REPO}/${content.sha}/${path}`;
     },
     [byPath, content, shaOf],
   );
@@ -244,8 +283,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, schemaError, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp }),
-    [loading, error, content, changes, schema, schemaError, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp }),
+    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

@@ -70,7 +70,7 @@ function MediaDiff({ change }: { change: Change }) {
   const { urlOf, content } = useWorkspace();
   const [after, setAfter] = useState<string | null>(null);
   const committed = content && content.media.some((file) => file.path === change.path);
-  const before = committed && content ? `https://raw.githubusercontent.com/${REPO}/${content.branch}/${change.path}` : null;
+  const before = committed && content ? `https://raw.githubusercontent.com/${REPO}/${content.sha}/${change.path}` : null;
 
   useEffect(() => {
     if (change.kind === 'file') urlOf(change.path).then(setAfter);

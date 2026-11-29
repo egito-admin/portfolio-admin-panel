@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { requestAccess } from './api.ts';
 import { useAuth } from './auth.tsx';
 import { atLeast } from './content/paths.ts';
+import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage } from './ui/GamesPage.tsx';
@@ -139,7 +140,8 @@ function Shell() {
           </button>
         </span>
       </header>
-      {ws.schemaError && <p className="banner-warning">{ws.schemaError} Tags and the preview's styles need it.</p>}
+      {ws.schemaError && ws.buildingSince === null && <p className="banner-warning">{ws.schemaError} Tags and the preview's styles need it.</p>}
+      <CatchUpNotice />
       <main>{page}</main>
     </div>
   );

@@ -13,8 +13,8 @@
  */
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Block } from '../content/mdx.ts';
-import { GAMES_DIR } from '../content/paths.ts';
-import { mediaPaths, previewDocument } from '../content/preview.ts';
+import { GAMES_DIR, THEME_PATH } from '../content/paths.ts';
+import { mediaPaths, previewDocument, themeVariables } from '../content/preview.ts';
 import { useWorkspace } from '../workspace.tsx';
 
 /** The article's width on a desktop screen (856px) plus the preview's padding on each side. */
@@ -63,7 +63,9 @@ function caretAt(doc: Document, x: number, y: number): { node: Node; offset: num
 }
 
 export function Preview({ ref, blocks, sections, initialMode = 'desktop', onPickText, onPickMedia, onPickSection, onViewChange }: Props) {
-  const { urlOf } = useWorkspace();
+  const { urlOf, articleCss, textOf } = useWorkspace();
+  // The built stylesheet, with the colors as saved now laid over it.
+  const css = `${articleCss ?? ''}\n${themeVariables(textOf(THEME_PATH))}`;
   const [doc, setDoc] = useState('');
   const [mode, setMode] = useState<Mode>(initialMode);
   // A window turned or resized across the phone width starts over from its default.
@@ -82,14 +84,14 @@ export function Preview({ ref, blocks, sections, initialMode = 'desktop', onPick
       const urls = new Map(await Promise.all(paths.map(async (path) => [path, await urlOf(`${GAMES_DIR}/${path}`)] as const)));
       if (!cancelled) {
         scroll.current = frame.current?.contentWindow?.scrollY ?? 0;
-        setDoc(previewDocument(blocks, urls, new Map(sections.map((section) => [section.id, section.label]))));
+        setDoc(previewDocument(blocks, urls, new Map(sections.map((section) => [section.id, section.label])), css));
       }
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [blocks, sections, urlOf]);
+  }, [blocks, sections, urlOf, css]);
 
   useLayoutEffect(() => {
     const element = holder.current;

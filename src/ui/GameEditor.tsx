@@ -21,6 +21,7 @@ import type { Schema } from '../content/schema.ts';
 import { useAuth } from '../auth.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
+import { CatchUpNotice } from './CatchUpNotice.tsx';
 import { useConfirm } from './Confirm.tsx';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { attrOf, MediaFields, setAttr } from './MediaFields.tsx';
@@ -228,7 +229,9 @@ export function GameEditor({ slug }: { slug: string }) {
             ))}
           </div>
         </div>
-      ) : (
+      ) : null}
+      {narrow && <CatchUpNotice />}
+      {narrow ? null : (
         <div className="editor-head">
           <h1>
             <Title title={str(fields.title) || slug} />

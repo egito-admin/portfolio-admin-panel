@@ -7,7 +7,6 @@
  * does for the plain text, bold, lists and headings a write-up uses.
  */
 import { marked } from 'marked';
-import { SITE_URL } from '../config.ts';
 import { getAttr, sideOf, type Block, type MediaBlock } from './mdx.ts';
 
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -78,16 +77,40 @@ export function mediaPaths(blocks: Block[]): string[] {
   return paths;
 }
 
+/** `backdropDeep` -> `backdrop-deep`, the same rule the site's theme.ts uses for its variables. */
+const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
 /**
- * A whole preview document. The site's base rules for type that article.css relies on
- * (paragraph size, heading font) are repeated here, since they live in its global.css.
+ * The colors in a theme.json as the CSS variables the site makes of them. Laid over the
+ * built stylesheet, they make a color saved in the panel show in the preview at once,
+ * rather than after it's committed and the draft builds again.
  */
-export function previewDocument(blocks: Block[], urls: Map<string, string | null>, sections: Map<string, string>): string {
+export function themeVariables(themeJson: string | undefined): string {
+  try {
+    const colors = (JSON.parse(themeJson ?? '{}') as { colors?: Record<string, { value?: string }> }).colors ?? {};
+    const lines = Object.entries(colors)
+      .filter(([, color]) => typeof color.value === 'string' && !/[;{}<]/.test(color.value))
+      .map(([name, color]) => `  --color-${kebab(name)}: ${color.value};`);
+    return lines.length ? `:root {\n${lines.join('\n')}\n}` : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A whole preview document. `css` is the site's built write-up stylesheet, written into
+ * the page rather than linked, since it arrives as text (siteAssets.ts). The site's base
+ * rules for type that article.css relies on (paragraph size, heading font) are repeated
+ * here, since they live in its global.css.
+ */
+export function previewDocument(blocks: Block[], urls: Map<string, string | null>, sections: Map<string, string>, css = ''): string {
   const body = blocks.map((block) => blockHtml(block, urls, sections)).join('');
+  // A stylesheet can't end the <style> element it sits in early.
+  const styles = css.replace(/<\/style/gi, '<\\/style');
   return `<!doctype html><html><head><meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Montserrat:wght@700&display=swap">
-<link rel="stylesheet" href="${SITE_URL}/article.css">
+<style>${styles}</style>
 <style>
   :root { --font-heading: Montserrat; --font-body: Lato; }
   body { margin: 0; padding: 20px; background: var(--color-bg); color: var(--color-txt); font-family: var(--font-body), 'Helvetica Neue', Arial, sans-serif; font-size: var(--text-base); line-height: var(--line-height); }

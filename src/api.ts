@@ -41,6 +41,8 @@ export interface Content {
   sha: string;
   files: RepoFile[];
   media: RepoMedia[];
+  /** What the draft's last successful build left for the panel. Null until it has built once. */
+  assets: { builtFrom: string | null; schema: string | null; articleCss: string | null } | null;
 }
 
 export interface CommitResult {

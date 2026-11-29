@@ -158,7 +158,7 @@ export function ChangesPage() {
         {result?.commit && (
           <p className="success">
             Committed {result.files.length} file{result.files.length === 1 ? '' : 's'}: “{result.message?.split('\n')[0]}”.
-            {result.skipped.length > 0 && ` Skipped, not allowed: ${result.skipped.join(', ')}.`}
+            {result.skipped.length > 0 && ` Skipped, not allowed: ${result.skipped.join(', ')}.`} The draft builds it in about a minute: until then its check shows as running, and the panel's tags and write-up styles are the previous ones.
           </p>
         )}
       </section>

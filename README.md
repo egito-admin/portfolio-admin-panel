@@ -32,9 +32,15 @@ npm test           # the .mdx reader and writer, against every game page next do
 npm run build      # type check, then dist/
 ```
 
-The panel reads the site's tags and write-up styles from the portfolio itself
-(`/editor-schema.json` and `/article.css`). Locally, start the portfolio on its draft branch
-first:
+The panel reads the site's tags and write-up styles (`/editor-schema.json` and `/article.css`)
+from a built portfolio, since the site's build generates them (`src/content/siteAssets.ts`):
+
+- **Deployed:** from the draft's last successful build. The portfolio's `checks.yml` leaves
+  them on its `panel-assets` branch, and the portfolio function sends them with the content.
+  After a commit, the draft takes about a minute to build, and a bar at the top says so until
+  the new ones are in.
+- **Locally:** from the portfolio's dev server, so a tag or a style changed on your machine
+  shows before it's pushed. Start the portfolio on its draft branch first:
 
 ```bash
 cd ../roger-egito.github.io

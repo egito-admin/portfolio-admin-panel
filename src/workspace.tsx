@@ -49,6 +49,10 @@ interface Workspace {
   discard: (change: Change) => Promise<void>;
   /** Throws away every saved change to one game: its page, cover, clip and pictures. */
   revertGame: (slug: string) => Promise<void>;
+  /** Deletes a game (its page, cover, clip and pictures) and takes it out of the order, as saved changes. */
+  deleteGame: (slug: string) => Promise<void>;
+  /** Saves the games' order, top first. */
+  saveOrder: (list: string[]) => Promise<void>;
   /** The games in their order, as the site will list them. */
   order: () => string[];
   /** Pictures and clips in a game's folder, as paths relative to src/content/games/. */
@@ -259,17 +263,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const branchText = useCallback((path: string) => files.get(path)?.content, [files]);
 
+  const saveOrder = useCallback((list: string[]) => saveText(ORDER_PATH, `${JSON.stringify(list, null, 2)}\n`), [saveText]);
+
   const revertGame = useCallback(
     async (slug: string) => {
       // A game that only exists as saved changes goes away with them, so it leaves the
       // order list too, or the site would list a game with no page.
       if (!files.has(pagePath(slug))) {
         const list = JSON.parse(textOf(ORDER_PATH) ?? '[]') as string[];
-        if (list.includes(slug)) await saveText(ORDER_PATH, `${JSON.stringify(list.filter((item) => item !== slug), null, 2)}\n`);
+        if (list.includes(slug)) await saveOrder(list.filter((item) => item !== slug));
       }
       for (const change of changes.filter((item) => gameOf(item.path) === slug)) await discard(change);
     },
-    [files, textOf, saveText, changes, discard],
+    [files, textOf, saveOrder, changes, discard],
+  );
+
+  const deleteGame = useCallback(
+    async (slug: string) => {
+      // Every file of the game: its page, cover and clip, and its folder of pictures.
+      const prefix = `${GAMES_DIR}/${slug}`;
+      const paths = [...new Set([...(content?.files ?? []), ...(content?.media ?? []), ...changes].map((file) => file.path))].filter(
+        (path) => gameOf(path) === slug && (path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}/`)),
+      );
+      const list = JSON.parse(textOf(ORDER_PATH) ?? '[]') as string[];
+      await saveOrder(list.filter((item) => item !== slug));
+      await remove(paths);
+    },
+    [content, changes, textOf, saveOrder, remove],
   );
 
   const checkWriteUp = useCallback(
@@ -283,8 +303,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp }),
-    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, order, mediaIn, urlOf, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp }),
+    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

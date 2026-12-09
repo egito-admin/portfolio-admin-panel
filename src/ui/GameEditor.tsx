@@ -15,13 +15,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_CLIP_BYTES } from '../config.ts';
 import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset } from '../content/body.ts';
 import { toWebp } from '../content/images.ts';
-import { joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx } from '../content/mdx.ts';
+import { hasOtherMarkup, joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines } from '../content/mdx.ts';
 import { coverPath, gameOf, hoverClipPath, pagePath } from '../content/paths.ts';
 import type { Schema } from '../content/schema.ts';
 import { useAuth } from '../auth.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
+import { HighlightField, validHighlight } from './HighlightField.tsx';
 import { useConfirm } from './Confirm.tsx';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { attrOf, MediaFields, setAttr } from './MediaFields.tsx';
@@ -35,8 +36,9 @@ import { useNarrow } from './useNarrow.ts';
 const toLines = (value: unknown) => (typeof value === 'string' ? value.replace(/<br\s*\/?>\s*<br\s*\/?>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n') : '');
 const fromLines = (value: string) => value.trim().replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
-/** The title as plain text: line breaks become spaces, for dialogs and menus. */
-const plainTitleOf = (frontmatter: string, slug: string) => (str(readFields(frontmatter).title) || slug).replace(/<br\s*\/?>/gi, ' ');
+/** The title as plain text (titleLines), its lines joined by spaces, for dialogs and menus. */
+const plainTitleOf = (frontmatter: string, slug: string) => titleLines(str(readFields(frontmatter).title) || slug).join(' ');
+const MARKUP_WARNING = "Only line breaks work here. Any other HTML (a tag in < >) stops the site's build, so the page can't be committed until it's gone.";
 const KIND_LABEL = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' } as const;
 
 export function GameEditor({ slug }: { slug: string }) {
@@ -174,7 +176,7 @@ export function GameEditor({ slug }: { slug: string }) {
     });
     if (!yes) return;
     await revertGame(slug);
-    if (isNew) window.location.hash = '/';
+    if (isNew) window.location.hash = '/games';
     else {
       dirty.current = false;
       setLoadedSlug(null);
@@ -263,6 +265,7 @@ export function GameEditor({ slug }: { slug: string }) {
           ref={preview}
           blocks={blocks}
           sections={sections}
+          highlight={validHighlight(fields.highlight)}
           initialMode={narrow ? 'phone' : 'desktop'}
           onPickText={onPickText}
           onPickMedia={(line) => pickTag('media', line)}
@@ -338,7 +341,7 @@ function Details({ slug, fields, set, schema }: { slug: string; fields: Record<s
   const summary = str(fields.summary);
   return (
     <div className="details">
-      <Text label="Title" value={toLines(fields.title)} onChange={(value) => set('title', fromLines(value))} help="A line break splits the title from a subtitle." />
+      <Text label="Title" value={toLines(fields.title)} onChange={(value) => set('title', fromLines(value))} help="A line break splits the title from a subtitle." warning={hasOtherMarkup(fields.title) ? MARKUP_WARNING : undefined} />
       <Text label="What I did" value={str(fields.roles)} onChange={(value) => set('roles', value)} help='The part before "for <title>" in the banner, like "Sole Developer".' />
       <Text label="Card line" value={str(fields.blurb)} onChange={(value) => set('blurb', value)} multiline help="One or two lines on the portfolio card." />
       <Text
@@ -349,7 +352,7 @@ function Details({ slug, fields, set, schema }: { slug: string; fields: Record<s
         help="What Google and link previews show. Lead with what you did."
         warning={summary.length > summaryLimit ? `Over ${summaryLimit} characters: the site won't build until it's shorter.` : undefined}
       />
-      <Text label="Description" value={toLines(fields.description)} onChange={(value) => set('description', fromLines(value))} multiline help="Shown above the write-up. Leave an empty line between paragraphs." />
+      <Text label="Description" value={toLines(fields.description)} onChange={(value) => set('description', fromLines(value))} multiline help="Shown above the write-up. Leave an empty line between paragraphs." warning={hasOtherMarkup(fields.description) ? MARKUP_WARNING : undefined} />
       <div className="row">
         <Text label="Start" value={str(fields.startDate)} onChange={(value) => set('startDate', /^\d{4}$/.test(value) ? Number(value) : value)} help="A year, or a date" />
         <Text label="End" value={str(fields.endDate)} onChange={(value) => set('endDate', /^\d{4}$/.test(value) ? Number(value) : value)} help="Optional" />
@@ -357,10 +360,11 @@ function Details({ slug, fields, set, schema }: { slug: string; fields: Record<s
       </div>
       <Tags fields={fields} set={set} schema={schema} />
       <Cover slug={slug} />
+      <HighlightField value={str(fields.highlight)} onChange={(value) => set('highlight', value)} />
       <Text label="Cover description" value={str(fields.alt)} onChange={(value) => set('alt', value)} help='Optional. Left empty, it reads "<title> key art".' />
       <Text label="Trailer" value={str(fields.video)} onChange={(value) => set('video', value)} help="YouTube embed link (youtube.com/embed/...)." />
       <Text label="Playable build" value={str(fields.game)} onChange={(value) => set('game', value)} multiline help="Paste itch.io's whole <iframe> embed snippet." />
-      <Text label="Note under the build" value={toLines(fields.gameDescription)} onChange={(value) => set('gameDescription', fromLines(value))} multiline />
+      <Text label="Note under the build" value={toLines(fields.gameDescription)} onChange={(value) => set('gameDescription', fromLines(value))} multiline warning={hasOtherMarkup(fields.gameDescription) ? MARKUP_WARNING : undefined} />
       {(schema?.stores ?? [{ field: 'urlSteam', label: 'Steam' }, { field: 'urlItchIo', label: 'itch.io' }, { field: 'urlGooglePlay', label: 'Google Play' }]).map((store) => (
         <Text key={store.field} label={`${store.label} link`} value={str(fields[store.field])} onChange={(value) => set(store.field, value)} multiline help="The store's URL, or its whole embed snippet for a widget." />
       ))}

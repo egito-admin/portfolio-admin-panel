@@ -9,18 +9,16 @@ import { toWebp } from '../content/images.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { GAMES_DIR, ORDER_PATH, SLUG, coverPath, gameOf, pagePath, slugFrom } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
-import { useConfirm } from './Confirm.tsx';
-
-const formatOrder = (order: string[]) => `${JSON.stringify(order, null, 2)}\n`;
+import { useDeleteGame } from './useDeleteGame.tsx';
 
 export function GamesPage({ open }: { open: (slug: string) => void }) {
-  const [confirmDialog, confirm] = useConfirm();
+  const [confirmDialog, askDelete] = useDeleteGame();
   const ws = useWorkspace();
   const order = ws.order();
   const [dragging, setDragging] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const saveOrder = (next: string[]) => ws.saveText(ORDER_PATH, formatOrder(next)).catch((failure: Error) => setError(failure.message));
+  const saveOrder = (next: string[]) => ws.saveOrder(next).catch((failure: Error) => setError(failure.message));
   const move = (from: number, to: number) => {
     if (to < 0 || to >= order.length || from === to) return;
     const next = [...order];
@@ -29,25 +27,7 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
     saveOrder(next);
   };
 
-  const deleteGame = async (slug: string) => {
-    const title = pageTitle(ws.textOf(pagePath(slug))) ?? slug;
-    const yes = await confirm({
-      title: `Delete ${title}?`,
-      body: <p>Its page, cover, clip and pictures are deleted, and it leaves the game list. Once committed, it can be brought back from Deleted games.</p>,
-      action: 'Delete game',
-    });
-    if (!yes) return;
-    const prefix = `${GAMES_DIR}/${slug}`;
-    const paths = [...new Set([...(ws.content?.files ?? []), ...(ws.content?.media ?? []), ...ws.changes].map((file) => file.path))].filter(
-      (path) => gameOf(path) === slug && (path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}/`)),
-    );
-    try {
-      await ws.saveText(ORDER_PATH, formatOrder(order.filter((item) => item !== slug)));
-      await ws.remove(paths);
-    } catch (failure) {
-      setError((failure as Error).message);
-    }
-  };
+  const deleteGame = (slug: string) => askDelete(slug).catch((failure: Error) => setError(failure.message));
 
   return (
     <div className="page">

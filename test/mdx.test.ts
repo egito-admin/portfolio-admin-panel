@@ -247,4 +247,12 @@ describe('front matter', () => {
     const added = setField(frontmatter, 'blurb', 'One line.');
     expect(added.endsWith('blurb: "One line."\n')).toBe(true);
   });
+
+  it('quotes a highlight color, so its # is not read as a comment', () => {
+    const added = setField(frontmatter, 'highlight', '#a9e57b');
+    expect(added.endsWith('highlight: "#a9e57b"\n')).toBe(true);
+    expect(readFields(added).highlight).toBe('#a9e57b');
+    expect(readFields(setField(added, 'highlight', '#f8d05c')).highlight).toBe('#f8d05c');
+    expect(setField(added, 'highlight', '')).toBe(frontmatter);
+  });
 });

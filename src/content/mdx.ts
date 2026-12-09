@@ -273,3 +273,13 @@ export function pageTitle(text: string | undefined): string | null {
   const title = readFields(splitMdx(text).frontmatter).title;
   return typeof title === 'string' ? titleLines(title).join(' ') : null;
 }
+
+/**
+ * The fields the site writes out as HTML for their line breaks. <br> is the only markup the
+ * portfolio's build accepts in them (withLineBreaks in its content.config.ts), so the
+ * panel warns about anything else before it can reach a commit.
+ */
+export const LINE_BREAK_FIELDS = ['title', 'description', 'gameDescription'] as const;
+
+/** Whether a field's value holds markup other than <br>, which the site's build refuses. */
+export const hasOtherMarkup = (value: unknown) => typeof value === 'string' && value.replace(/<br\s*\/?>/gi, '').includes('<');

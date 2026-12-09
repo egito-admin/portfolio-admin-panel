@@ -16,6 +16,13 @@ export const REPO = 'Roger-Egito/roger-egito.github.io';
  */
 export const LOCAL_SITE_URL = import.meta.env.VITE_SITE_URL as string | undefined;
 
+/**
+ * The site the portfolio mock frames: the live site, or locally the portfolio's dev
+ * server. The mock lays the draft's content and the saved changes over it
+ * (scripts/panel-bridge.ts in the portfolio), so its code is the published code.
+ */
+export const SITE_ORIGIN = LOCAL_SITE_URL ? new URL(LOCAL_SITE_URL).origin : 'https://roger-egito.github.io';
+
 /** The private bucket uploads wait in until they're committed. */
 export const MEDIA_BUCKET = 'portfolio-media';
 

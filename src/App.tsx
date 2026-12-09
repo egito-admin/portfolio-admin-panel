@@ -11,6 +11,7 @@ import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage } from './ui/GamesPage.tsx';
+import { MockPage } from './ui/MockPage.tsx';
 import { navTabs } from './ui/navTabs.ts';
 import { PeoplePage } from './ui/PeoplePage.tsx';
 import { SitePage } from './ui/SitePage.tsx';
@@ -119,7 +120,8 @@ function Shell() {
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
-  else page = <GamesPage open={(slug) => go(`/games/${slug}`)} />;
+  else if (hash === '/games') page = <GamesPage open={(slug) => go(`/games/${slug}`)} />;
+  else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} />;
 
   return (
     <div className="shell">
@@ -127,7 +129,7 @@ function Shell() {
         <strong className="brand">Portfolio admin</strong>
         <nav>
           {tabs.map((tab) => (
-            <a key={tab.path} href={`#${tab.path}`} className={hash === tab.path || (tab.path === '/' && game) ? 'active' : ''}>
+            <a key={tab.path} href={`#${tab.path}`} className={hash === tab.path || (tab.path === '/games' && game) ? 'active' : ''}>
               {tab.label}
             </a>
           ))}

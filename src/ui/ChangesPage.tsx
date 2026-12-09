@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, commitChanges, draftStatus, type Change, type CommitResult, type Status } from '../api.ts';
 import { groupChanges, listDifference, withRequired } from '../content/groups.ts';
-import { pageTitle, splitBody, splitMdx } from '../content/mdx.ts';
+import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { gameOf, GAME_PAGE, GAMES_DIR, ORDER_PATH, pagePath } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -53,8 +53,12 @@ export function ChangesPage() {
   // fixed, rather than sending a draft that's sure to fail its checks.
   const broken = committing.flatMap((change) => {
     if (change.kind !== 'text' || !GAME_PAGE.test(change.path)) return [];
-    const errors = ws.checkWriteUp(splitBody(splitMdx(change.content ?? '').body).text).filter((problem) => problem.severity === 'error');
-    return errors.length ? [{ path: change.path, slug: gameOf(change.path)!, count: errors.length }] : [];
+    const page = splitMdx(change.content ?? '');
+    const errors = ws.checkWriteUp(splitBody(page.body).text).filter((problem) => problem.severity === 'error');
+    const fields = readFields(page.frontmatter);
+    const markup = LINE_BREAK_FIELDS.filter((field) => hasOtherMarkup(fields[field])).length;
+    const count = errors.length + markup;
+    return count ? [{ path: change.path, slug: gameOf(change.path)!, count }] : [];
   });
 
   const toggle = (id: string) => setLeft((current) => {
@@ -130,7 +134,7 @@ export function ChangesPage() {
         )}
         {broken.length > 0 && (
           <div className="error">
-            <p>Fix these pages first. Their tags would stop the site from building:</p>
+            <p>Fix these pages first. Their tags, or HTML in their title or descriptions, would stop the site from building:</p>
             <ul>
               {broken.map((page) => (
                 <li key={page.path}>

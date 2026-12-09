@@ -32,6 +32,8 @@ interface Props {
   ref?: Ref<PreviewHandle>;
   blocks: Block[];
   sections: { id: string; label: string }[];
+  /** The game's own highlight color, already checked as #rrggbb. Left off, the theme's shows. */
+  highlight?: string;
   initialMode?: Mode;
   /** A click on text: its element's 1-based line, and its text up to the click. */
   onPickText?: (line: number, before: string) => void;
@@ -62,10 +64,12 @@ function caretAt(doc: Document, x: number, y: number): { node: Node; offset: num
   return range ? { node: range.startContainer, offset: range.startOffset } : null;
 }
 
-export function Preview({ ref, blocks, sections, initialMode = 'desktop', onPickText, onPickMedia, onPickSection, onViewChange }: Props) {
+export function Preview({ ref, blocks, sections, highlight, initialMode = 'desktop', onPickText, onPickMedia, onPickSection, onViewChange }: Props) {
   const { urlOf, articleCss, textOf } = useWorkspace();
-  // The built stylesheet, with the colors as saved now laid over it.
-  const css = `${articleCss ?? ''}\n${themeVariables(textOf(THEME_PATH))}`;
+  // The built stylesheet, with the colors as saved now laid over it, and the game's own
+  // highlight over those, on the write-up the way the site sets it.
+  const own = highlight ? `\n.long-form { --color-highlight: ${highlight}; }` : '';
+  const css = `${articleCss ?? ''}\n${themeVariables(textOf(THEME_PATH))}${own}`;
   const [doc, setDoc] = useState('');
   const [mode, setMode] = useState<Mode>(initialMode);
   // A window turned or resized across the phone width starts over from its default.

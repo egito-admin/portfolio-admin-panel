@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Change } from '../src/api.ts';
 import { lineDiff, withContext, wordDiff } from '../src/content/diff.ts';
 import { groupChanges, listDifference, withRequired } from '../src/content/groups.ts';
+import { hasOtherMarkup } from '../src/content/mdx.ts';
 import { themeVariables } from '../src/content/preview.ts';
 
 describe('diff', () => {
@@ -73,5 +74,14 @@ describe('theme colors in the preview', () => {
   it('skips a value that could break out of the rule, and survives broken JSON', () => {
     expect(themeVariables(JSON.stringify({ colors: { bg: { value: 'red; } body { display: none' } } }))).toBe('');
     expect(themeVariables('{ not json')).toBe('');
+  });
+});
+
+describe('markup in line-break fields', () => {
+  it('allows line breaks and nothing else, the same rule as the site build', () => {
+    expect(hasOtherMarkup('BLINC:<br>Requiem<br/>')).toBe(false);
+    expect(hasOtherMarkup('Hotel <b>77</b>')).toBe(true);
+    expect(hasOtherMarkup('I <3 games')).toBe(true);
+    expect(hasOtherMarkup(undefined)).toBe(false);
   });
 });

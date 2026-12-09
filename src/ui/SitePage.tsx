@@ -20,7 +20,18 @@ function useJson<T>(path: string): [T | null, (next: T) => void, string | null] 
   } catch {
     value = null;
   }
-  const save = (next: T) => ws.saveText(path, asJson(next)).then(() => setError(null), (failure: Error) => setError(failure.message));
+  const save = (next: T) => {
+    // Back to what the branch has: its own text, in its own layout, so the saved change
+    // goes away instead of staying behind as a change of spacing only.
+    const branch = ws.branchText(path);
+    let same = false;
+    try {
+      same = branch !== undefined && JSON.stringify(JSON.parse(branch)) === JSON.stringify(next);
+    } catch {
+      same = false;
+    }
+    return ws.saveText(path, same ? branch! : asJson(next)).then(() => setError(null), (failure: Error) => setError(failure.message));
+  };
   return [value, save, error];
 }
 
@@ -31,11 +42,20 @@ export function SitePage() {
         <h1>Site</h1>
         <p>Changes here save like any other edit, and reach the draft when someone commits.</p>
       </div>
-      <Theme />
-      <SiteInfo />
+      <SiteSettings />
+    </div>
+  );
+}
+
+/** The site's colors, text, CVs and header background: on the Site page, and in the portfolio mock's side panel. */
+export function SiteSettings({ openInfo = false }: { openInfo?: boolean }) {
+  return (
+    <>
+      <Theme open={!openInfo} />
+      <SiteInfo open={openInfo} />
       <Cvs />
       <Banner />
-    </div>
+    </>
   );
 }
 
@@ -47,12 +67,12 @@ interface ThemeFile {
 /** A hex value the color picker can show, or null for colors written another way (rgb with transparency). */
 const pickable = (value: string) => (/^#[0-9a-f]{6}$/i.test(value) ? value : /^#[0-9a-f]{3}$/i.test(value) ? `#${[...value.slice(1)].map((c) => c + c).join('')}` : null);
 
-function Theme() {
+function Theme({ open = true }: { open?: boolean }) {
   const [theme, save, error] = useJson<ThemeFile>(THEME_PATH);
   if (!theme) return null;
   const setColor = (name: string, value: string) => save({ ...theme, colors: { ...theme.colors, [name]: { ...theme.colors[name], value } } });
   return (
-    <details className="panel" open>
+    <details className="panel" open={open || undefined}>
       <summary>Colors</summary>
       {error && <p className="error">{error}</p>}
       {Object.entries(theme.groups).map(([id, group]) => (
@@ -85,7 +105,7 @@ interface SiteFile {
   social?: { icon: string; label: string; url: string; tip?: string }[];
 }
 
-function SiteInfo() {
+function SiteInfo({ open = false }: { open?: boolean }) {
   const { schema } = useWorkspace();
   const [site, save, error] = useJson<SiteFile>(SITE_PATH);
   if (!site) return null;
@@ -94,7 +114,7 @@ function SiteInfo() {
   const social = site.social ?? [];
   const setSocial = (next: typeof social) => set('social', next);
   return (
-    <details className="panel">
+    <details className="panel" open={open || undefined}>
       <summary>Site info</summary>
       {error && <p className="error">{error}</p>}
       {Object.entries(site)

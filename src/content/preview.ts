@@ -81,20 +81,30 @@ export function mediaPaths(blocks: Block[]): string[] {
 const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 /**
- * The colors in a theme.json as the CSS variables the site makes of them. Laid over the
- * built stylesheet, they make a color saved in the panel show in the preview at once,
- * rather than after it's committed and the draft builds again.
+ * The colors in a theme.json as the CSS variables the site makes of them, by name. A value
+ * that could close the rule it goes in is left out.
  */
-export function themeVariables(themeJson: string | undefined): string {
+export function themeVariableMap(themeJson: string | undefined): Record<string, string> {
   try {
     const colors = (JSON.parse(themeJson ?? '{}') as { colors?: Record<string, { value?: string }> }).colors ?? {};
-    const lines = Object.entries(colors)
-      .filter(([, color]) => typeof color.value === 'string' && !/[;{}<]/.test(color.value))
-      .map(([name, color]) => `  --color-${kebab(name)}: ${color.value};`);
-    return lines.length ? `:root {\n${lines.join('\n')}\n}` : '';
+    return Object.fromEntries(
+      Object.entries(colors)
+        .filter(([, color]) => typeof color.value === 'string' && !/[;{}<]/.test(color.value))
+        .map(([name, color]) => [`--color-${kebab(name)}`, color.value as string]),
+    );
   } catch {
-    return '';
+    return {};
   }
+}
+
+/**
+ * The same colors as a CSS rule. Laid over the built stylesheet, they make a color saved
+ * in the panel show in the preview at once, rather than after it's committed and the
+ * draft builds again.
+ */
+export function themeVariables(themeJson: string | undefined): string {
+  const lines = Object.entries(themeVariableMap(themeJson)).map(([name, value]) => `  ${name}: ${value};`);
+  return lines.length ? `:root {\n${lines.join('\n')}\n}` : '';
 }
 
 /**

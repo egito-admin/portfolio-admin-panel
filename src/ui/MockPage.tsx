@@ -26,6 +26,8 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [path, setPath] = useState<string | null>(null);
   const [silent, setSilent] = useState(false);
+  /** When the page in the frame last said hello, to tell a page without the bridge from a slow one. */
+  const lastHello = useRef(0);
   const [drawer, setDrawer] = useState<{ info: boolean } | null>(null);
   const [covers, setCovers] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
       const message = event.data as { type?: string; path?: string; slug?: string; field?: string; order?: unknown };
       const now = latest.current;
       if (message.type === 'site:hello') {
+        lastHello.current = Date.now();
         setPath(typeof message.path === 'string' ? message.path : '/');
         setSilent(false);
         now.post();
@@ -95,14 +98,15 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
     return () => window.removeEventListener('message', onMessage);
   }, [ws]);
 
-  /** Each page the frame loads has a moment to say hello, or the site doesn't have the bridge yet. */
-  const pathRef = useRef(path);
-  pathRef.current = path;
+  /**
+   * Each page the frame loads says hello close to its load, or the site doesn't have the
+   * bridge yet. Close on either side: the live site's scripts run before its load event,
+   * so its hello comes first, while the dev server's often comes after.
+   */
   const onLoad = () => {
-    setPath(null);
-    pathRef.current = null;
+    const loadedAt = Date.now();
     window.setTimeout(() => {
-      if (pathRef.current === null) setSilent(true);
+      if (Math.abs(lastHello.current - loadedAt) > HELLO_WAIT) setSilent(true);
     }, HELLO_WAIT);
   };
 

@@ -10,6 +10,7 @@ import {
   loadChanges,
   loadContent,
   saveChange,
+  setReady,
   saveUpload,
   uploadUrl,
   type Change,
@@ -17,6 +18,7 @@ import {
 } from './api.ts';
 import { LOCAL_SITE_URL, REPO } from './config.ts';
 import { GAMES_DIR, ORDER_PATH, gameOf, pagePath } from './content/paths.ts';
+import { useAuth } from './auth.tsx';
 import { checkBody, type Problem } from './content/body.ts';
 import type { Schema } from './content/schema.ts';
 import { loadSiteAssets } from './content/siteAssets.ts';
@@ -47,6 +49,8 @@ interface Workspace {
   upload: (path: string, file: Blob, contentType: string) => Promise<void>;
   remove: (paths: string[]) => Promise<void>;
   discard: (change: Change) => Promise<void>;
+  /** Marks saved changes ready for an Admin to review and commit, or takes the mark off. */
+  markReady: (paths: string[], ready: boolean) => Promise<void>;
   /** Throws away every saved change to one game: its page, cover, clip and pictures. */
   revertGame: (slug: string) => Promise<void>;
   /** Deletes a game (its page, cover, clip and pictures) and takes it out of the order, as saved changes. */
@@ -72,6 +76,8 @@ export const BUILD_WAIT = 3 * 60 * 1000;
 const WorkspaceContext = createContext<Workspace | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [content, setContent] = useState<Content | null>(null);
@@ -169,6 +175,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const saveText = useCallback(
     async (path: string, text: string) => {
       const existing = byPath.get(path);
+      // Already saved like this. Saving it again would change nothing, ready mark included.
+      if (existing?.kind === 'text' && existing.content === text) return;
       // Back to exactly what the branch has: no longer a change.
       if (files.get(path)?.content === text) {
         if (existing) {
@@ -178,10 +186,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return;
       }
       const base = baseOf(path);
-      putLocal(path, { path, kind: 'text', content: text, baseSha: base, updatedBy: existing?.updatedBy ?? null, updatedAt: new Date().toISOString() });
+      putLocal(path, { path, kind: 'text', content: text, baseSha: base, updatedBy: userId, updatedAt: new Date().toISOString(), readyAt: null, readyBy: null });
       await saveChange(path, 'text', text, base);
     },
-    [byPath, files, baseOf],
+    [byPath, files, baseOf, userId],
   );
 
   const upload = useCallback(
@@ -189,15 +197,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const base = baseOf(path);
       await saveUpload(path, file, contentType, base);
       signed.current.delete(path);
-      putLocal(path, { path, kind: 'file', content: null, baseSha: base, updatedBy: null, updatedAt: new Date().toISOString() });
+      putLocal(path, { path, kind: 'file', content: null, baseSha: base, updatedBy: userId, updatedAt: new Date().toISOString(), readyAt: null, readyBy: null });
     },
-    [baseOf],
+    [baseOf, userId],
   );
 
   const remove = useCallback(
     async (paths: string[]) => {
       for (const path of paths) {
         const existing = byPath.get(path);
+        if (existing?.kind === 'delete') continue;
         if (!shaOf(path)) {
           // Never committed: dropping the saved change is the whole deletion.
           if (existing) {
@@ -207,17 +216,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           continue;
         }
         const base = baseOf(path);
-        putLocal(path, { path, kind: 'delete', content: null, baseSha: base, updatedBy: null, updatedAt: new Date().toISOString() });
+        putLocal(path, { path, kind: 'delete', content: null, baseSha: base, updatedBy: userId, updatedAt: new Date().toISOString(), readyAt: null, readyBy: null });
         await saveChange(path, 'delete', null, base);
       }
     },
-    [byPath, shaOf, baseOf],
+    [byPath, shaOf, baseOf, userId],
   );
 
   const discard = useCallback(async (change: Change) => {
     putLocal(change.path, null);
     await discardChange(change);
   }, []);
+
+  const markReady = useCallback(
+    async (paths: string[], ready: boolean) => {
+      await setReady(paths, ready);
+      const readyAt = ready ? new Date().toISOString() : null;
+      setChanges((list) => list.map((change) => (paths.includes(change.path) ? { ...change, readyAt, readyBy: ready ? userId : null } : change)));
+    },
+    [userId],
+  );
 
   const order = useCallback(() => {
     const text = textOf(ORDER_PATH);
@@ -303,8 +321,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp }),
-    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp }),
+    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

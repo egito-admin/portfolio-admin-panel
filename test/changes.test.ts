@@ -27,7 +27,7 @@ describe('diff', () => {
   });
 });
 
-const change = (path: string, kind: Change['kind'] = 'text'): Change => ({ path, kind, content: '', baseSha: null, updatedBy: null, updatedAt: '' });
+const change = (path: string, kind: Change['kind'] = 'text'): Change => ({ path, kind, content: '', baseSha: null, updatedBy: null, updatedAt: '', readyAt: null, readyBy: null });
 
 describe('commit groups', () => {
   const groups = groupChanges(

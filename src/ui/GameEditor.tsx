@@ -19,6 +19,7 @@ import { toWebp } from '../content/images.ts';
 import { hasOtherMarkup, joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines } from '../content/mdx.ts';
 import { coverPath, gameOf, hoverClipPath, pagePath, THEME_PATH } from '../content/paths.ts';
 import { themeVariableMap, themeVariables } from '../content/preview.ts';
+import { isReady } from '../content/review.ts';
 import type { Schema } from '../content/schema.ts';
 import { useAuth } from '../auth.tsx';
 import { useWorkspace } from '../workspace.tsx';
@@ -229,7 +230,7 @@ export function GameEditor({ slug }: { slug: string }) {
   /** Changes go through the editor, so Ctrl+Z takes them back like typing. */
   const edit = (next: string) => editor.current?.setText(next);
 
-  const saveLabel = saving === 'error' ? `Not saved: ${saveError}` : slow ? 'Still saving…' : change || gameChanges.length ? 'Saved, not committed yet' : 'No changes';
+  const saveLabel = saving === 'error' ? `Not saved: ${saveError}` : slow ? 'Still saving…' : isReady(gameChanges) ? 'Waiting for review' : change || gameChanges.length ? 'Saved, not committed yet' : 'No changes';
   const revertButton = (
     <button type="button" className="danger" disabled={!gameChanges.length || saving === 'saving'} onClick={revertAll} title="Throws away every saved change to this game">
       Revert all changes

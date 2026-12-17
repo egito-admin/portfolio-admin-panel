@@ -294,8 +294,12 @@ main { padding: 1.25rem; }
 
 /* Changes page: groups to tick, and the diff a click opens (DiffView.tsx). */
 .change-group { margin: 0.75rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; }
-.change-group-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; cursor: pointer; }
+.change-group-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.change-group-head label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }
 .change-group-head input { width: auto; min-height: 0; }
+.change-group-head button { margin-left: auto; }
+.ready-note { color: var(--muted); }
+.ready-note.ready { color: var(--ok); }
 .change-list { margin: 0.35rem 0 0; padding: 0; list-style: none; }
 .change-row { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; padding: 0.2rem 0; }
 .change-open { flex: 1; min-width: 0; display: block; padding: 0.3em 0.4em; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }

@@ -3,12 +3,18 @@
  * and the button that sends the chosen ones to the draft branch as one commit. The draft
  * is where the site gets built and checked. Nothing here touches main or the live site.
  *
+ * Editors and Moderators mark their changes ready for review, and an Admin or the Owner
+ * commits them (review.ts). For them, what's ready or their own starts ticked.
+ *
  * Changes are chosen by group (groups.ts): a game's files go together, and a new or
  * deleted game goes with the game list, so a commit of only some changes still builds.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiError, commitChanges, draftStatus, type Change, type CommitResult, type Status } from '../api.ts';
-import { groupChanges, listDifference, withRequired } from '../content/groups.ts';
+import { ApiError, commitChanges, draftStatus, loadMembers, type Change, type CommitResult, type Member, type Status } from '../api.ts';
+import { useAuth } from '../auth.tsx';
+import { groupChanges, listDifference, withRequired, type Group } from '../content/groups.ts';
+import type { Role } from '../content/paths.ts';
+import { canCommit, canMark, isReady, reviewed } from '../content/review.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { gameOf, GAME_PAGE, GAMES_DIR, ORDER_PATH, pagePath } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -17,15 +23,22 @@ import { DiffView } from './DiffView.tsx';
 
 const KIND: Record<string, string> = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
 
+/** The name a member goes by: their display name, else their email's local part. */
+const nameOf = (member: Member | undefined) => member?.displayName.trim() || member?.email?.split('@')[0] || 'someone';
+
 export function ChangesPage() {
   const ws = useWorkspace();
+  const { role } = useAuth();
+  const committer = canCommit(role);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [marking, setMarking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CommitResult | null>(null);
   const [error, setError] = useState<{ message: string; files?: string[] } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [confirmDialog, confirm] = useConfirm();
-  /** The groups left out of the next commit. Everything starts chosen. */
-  const [left, setLeft] = useState<Set<string>>(new Set());
+  /** Groups ticked or unticked by hand. The rest start ticked when they're reviewed. */
+  const [picked, setPicked] = useState<Map<string, boolean>>(new Map());
   const [openPath, setOpenPath] = useState<string | null>(null);
 
   const refreshStatus = useCallback(() => {
@@ -36,6 +49,12 @@ export function ChangesPage() {
     refreshStatus();
   }, [refreshStatus]);
 
+  useEffect(() => {
+    loadMembers().then(setMembers, () => setMembers([]));
+  }, []);
+  const roles = useMemo(() => new Map(members.map((member): [string, Role] => [member.userId, member.role])), [members]);
+  const byId = useMemo(() => new Map(members.map((member) => [member.userId, member])), [members]);
+
   // While the draft's checks run, look again every so often.
   useEffect(() => {
     if (status?.checks !== 'pending') return;
@@ -45,7 +64,7 @@ export function ChangesPage() {
 
   const groups = useMemo(() => groupChanges(ws.changes, (slug) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug), [ws]);
   const listChanges = listDifference(ws.branchText(ORDER_PATH), ws.textOf(ORDER_PATH));
-  const chosen = new Set(groups.map((group) => group.id).filter((id) => !left.has(id)));
+  const chosen = new Set(groups.filter((group) => picked.get(group.id) ?? reviewed(group.changes, roles)).map((group) => group.id));
   const { ids, forced } = withRequired(chosen, groups, listChanges);
   const committing = groups.filter((group) => ids.has(group.id)).flatMap((group) => group.changes);
 
@@ -61,12 +80,30 @@ export function ChangesPage() {
     return count ? [{ path: change.path, slug: gameOf(change.path)!, count }] : [];
   });
 
-  const toggle = (id: string) => setLeft((current) => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  });
+  const toggle = (id: string) => setPicked((current) => new Map(current).set(id, !ids.has(id)));
+
+  const mark = async (group: Group, ready: boolean) => {
+    setMarking(group.id);
+    setError(null);
+    try {
+      await ws.markReady(group.changes.map((change) => change.path), ready);
+    } catch (failure) {
+      setError({ message: (failure as Error).message });
+    } finally {
+      setMarking(null);
+    }
+  };
+
+  /** Whether a group is marked ready, and by whom, or what it still waits for. */
+  const reviewNote = (group: Group) => {
+    if (isReady(group.changes)) {
+      const by = [...new Set(group.changes.map((change) => change.readyBy))].map((id) => (id ? nameOf(byId.get(id)) : 'someone'));
+      return <small className="ready-note ready">Ready for review, marked by {by.join(', ')}</small>;
+    }
+    if (group.changes.some((change) => change.readyAt !== null)) return <small className="ready-note">Changed since it was marked ready</small>;
+    if (committer && !reviewed(group.changes, roles)) return <small className="ready-note">Not marked ready yet</small>;
+    return null;
+  };
 
   const commit = async () => {
     setBusy(true);
@@ -76,7 +113,7 @@ export function ChangesPage() {
       const all = committing.length === ws.changes.length;
       const next = await commitChanges(all ? undefined : committing.map((change) => change.path));
       setResult(next);
-      setLeft(new Set());
+      setPicked(new Map());
       await ws.reload();
       refreshStatus();
     } catch (failure) {
@@ -97,7 +134,11 @@ export function ChangesPage() {
       {confirmDialog}
       <div className="page-head">
         <h1>Changes</h1>
-        <p>Saved edits wait here. Click one to see what it changes. Commit sends the ticked ones to the draft branch as one commit.</p>
+        {committer ? (
+          <p>Saved edits wait here. Click one to see what it changes. Commit sends the ticked ones to the draft branch as one commit. What's ready for review, or saved by an Admin, starts ticked.</p>
+        ) : (
+          <p>Saved edits wait here. Click one to see what it changes. When a game is done, mark it ready for review, and an Admin will commit it to the draft branch.</p>
+        )}
       </div>
 
       <section className="panel">
@@ -107,11 +148,23 @@ export function ChangesPage() {
         ) : (
           groups.map((group) => (
             <div key={group.id} className="change-group">
-              <label className="change-group-head">
-                <input type="checkbox" checked={ids.has(group.id)} disabled={forced.has(group.id)} onChange={() => toggle(group.id)} />
-                <strong>{group.label}</strong>
-                {forced.has(group.id) && <small className="warning">{forced.get(group.id)}</small>}
-              </label>
+              <div className="change-group-head">
+                {committer ? (
+                  <label>
+                    <input type="checkbox" checked={ids.has(group.id)} disabled={forced.has(group.id)} onChange={() => toggle(group.id)} />
+                    <strong>{group.label}</strong>
+                  </label>
+                ) : (
+                  <strong>{group.label}</strong>
+                )}
+                {reviewNote(group)}
+                {committer && forced.has(group.id) && <small className="warning">{forced.get(group.id)}</small>}
+                {!committer && canMark(group.changes, role) && (
+                  <button type="button" className={isReady(group.changes) ? undefined : 'primary'} disabled={marking !== null} onClick={() => mark(group, !isReady(group.changes))}>
+                    {marking === group.id ? 'Saving…' : isReady(group.changes) ? 'Not ready yet' : 'Ready for review'}
+                  </button>
+                )}
+              </div>
               <ul className="change-list">
                 {group.changes.map((change) => (
                   <li key={change.path}>
@@ -132,7 +185,7 @@ export function ChangesPage() {
             </div>
           ))
         )}
-        {broken.length > 0 && (
+        {committer && broken.length > 0 && (
           <div className="error">
             <p>Fix these pages first. Their tags, or HTML in their title or descriptions, would stop the site from building:</p>
             <ul>
@@ -144,9 +197,11 @@ export function ChangesPage() {
             </ul>
           </div>
         )}
-        <button type="button" className="primary" disabled={busy || committing.length === 0 || broken.length > 0} onClick={commit}>
-          {busy ? 'Committing…' : committing.length === ws.changes.length ? `Commit all ${committing.length} to draft` : `Commit ${committing.length} of ${ws.changes.length} to draft`}
-        </button>
+        {committer && (
+          <button type="button" className="primary" disabled={busy || committing.length === 0 || broken.length > 0} onClick={commit}>
+            {busy ? 'Committing…' : committing.length === ws.changes.length ? `Commit all ${committing.length} to draft` : `Commit ${committing.length} of ${ws.changes.length} to draft`}
+          </button>
+        )}
         {error && (
           <div className="error">
             <p>{error.message}</p>

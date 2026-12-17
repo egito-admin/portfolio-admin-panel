@@ -91,10 +91,13 @@ export interface Change {
   baseSha: string | null;
   updatedBy: string | null;
   updatedAt: string;
+  /** When it was marked ready for review, and by whom. Saving it again takes the mark off. */
+  readyAt: string | null;
+  readyBy: string | null;
 }
 
 export async function loadChanges(): Promise<Change[]> {
-  const { data, error } = await supabase.from('portfolio_changes').select('path, kind, content, base_sha, updated_by, updated_at').order('updated_at');
+  const { data, error } = await supabase.from('portfolio_changes').select('path, kind, content, base_sha, updated_by, updated_at, ready_at, ready_by').order('updated_at');
   fail('Reading saved changes', error);
   return (data ?? []).map((row) => ({
     path: row.path as string,
@@ -103,7 +106,15 @@ export async function loadChanges(): Promise<Change[]> {
     baseSha: row.base_sha as string | null,
     updatedBy: row.updated_by as string | null,
     updatedAt: row.updated_at as string,
+    readyAt: row.ready_at as string | null,
+    readyBy: row.ready_by as string | null,
   }));
+}
+
+/** Marks saved changes ready for an Admin to review and commit, or takes the mark off. */
+export async function setReady(paths: string[], ready: boolean): Promise<void> {
+  const { error } = await supabase.rpc('portfolio_set_ready', { paths, ready });
+  fail(ready ? 'Marking changes ready' : 'Taking the ready mark off', error);
 }
 
 /** Saves one change, replacing any saved change to the same path. */

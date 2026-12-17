@@ -32,6 +32,12 @@ export const mediaPath = (slug: string, file: string) => `${GAMES_DIR}/${slug}/$
 /** The game a repo path belongs to, or null. */
 export const gameOf = (path: string) => GAME_FILE.exec(path)?.[1] ?? GAME_MEDIA.exec(path)?.[1] ?? null;
 
+/**
+ * The lowest role that may change a path the panel saves: games and their order for
+ * every member, the site's own files for Admin and up.
+ */
+export const roleFor = (path: string): Role => (path === ORDER_PATH || gameOf(path) ? 'editor' : 'admin');
+
 /** A media path as written in a <Media> tag: relative to src/content/games/. */
 export const inGames = (path: string) => path.slice(GAMES_DIR.length + 1);
 

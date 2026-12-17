@@ -12,7 +12,7 @@ import { ChangesPage } from './ui/ChangesPage.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage } from './ui/GamesPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
-import { navTabs } from './ui/navTabs.ts';
+import { TopBar } from './ui/TopBar.tsx';
 import { PeoplePage } from './ui/PeoplePage.tsx';
 import { SitePage } from './ui/SitePage.tsx';
 import { useWorkspace, WorkspaceProvider } from './workspace.tsx';
@@ -106,12 +106,10 @@ function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
 }
 
 function Shell() {
-  const { role, session, signOut } = useAuth();
+  const { role } = useAuth();
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
-
-  const tabs = navTabs(role, ws.changes.length);
 
   let page;
   if (ws.loading && !ws.content) page = <p className="empty">Reading the site…</p>;
@@ -123,28 +121,27 @@ function Shell() {
   else if (hash === '/games') page = <GamesPage open={(slug) => go(`/games/${slug}`)} />;
   else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} />;
 
-  return (
-    <div className="shell">
-      <header className="topbar">
-        <strong className="brand">Portfolio admin</strong>
-        <nav>
-          {tabs.map((tab) => (
-            <a key={tab.path} href={`#${tab.path}`} className={hash === tab.path || (tab.path === '/games' && game) ? 'active' : ''}>
-              {tab.label}
-            </a>
-          ))}
-        </nav>
-        <span className="who">
-          {ws.content && <small title="The branch the panel reads and commits to">on {ws.content.branch}</small>}
-          <small>{session?.user.email} · {role}</small>
-          <button type="button" onClick={signOut}>
-            Sign out
-          </button>
-        </span>
-      </header>
+  const notices = (
+    <>
       {ws.schemaError && ws.buildingSince === null && <p className="banner-warning">{ws.schemaError} Tags and the preview's styles need it.</p>}
       <CatchUpNotice />
-      <main>{page}</main>
+    </>
+  );
+
+  // A game's editor brings its own bar (EditorBar), in place of the site-wide one.
+  if (game && ws.content) {
+    return (
+      <div className="shell">
+        <main className="editor-main-area">{page}</main>
+      </div>
+    );
+  }
+  return (
+    <div className="shell">
+      <TopBar hash={hash}>
+        {notices}
+        <main>{page}</main>
+      </TopBar>
     </div>
   );
 }

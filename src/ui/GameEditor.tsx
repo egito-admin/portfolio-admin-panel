@@ -12,16 +12,19 @@
  * there, and pictures and sections are changed by tapping them in the preview.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_CLIP_BYTES } from '../config.ts';
+import { MAX_CLIP_BYTES, SITE_ORIGIN } from '../config.ts';
 import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset } from '../content/body.ts';
+import { headerModel } from '../content/gameHeader.ts';
 import { toWebp } from '../content/images.ts';
 import { hasOtherMarkup, joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines } from '../content/mdx.ts';
-import { coverPath, gameOf, hoverClipPath, pagePath } from '../content/paths.ts';
+import { coverPath, gameOf, hoverClipPath, pagePath, THEME_PATH } from '../content/paths.ts';
+import { themeVariableMap, themeVariables } from '../content/preview.ts';
 import type { Schema } from '../content/schema.ts';
 import { useAuth } from '../auth.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
+import { GameFooter, GameHeader, useShadowCss } from './GameHeader.tsx';
 import { HighlightField, validHighlight } from './HighlightField.tsx';
 import { useConfirm } from './Confirm.tsx';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
@@ -30,6 +33,7 @@ import { navTabs } from './navTabs.ts';
 import { Popover } from './Popover.tsx';
 import { Preview, type PreviewHandle } from './Preview.tsx';
 import { Title } from './Title.tsx';
+import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 /** Text fields that keep paragraphs as <br><br> in the file, shown as blank lines here. */
@@ -62,6 +66,8 @@ export function GameEditor({ slug }: { slug: string }) {
   /** The tag being edited in the popover, by its 1-based line. */
   const [popover, setPopover] = useState<{ kind: 'media' | 'work'; line: number } | null>(null);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  // The site's stylesheet for the page around the write-up, with the colors as saved now.
+  const shadowCss = useShadowCss(themeVariables(textOf(THEME_PATH)));
 
   // Opens the page once per game. Later reloads don't overwrite what's being typed.
   useEffect(() => {
@@ -80,23 +86,38 @@ export function GameEditor({ slug }: { slug: string }) {
   const sections = useMemo(() => schema?.workSections ?? [], [schema]);
   const problems = useMemo(() => checkWriteUp(body), [body, checkWriteUp]);
 
+  // Saves when the text changes, and only then. saveText itself changes with every saved
+  // change in the workspace, so it's read from a ref rather than listed below, or a revert
+  // discarding this game's changes would schedule the edited text to be saved again.
+  const save = useRef(saveText);
+  save.current = saveText;
   useEffect(() => {
     if (!dirty.current || loadedSlug !== slug) return;
     setSaving('saving');
+    let latest = true;
     const timer = setTimeout(() => {
-      saveText(path, text).then(
+      if (!dirty.current) return; // reverted while it waited
+      save.current(path, text).then(
         () => {
+          if (!latest) return;
           setSaving('saved');
           setSaveError(null);
         },
         (failure: Error) => {
+          if (!latest) return;
           setSaving('error');
           setSaveError(failure.message);
         },
       );
     }, 700);
-    return () => clearTimeout(timer);
-  }, [text, path, saveText, loadedSlug, slug]);
+    // A newer edit takes over, and says "saving" again in the same render. A revert or
+    // another game leaves nothing waiting, so nothing is being saved.
+    return () => {
+      latest = false;
+      clearTimeout(timer);
+      setSaving('saved');
+    };
+  }, [text, path, loadedSlug, slug]);
 
   // Saving is quiet: the label only says so when a save takes long enough to notice.
   // Leaving the page before a waiting edit is saved asks first, so quiet never means lost.
@@ -175,6 +196,9 @@ export function GameEditor({ slug }: { slug: string }) {
       ),
     });
     if (!yes) return;
+    // Nothing typed before this point is saved any more, so the revert can't be undone by
+    // an edit still waiting to save.
+    dirty.current = false;
     await revertGame(slug);
     if (isNew) window.location.hash = '/games';
     else {
@@ -214,6 +238,36 @@ export function GameEditor({ slug }: { slug: string }) {
   const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} />;
 
   return (
+    <>
+    {!narrow && (
+      // The editor's own bar, in place of the panel's (App.tsx), the way Decap CMS swaps its
+      // site-wide bar for an editing one: back, what's being edited and its save state, then
+      // this game's actions, the live page and the account.
+      <header className="topbar editor-topbar">
+        <button type="button" className="back-button" aria-label="Back" title="Back" onClick={() => (window.history.length > 1 ? window.history.back() : (window.location.hash = '/games'))}>
+          ←
+        </button>
+        <div className="editing">
+          <small>Editing</small>
+          <strong>
+            <Title title={str(fields.title) || slug} />
+          </strong>
+        </div>
+        <span className={`save-state ${saving}`} title={saveError ?? undefined}>
+          {saveLabel}
+        </span>
+        <span className="bar-end">
+          {revertButton}
+          {branchText(path) !== undefined && (
+            <a className="bar-link" href={`${SITE_ORIGIN}/games/${slug}/`} target="_blank" rel="noreferrer">
+              View live ↗
+            </a>
+          )}
+          <AccountMenu />
+        </span>
+      </header>
+    )}
+    {!narrow && <CatchUpNotice />}
     <div className={narrow ? `editor narrow show-${tab}` : 'editor'}>
       {confirmDialog}
       {narrow ? (
@@ -233,19 +287,6 @@ export function GameEditor({ slug }: { slug: string }) {
         </div>
       ) : null}
       {narrow && <CatchUpNotice />}
-      {narrow ? null : (
-        <div className="editor-head">
-          <h1>
-            <Title title={str(fields.title) || slug} />
-          </h1>
-          <span className="row">
-            <span className={`save-state ${saving}`} title={saveError ?? undefined}>
-              {saveLabel}
-            </span>
-            {revertButton}
-          </span>
-        </div>
-      )}
 
       <div className="editor-main">
         {!narrow && (
@@ -271,6 +312,11 @@ export function GameEditor({ slug }: { slug: string }) {
           onPickMedia={(line) => pickTag('media', line)}
           onPickSection={(line) => pickTag('work', line)}
           onViewChange={placePopover}
+          around={(mode) => {
+            // The rest of the game's page around the write-up, from the fields as they are now.
+            const model = headerModel(fields, schema, themeVariableMap(textOf(THEME_PATH))['--color-bg']);
+            return { above: <GameHeader model={model} slug={slug} phone={mode === 'phone'} css={shadowCss} />, below: <GameFooter model={model} css={shadowCss} /> };
+          }}
         />
       </aside>
 
@@ -333,6 +379,7 @@ export function GameEditor({ slug }: { slug: string }) {
         </Popover>
       )}
     </div>
+    </>
   );
 }
 

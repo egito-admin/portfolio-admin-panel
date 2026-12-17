@@ -109,11 +109,12 @@ export function themeVariables(themeJson: string | undefined): string {
 
 /**
  * A whole preview document. `css` is the site's built write-up stylesheet, written into
- * the page rather than linked, since it arrives as text (siteAssets.ts). The site's base
- * rules for type that article.css relies on (paragraph size, heading font) are repeated
- * here, since they live in its global.css.
+ * the page rather than linked, since it arrives as text (siteAssets.ts). It carries the
+ * site's reset and base type too (base.css), so all this adds is the fonts' names, the
+ * page's width and padding, and the editing marks. `between` is for a write-up drawn
+ * between the page's other parts (GameHeader.tsx), with no padding above or below it.
  */
-export function previewDocument(blocks: Block[], urls: Map<string, string | null>, sections: Map<string, string>, css = ''): string {
+export function previewDocument(blocks: Block[], urls: Map<string, string | null>, sections: Map<string, string>, css = '', options: { between?: boolean } = {}): string {
   const body = blocks.map((block) => blockHtml(block, urls, sections)).join('');
   // A stylesheet can't end the <style> element it sits in early.
   const styles = css.replace(/<\/style/gi, '<\\/style');
@@ -123,12 +124,8 @@ export function previewDocument(blocks: Block[], urls: Map<string, string | null
 <style>${styles}</style>
 <style>
   :root { --font-heading: Montserrat; --font-body: Lato; }
-  body { margin: 0; padding: 20px; background: var(--color-bg); color: var(--color-txt); font-family: var(--font-body), 'Helvetica Neue', Arial, sans-serif; font-size: var(--text-base); line-height: var(--line-height); }
+  body { padding: ${options.between ? '0 20px' : '20px'}; overflow: hidden; }
   main { max-width: 856px; margin: 0 auto; }
-  h1, h2, h3, h4 { margin: 0; color: var(--color-txt); font-family: var(--font-heading), 'Helvetica Neue', Arial, sans-serif; font-weight: 700; line-height: var(--line-height-heading); text-transform: uppercase; }
-  p { margin: 0 0 10px; font-size: var(--text-body); }
-  img, video { max-width: 100%; height: auto; }
-  a { color: var(--color-txt); }
   /* The faint blue blink on what the editor's cursor just landed on. */
   .sync-flash { animation: sync-flash 1.4s ease-out; border-radius: 4px; }
   @keyframes sync-flash { from { background-color: rgb(120 169 255 / 0.22); box-shadow: 0 0 0 6px rgb(120 169 255 / 0.22); } to { background-color: rgb(120 169 255 / 0); box-shadow: 0 0 0 6px rgb(120 169 255 / 0); } }

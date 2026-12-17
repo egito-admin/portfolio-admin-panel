@@ -68,18 +68,50 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .gate .field { text-align: left; }
 .gate .row { justify-content: center; margin-top: 1rem; }
 
-/* frame */
+/* The one bar (TopBar.tsx), after Decap CMS's: the pages as plain links with a line under
+   the current one, the page's own buttons after them, and on the right the live site, the
+   Changes button and the round account button. One row, a fixed height. */
+:root { --bar-height: 3.25rem; }
 .topbar {
   position: sticky; top: 0; z-index: 5;
-  display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;
-  padding: 0.6rem 1.25rem;
+  display: flex; gap: 1rem; align-items: center;
+  height: var(--bar-height); padding: 0 1rem;
   border-bottom: 1px solid var(--line);
-  background: rgb(18 18 18 / 0.95);
+  background: var(--panel);
 }
-.topbar nav { display: flex; gap: 0.25rem; }
-.topbar nav a { padding: 0.35em 0.8em; border-radius: var(--radius); color: var(--text); text-decoration: none; }
-.topbar nav a.active { background: var(--raised); }
-.topbar .who { display: flex; gap: 0.75rem; align-items: center; margin-left: auto; }
+.topbar .brand { flex: none; font-size: 0.95rem; letter-spacing: 0.01em; }
+.topbar nav { display: flex; align-self: stretch; gap: 0.25rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.topbar nav a {
+  display: flex; align-items: center; padding: 0 0.7rem;
+  border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; white-space: nowrap;
+}
+.topbar nav a:hover { color: var(--text); }
+.topbar nav a.active { border-bottom-color: var(--accent); color: var(--text); }
+.bar-actions { display: flex; gap: 0.4rem; align-items: center; }
+.bar-actions:empty { display: none; }
+.bar-actions button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.help-button { width: 2rem; padding: 0.3em 0; border-radius: 999px; color: var(--muted); }
+.bar-end { display: flex; gap: 0.75rem; align-items: center; margin-left: auto; flex: none; }
+.bar-link { color: var(--muted); font-size: 0.9em; text-decoration: none; white-space: nowrap; }
+.bar-link:hover { color: var(--text); }
+.changes-button {
+  display: inline-flex; gap: 0.45rem; align-items: center; padding: 0.35em 0.85em;
+  border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-decoration: none; white-space: nowrap;
+}
+.changes-button.waiting { border-color: var(--accent); background: var(--accent); color: #0b1a33; font-weight: 600; }
+.changes-button .count { min-width: 1.4em; padding: 0 0.35em; border-radius: 999px; background: #0b1a33; color: #cfe0ff; font-size: 0.8em; text-align: center; }
+.changes-button.active:not(.waiting) { border-color: var(--accent); }
+.account-button { width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 999px; background: var(--raised); font-weight: 700; }
+.account-name { margin: 0 0 0.2rem; font-weight: 600; }
+
+/* A game's editor has its own bar in place of that one (GameEditor.tsx). */
+.editor-topbar .back-button { flex: none; width: 2.1rem; height: 2.1rem; padding: 0; border: 0; background: none; font-size: 1.2rem; }
+.editor-topbar .editing { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.editor-topbar .editing small { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.06em; }
+.editor-topbar .editing strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-topbar .editing strong br { display: none; }
+.editor-main-area { padding: 0; }
+.editor:not(.narrow) { padding: 1rem 1.25rem; }
 .banner-warning { margin: 0; padding: 0.6rem 1.25rem; background: #3a3000; color: var(--warn); }
 /* The draft is still building (CatchUpNotice.tsx): news, not a problem, so it's blue. */
 .notice-bar { margin: 0; padding: 0.55rem 1.25rem; background: #142033; color: #cfe0ff; font-size: 0.92em; }
@@ -116,15 +148,18 @@ main { padding: 1.25rem; }
 
 /* editor */
 .editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.25rem; align-items: start; }
-.editor-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: baseline; justify-content: space-between; }
 .save-state { color: var(--muted); font-size: 0.9em; white-space: nowrap; }
 .save-state.error { color: var(--danger); white-space: normal; }
-.editor-preview { position: sticky; top: 4rem; }
+.editor-preview { position: sticky; top: calc(var(--bar-height) + 1rem); }
 .preview-modes { display: flex; gap: 0.3rem; margin-bottom: 0.4rem; }
 .preview-modes button { padding: 0.2em 0.7em; font-size: 0.85em; }
 .preview-modes button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
-.preview-box { height: calc(100vh - 8rem); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #151515; }
-.preview-box iframe { display: block; border: 0; transform-origin: top left; }
+/* The page scrolls as one inside the box: the header, the write-up frame (as tall as its
+   content) and the store links, laid out at page width and scaled down (Preview.tsx). */
+.preview-box { height: calc(100vh - 8rem); overflow: auto; overflow-x: hidden; border: 1px solid var(--line); border-radius: 10px; background: #151515; }
+.preview-sizer { position: relative; overflow: hidden; }
+.preview-page { transform-origin: top left; }
+.preview-page > iframe { display: block; width: 100%; border: 0; }
 /* On a phone (useNarrow.ts) the game editor fills the screen over the panel's own bar:
    the menu and the Write and Preview tabs on top, then the toolbar, then the text or the
    preview taking the rest. Only the text or the preview scrolls, inside itself, so the
@@ -233,8 +268,10 @@ main { padding: 1.25rem; }
 /* phones */
 @media (max-width: 899px) {
   main { padding: 0.75rem; }
-  .topbar { gap: 0.4rem 0.75rem; padding: 0.5rem 0.75rem; }
-  .topbar .who small:not([title]) { display: none; }
+  .topbar { gap: 0.5rem; padding: 0 0.5rem; }
+  .topbar .brand, .bar-link { display: none; }
+  .topbar nav a { padding: 0 0.5rem; }
+  .bar-end { gap: 0.4rem; }
   .panel { padding: 0.75rem; }
   .game-list li { flex-wrap: wrap; }
   .thumb { width: 72px; height: 40px; }
@@ -288,10 +325,7 @@ main { padding: 1.25rem; }
 /* The portfolio mock (MockPage.tsx): a bar, then the framed site filling the rest, with
    the site settings beside it when they're open, like itch.io's page editor. */
 main:has(> .mock) { padding: 0; }
-.mock { display: flex; flex-direction: column; height: calc(100dvh - 3.2rem); }
-.mock-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; padding: 0.45rem 1rem; border-bottom: 1px solid var(--line); }
-.mock-bar button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
-.mock-path { margin-left: auto; color: var(--muted); font: 0.85em ui-monospace, Consolas, monospace; }
+.mock { display: flex; flex-direction: column; height: calc(100dvh - var(--bar-height)); }
 .mock-body { flex: 1; min-height: 0; display: flex; }
 .mock-drawer { flex: 0 0 min(26rem, 45vw); overflow: auto; padding: 0.5rem 0.9rem 1rem; border-right: 1px solid var(--line); background: var(--panel); }
 .mock-drawer > header { position: sticky; top: -0.5rem; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0; background: var(--panel); }

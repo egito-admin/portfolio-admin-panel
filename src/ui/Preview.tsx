@@ -1,17 +1,19 @@
 /**
- * The write-up as the site will draw it, in a frame of its own so the site's stylesheet
- * and the panel's never touch. It redraws a moment after typing stops.
+ * A game's page as the site will draw it: the parts around the write-up (GameHeader.tsx,
+ * passed in as `around`) and the write-up itself in a frame of its own, so the site's
+ * stylesheet and the panel's never touch. It redraws a moment after typing stops.
  *
- * The frame is laid out at a real page width and scaled to fit the column, because the
- * site's stylesheet decides the layout from the frame's width: drawn at the column's own
- * width, which is often under the site's 768px breakpoint, every picture would stack
- * above its text, and the sides being edited wouldn't show.
+ * The page is laid out at a real page width and scaled to fit the column, because the
+ * site's stylesheet decides the layout from the width: drawn at the column's own width,
+ * which is often under the site's 768px breakpoint, every picture would stack above its
+ * text, and the sides being edited wouldn't show. The whole page scrolls as one, so the
+ * frame is as tall as the write-up in it rather than scrolling on its own.
  *
- * Every paragraph, picture and section in it carries the line it starts on in the editor
- * (data-line, from preview.ts). That's how a click here finds its text, and how the editor
- * asks for the part its cursor is in to be shown.
+ * Every paragraph, picture and section in the write-up carries the line it starts on in
+ * the editor (data-line, from preview.ts). That's how a click here finds its text, and how
+ * the editor asks for the part its cursor is in to be shown.
  */
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Block } from '../content/mdx.ts';
 import { GAMES_DIR, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, previewDocument, themeVariables } from '../content/preview.ts';
@@ -19,7 +21,7 @@ import { useWorkspace } from '../workspace.tsx';
 
 /** The article's width on a desktop screen (856px) plus the preview's padding on each side. */
 const WIDTHS = { desktop: 896, phone: 390 } as const;
-type Mode = keyof typeof WIDTHS;
+export type PreviewMode = keyof typeof WIDTHS;
 
 export interface PreviewHandle {
   /** Scrolls the part that starts at or before a 1-based line to the middle, and blinks it if asked. */
@@ -34,7 +36,9 @@ interface Props {
   sections: { id: string; label: string }[];
   /** The game's own highlight color, already checked as #rrggbb. Left off, the theme's shows. */
   highlight?: string;
-  initialMode?: Mode;
+  initialMode?: PreviewMode;
+  /** What the page shows above and below the write-up, for the preview's width. */
+  around?: (mode: PreviewMode) => { above?: ReactNode; below?: ReactNode };
   /** A click on text: its element's 1-based line, and its text up to the click. */
   onPickText?: (line: number, before: string) => void;
   /** A click on a picture or clip: its tag's 1-based line. */
@@ -64,61 +68,67 @@ function caretAt(doc: Document, x: number, y: number): { node: Node; offset: num
   return range ? { node: range.startContainer, offset: range.startOffset } : null;
 }
 
-export function Preview({ ref, blocks, sections, highlight, initialMode = 'desktop', onPickText, onPickMedia, onPickSection, onViewChange }: Props) {
+export function Preview({ ref, blocks, sections, highlight, initialMode = 'desktop', around, onPickText, onPickMedia, onPickSection, onViewChange }: Props) {
   const { urlOf, articleCss, textOf } = useWorkspace();
   // The built stylesheet, with the colors as saved now laid over it, and the game's own
   // highlight over those, on the write-up the way the site sets it.
   const own = highlight ? `\n.long-form { --color-highlight: ${highlight}; }` : '';
   const css = `${articleCss ?? ''}\n${themeVariables(textOf(THEME_PATH))}${own}`;
   const [doc, setDoc] = useState('');
-  const [mode, setMode] = useState<Mode>(initialMode);
+  const [mode, setMode] = useState<PreviewMode>(initialMode);
   // A window turned or resized across the phone width starts over from its default.
   useEffect(() => setMode(initialMode), [initialMode]);
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const [pageHeight, setPageHeight] = useState(0);
+  const [frameHeight, setFrameHeight] = useState(600);
   const frame = useRef<HTMLIFrameElement>(null);
   const holder = useRef<HTMLDivElement>(null);
-  const scroll = useRef(0);
+  const page = useRef<HTMLDivElement>(null);
   const latest = useRef({ onPickText, onPickMedia, onPickSection, onViewChange });
   latest.current = { onPickText, onPickMedia, onPickSection, onViewChange };
+  const parts = around?.(mode) ?? {};
+  const hasAround = Boolean(around);
 
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(async () => {
       const paths = [...new Set(mediaPaths(blocks))];
       const urls = new Map(await Promise.all(paths.map(async (path) => [path, await urlOf(`${GAMES_DIR}/${path}`)] as const)));
-      if (!cancelled) {
-        scroll.current = frame.current?.contentWindow?.scrollY ?? 0;
-        setDoc(previewDocument(blocks, urls, new Map(sections.map((section) => [section.id, section.label])), css));
-      }
+      if (!cancelled) setDoc(previewDocument(blocks, urls, new Map(sections.map((section) => [section.id, section.label])), css, { between: hasAround }));
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [blocks, sections, urlOf, css]);
+  }, [blocks, sections, urlOf, css, hasAround]);
 
   useLayoutEffect(() => {
     const element = holder.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    const inner = page.current;
+    if (!element || !inner) return;
+    const observer = new ResizeObserver(() => {
+      setBox({ width: element.clientWidth, height: element.clientHeight });
+      setPageHeight(inner.offsetHeight);
+    });
     observer.observe(element);
+    observer.observe(inner);
     return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
     latest.current.onViewChange?.();
-  }, [box, mode]);
+  }, [box, mode, pageHeight]);
 
   const width = WIDTHS[mode];
   const scale = box.width ? Math.min(1, box.width / width) : 1;
 
   /** The element for a line: the last one starting at or before it, the innermost on a tie. */
   const elementFor = (line: number) => {
-    const page = frame.current?.contentDocument;
-    if (!page) return null;
+    const written = frame.current?.contentDocument;
+    if (!written) return null;
     let best: HTMLElement | null = null;
     let bestLine = 0;
-    for (const element of page.querySelectorAll<HTMLElement>('[data-line]')) {
+    for (const element of written.querySelectorAll<HTMLElement>('[data-line]')) {
       const start = Number(element.dataset.line);
       if (start <= line && start >= bestLine) {
         best = element;
@@ -131,12 +141,15 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
   useImperativeHandle(ref, () => ({
     reveal: (line, flash) => {
       const element = elementFor(line);
-      const view = frame.current?.contentWindow;
-      if (!element || !view) return;
+      const view = holder.current;
+      const iframe = frame.current;
+      if (!element || !view || !iframe) return;
+      // Where it sits in the page, unscaled: the frame's place in the page plus its place
+      // in the frame, which doesn't scroll. Centered when it fits, otherwise its top at the top.
       const rect = element.getBoundingClientRect();
-      // Centered when it fits, otherwise its top at the top. scrollIntoView would scroll the
-      // panel's own page too, since the frame shares its origin.
-      const top = rect.height < view.innerHeight ? rect.top + view.scrollY - (view.innerHeight - rect.height) / 2 : rect.top + view.scrollY - 16;
+      const y = (iframe.offsetTop + rect.top) * scale;
+      const height = rect.height * scale;
+      const top = height < view.clientHeight ? y - (view.clientHeight - height) / 2 : y - 16;
       view.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
       if (flash) {
         for (const done of element.ownerDocument.querySelectorAll('.sync-flash')) done.classList.remove('sync-flash');
@@ -155,21 +168,24 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
     },
   }));
 
-  /** Wires the freshly drawn page's clicks and scrolling to the editor. */
+  /** Wires the freshly drawn write-up's clicks to the editor, and sizes the frame to it. */
   const onLoad = () => {
-    const view = frame.current?.contentWindow;
-    const page = frame.current?.contentDocument;
-    if (!view || !page) return;
-    // Keeps the reader's place when the preview redraws after an edit.
-    view.scrollTo(0, scroll.current);
+    const written = frame.current?.contentDocument;
+    if (!written) return;
+    // As tall as the write-up, so the page scrolls as one. Pictures change it as they load.
+    const measure = () => setFrameHeight(Math.ceil(written.documentElement.scrollHeight));
+    measure();
     // Each picture's shape, which Media.astro's layout reads from --ratio.
-    for (const image of page.querySelectorAll('figure img')) {
-      const setRatio = () => (image.closest('figure') as HTMLElement | null)?.style.setProperty('--ratio', String((image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight));
+    for (const image of written.querySelectorAll('figure img')) {
+      const setRatio = () => {
+        (image.closest('figure') as HTMLElement | null)?.style.setProperty('--ratio', String((image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight));
+        measure();
+      };
       if ((image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth) setRatio();
       else image.addEventListener('load', setRatio);
     }
-    view.addEventListener('scroll', () => latest.current.onViewChange?.(), { passive: true });
-    page.addEventListener('click', (event) => {
+    written.addEventListener('toggle', measure, true);
+    written.addEventListener('click', (event) => {
       const target = event.target as Element;
       // Links and the sections' open-and-close stay put: a click here is for editing.
       if (target.closest('a, summary, button')) event.preventDefault();
@@ -179,7 +195,7 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
       if (section) return latest.current.onPickSection?.(Number(section.dataset.line));
       const text = target.closest<HTMLElement>('[data-line]');
       if (!text) return;
-      const caret = caretAt(page, event.clientX, event.clientY);
+      const caret = caretAt(written, event.clientX, event.clientY);
       const before = caret && text.contains(caret.node) ? textBefore(text, caret.node, caret.offset) : '';
       latest.current.onPickText?.(Number(text.dataset.line), before);
     });
@@ -189,30 +205,36 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
   return (
     <div className="preview">
       <div className="preview-modes" role="radiogroup" aria-label="Preview width">
-        {(Object.keys(WIDTHS) as Mode[]).map((option) => (
+        {(Object.keys(WIDTHS) as PreviewMode[]).map((option) => (
           <button key={option} type="button" role="radio" aria-checked={mode === option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
             {option === 'desktop' ? 'Desktop' : 'Phone'}
           </button>
         ))}
       </div>
-      <div ref={holder} className="preview-box">
-        <iframe
-          ref={frame}
-          title="Preview"
-          srcDoc={doc}
-          // The write-up is text anyone with access can type, and Markdown lets HTML
-          // through. A frame drawn from srcdoc shares the panel's origin, so a script in it
-          // could act with the viewer's sign-in. Without allow-scripts nothing in it runs.
-          // allow-same-origin keeps it readable from here, for the clicks and the scroll.
-          sandbox="allow-same-origin"
-          style={{
-            width,
-            height: box.height / scale,
-            transform: `scale(${scale})`,
-            marginLeft: Math.max(0, (box.width - width * scale) / 2),
-          }}
-          onLoad={onLoad}
-        />
+      <div ref={holder} className="preview-box" onScroll={() => latest.current.onViewChange?.()}>
+        {/* The page's scaled height, since a transform doesn't change the room it takes. */}
+        <div className="preview-sizer" style={{ height: pageHeight * scale }}>
+          <div
+            ref={page}
+            className="preview-page"
+            style={{ width, transform: `scale(${scale})`, marginLeft: Math.max(0, (box.width - width * scale) / 2) }}
+          >
+            {parts.above}
+            <iframe
+              ref={frame}
+              title="Preview"
+              srcDoc={doc}
+              // The write-up is text anyone with access can type, and Markdown lets HTML
+              // through. A frame drawn from srcdoc shares the panel's origin, so a script in
+              // it could act with the viewer's sign-in. Without allow-scripts nothing in it
+              // runs. allow-same-origin keeps it readable from here, for the clicks and sizing.
+              sandbox="allow-same-origin"
+              style={{ height: frameHeight }}
+              onLoad={onLoad}
+            />
+            {parts.below}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import { mergeOrder, mockState } from '../content/mockState.ts';
 import { atLeast, coverPath, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { SiteSettings } from './SitePage.tsx';
+import { BarActions } from './TopBar.tsx';
 import { useDeleteGame } from './useDeleteGame.tsx';
 
 /** How long a page in the frame gets to say hello before the mock says the site lacks its script. */
@@ -113,15 +114,17 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
   return (
     <div className="mock">
       {deleteDialog}
-      <div className="mock-bar">
+      {/* In the panel's own bar, not a second bar under it. */}
+      <BarActions>
         {canSite && (
-          <button type="button" className={drawer ? 'on' : ''} onClick={() => setDrawer(drawer ? null : { info: false })}>
+          <button type="button" className={drawer ? 'on' : ''} aria-pressed={Boolean(drawer)} onClick={() => setDrawer(drawer ? null : { info: false })}>
             Site settings
           </button>
         )}
-        <span className="hint">Drag a game to move it. ✎ edits, ✕ deletes. Changes save like any other edit.</span>
-        <span className="mock-path" title="The page showing in the mock">{path ?? '…'}</span>
-      </div>
+        <button type="button" className="help-button" aria-label="How the mock works" title="Drag a game to move it. ✎ edits, ✕ deletes. Changes save like any other edit, and reach the site when someone commits.">
+          ?
+        </button>
+      </BarActions>
       {silent && (
         <p className="banner-warning">
           This page of the site doesn't have the mock's script yet, so it shows the published site with nothing laid over it. The script arrives with the next publish.

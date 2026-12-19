@@ -11,6 +11,7 @@ import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage } from './ui/GamesPage.tsx';
+import { HistoryPage } from './ui/HistoryPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
 import { PeoplePage } from './ui/PeoplePage.tsx';
@@ -110,6 +111,7 @@ function Shell() {
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
+  const historyRoute = /^\/history(?:\/([a-z0-9-]+))?$/.exec(hash);
 
   let page;
   if (ws.loading && !ws.content) page = <p className="empty">Reading the site…</p>;
@@ -118,6 +120,7 @@ function Shell() {
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
+  else if (historyRoute) page = <HistoryPage key={historyRoute[1] ?? ''} slug={historyRoute[1]} />;
   else if (hash === '/games') page = <GamesPage open={(slug) => go(`/games/${slug}`)} />;
   else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} />;
 

@@ -80,6 +80,43 @@ export const commitChanges = (paths?: string[]) => call<CommitResult>('commit', 
 export const draftStatus = () => call<Status>('status');
 export const restoreGame = (slug: string) => call<{ files: string[] }>('restore', { slug });
 
+// ── history ──────────────────────────────────────────────────────────────────────────
+
+/** A commit, as the history lists it. */
+export interface HistoryEntry {
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+  url: string;
+}
+
+export interface History {
+  branch: string;
+  entries: HistoryEntry[];
+  /** True when there may be older commits than the ones listed. */
+  more: boolean;
+}
+
+export interface VersionFile {
+  path: string;
+  status: 'added' | 'modified' | 'removed';
+  /** A text file before and after the commit. Null for pictures and clips, or where it didn't exist. */
+  before: string | null;
+  after: string | null;
+}
+
+export interface Version {
+  sha: string;
+  parent: string | null;
+  files: VersionFile[];
+}
+
+/** The newest commits that changed a game, or with no game, any game or setting. */
+export const loadHistory = (slug?: string) => call<History>('history', slug ? { slug } : {});
+/** What one commit changed in the panel's files (only a game's, given its slug). */
+export const loadVersion = (sha: string, slug?: string) => call<Version>('version', slug ? { sha, slug } : { sha });
+
 // ── saved changes ────────────────────────────────────────────────────────────────────
 
 export type ChangeKind = 'text' | 'file' | 'delete';

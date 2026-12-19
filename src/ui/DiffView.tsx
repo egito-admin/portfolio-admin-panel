@@ -18,7 +18,7 @@ export function DiffView({ change }: { change: Change }) {
   return <TextDiff before={before ?? ''} after={change.kind === 'delete' ? '' : (change.content ?? '')} isNew={before === undefined} />;
 }
 
-function TextDiff({ before, after, isNew }: { before: string; after: string; isNew: boolean }) {
+export function TextDiff({ before, after, isNew }: { before: string; after: string; isNew: boolean }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   const [open, setOpen] = useState<Set<number>>(new Set());
   const shown = useMemo(() => withContext(rows), [rows]);
@@ -76,17 +76,32 @@ function MediaDiff({ change }: { change: Change }) {
     if (change.kind === 'file') urlOf(change.path).then(setAfter);
   }, [change, urlOf]);
 
-  const show = (url: string | null, label: string) => (
+  return (
+    <MediaPair
+      path={change.path}
+      before={{ url: before, label: committed ? 'On the branch now' : 'Not on the branch yet' }}
+      after={{ url: change.kind === 'delete' ? null : after, label: change.kind === 'delete' ? 'Deleted' : 'Uploaded' }}
+    />
+  );
+}
+
+interface Side {
+  url: string | null;
+  label: string;
+}
+
+/** A picture, clip or PDF before and after, side by side. A null address shows as none. */
+export function MediaPair({ path, before, after }: { path: string; before: Side; after: Side }) {
+  const show = ({ url, label }: Side) => (
     <figure>
-      {url ? change.path.endsWith('.mp4') ? <video src={url} muted loop autoPlay playsInline /> : change.path.endsWith('.pdf') ? <a href={url} target="_blank" rel="noreferrer">Open the PDF</a> : <img src={url} alt="" /> : <div className="missing">None</div>}
+      {url ? path.endsWith('.mp4') ? <video src={url} muted loop autoPlay playsInline /> : path.endsWith('.pdf') ? <a href={url} target="_blank" rel="noreferrer">Open the PDF</a> : <img src={url} alt="" /> : <div className="missing">None</div>}
       <figcaption>{label}</figcaption>
     </figure>
   );
-
   return (
     <div className="media-diff">
-      {show(before, committed ? 'On the branch now' : 'Not on the branch yet')}
-      {show(change.kind === 'delete' ? null : after, change.kind === 'delete' ? 'Deleted' : 'Uploaded')}
+      {show(before)}
+      {show(after)}
     </div>
   );
 }

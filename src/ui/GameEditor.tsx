@@ -259,6 +259,9 @@ export function GameEditor({ slug }: { slug: string }) {
         </span>
         <span className="bar-end">
           {revertButton}
+          <a className="bar-link" href={`#/history/${slug}`}>
+            History
+          </a>
           {branchText(path) !== undefined && (
             <a className="bar-link" href={`${SITE_ORIGIN}/games/${slug}/`} target="_blank" rel="noreferrer">
               View live ↗
@@ -357,6 +360,7 @@ export function GameEditor({ slug }: { slug: string }) {
             <button type="button" onClick={() => (setMenuOpen(false), setDetailsOpen(true))}>
               Game details
             </button>
+            <a href={`#/history/${slug}`}>History</a>
             {revertButton}
           </div>
           <nav className="menu-list">

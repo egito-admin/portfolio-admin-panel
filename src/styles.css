@@ -298,6 +298,13 @@ main { padding: 1.25rem; }
 .change-group-head label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }
 .change-group-head input { width: auto; min-height: 0; }
 .change-group-head button { margin-left: auto; }
+.history-list { margin: 0; padding: 0; list-style: none; }
+.history-list > li { border-bottom: 1px solid var(--line); }
+.history-list > li:last-child { border-bottom: 0; }
+.version { padding: 0.25rem 0 1rem 1.4rem; }
+.version-file { margin-bottom: 0.75rem; }
+.version-file > p { margin: 0.5rem 0 0.35rem; }
+.restore { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.4rem; }
 .ready-note { color: var(--muted); }
 .ready-note.ready { color: var(--ok); }
 .change-list { margin: 0.35rem 0 0; padding: 0; list-style: none; }

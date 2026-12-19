@@ -38,6 +38,12 @@ export const gameOf = (path: string) => GAME_FILE.exec(path)?.[1] ?? GAME_MEDIA.
  */
 export const roleFor = (path: string): Role => (path === ORDER_PATH || gameOf(path) ? 'editor' : 'admin');
 
+const CV_FILE = /^public\/[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*\.pdf$/;
+
+/** True for a path the panel edits: a game's files, the game order, the settings, the CVs. Everything else is code. */
+export const isPanelPath = (path: string) =>
+  path === ORDER_PATH || gameOf(path) !== null || [THEME_PATH, SITE_PATH, CVS_PATH, BANNER_PATH].includes(path) || CV_FILE.test(path);
+
 /** A media path as written in a <Media> tag: relative to src/content/games/. */
 export const inGames = (path: string) => path.slice(GAMES_DIR.length + 1);
 

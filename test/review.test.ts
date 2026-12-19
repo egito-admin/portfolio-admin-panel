@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import type { Change } from '../src/api.ts';
-import { canCommit, canMark, isReady, reviewed } from '../src/content/review.ts';
+import { canMark, canPublish, canReview, columnOf, isReady, reviewed, sendBackOf } from '../src/content/review.ts';
 import type { Role } from '../src/content/paths.ts';
 
-const change = (path: string, updatedBy: string | null, readyAt: string | null = null): Change => ({
-  path, kind: 'text', content: '', baseSha: null, updatedBy, updatedAt: '', readyAt, readyBy: readyAt && updatedBy,
+const change = (path: string, updatedBy: string | null, readyAt: string | null = null, extra: Partial<Change> = {}): Change => ({
+  path, kind: 'text', content: '', baseSha: null, updatedBy, updatedAt: '', readyAt, readyBy: readyAt && updatedBy, approvedAt: null, approvedBy: null, reviewNote: null, notedBy: null, notedAt: null,
+  ...extra,
 });
 const PAGE = 'src/content/games/destrua.mdx';
 const COVER = 'src/content/games/destrua.webp';
@@ -12,8 +13,23 @@ const THEME = 'src/config/theme.json';
 const roles = new Map<string, Role>([['ed', 'editor'], ['mo', 'moderator'], ['ana', 'admin'], ['roger', 'owner']]);
 
 describe('review', () => {
-  test('only Admin and Owner commit', () => {
-    expect([null, 'editor', 'moderator', 'admin', 'owner'].map((role) => canCommit(role as Role | null))).toEqual([false, false, false, true, true]);
+  test('Admin and Owner review, only the Owner publishes', () => {
+    const roles = [null, 'editor', 'moderator', 'admin', 'owner'] as (Role | null)[];
+    expect(roles.map(canReview)).toEqual([false, false, false, true, true]);
+    expect(roles.map(canPublish)).toEqual([false, false, false, false, true]);
+  });
+
+  test('a card sits in the column every change in it has reached', () => {
+    const approved = { approvedAt: 'now', approvedBy: 'ana' };
+    expect(columnOf([change(PAGE, 'ed', 'now', approved), change(COVER, 'ana', null, approved)])).toBe('approved');
+    expect(columnOf([change(PAGE, 'ed', 'now', approved), change(COVER, 'ed', 'now')])).toBe('review');
+    expect(columnOf([change(PAGE, 'ed', 'now', approved), change(COVER, 'ed')])).toBe('editing');
+  });
+
+  test("a card's send-back says who and what, with or without a note", () => {
+    expect(sendBackOf([change(PAGE, 'ed')])).toBeNull();
+    expect(sendBackOf([change(PAGE, 'ed'), change(COVER, 'ed', null, { reviewNote: 'Shorter', notedBy: 'ana', notedAt: 'now' })])).toEqual({ note: 'Shorter', by: 'ana' });
+    expect(sendBackOf([change(PAGE, 'ed', null, { notedBy: 'roger', notedAt: 'now' })])).toEqual({ note: null, by: 'roger' });
   });
 
   test('a group is ready when every change in it is', () => {

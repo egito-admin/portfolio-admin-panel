@@ -10,6 +10,8 @@ import {
   loadChanges,
   loadContent,
   saveChange,
+  sendBack,
+  setApproved,
   setReady,
   saveUpload,
   uploadUrl,
@@ -22,6 +24,16 @@ import { useAuth } from './auth.tsx';
 import { checkBody, type Problem } from './content/body.ts';
 import type { Schema } from './content/schema.ts';
 import { loadSiteAssets } from './content/siteAssets.ts';
+
+/**
+ * One version of the site's files to draw from: what's saved (the workspace itself), what
+ * the draft branch has (`branch`), or later a past commit. The comparison screen draws a
+ * page from two of these.
+ */
+export interface Source {
+  textOf: (path: string) => string | undefined;
+  urlOf: (path: string) => Promise<string | null>;
+}
 
 interface Workspace {
   loading: boolean;
@@ -49,8 +61,12 @@ interface Workspace {
   upload: (path: string, file: Blob, contentType: string) => Promise<void>;
   remove: (paths: string[]) => Promise<void>;
   discard: (change: Change) => Promise<void>;
-  /** Marks saved changes ready for an Admin to review and commit, or takes the mark off. */
+  /** Marks saved changes ready for an Admin to review, or takes the mark off. */
   markReady: (paths: string[], ready: boolean) => Promise<void>;
+  /** Approves saved changes for the Owner to publish, or takes the approval back. */
+  approve: (paths: string[], approved: boolean) => Promise<void>;
+  /** Gives saved changes back to their author, with an optional note. */
+  sendBack: (paths: string[], note: string) => Promise<void>;
   /** Throws away every saved change to one game: its page, cover, clip and pictures. */
   revertGame: (slug: string) => Promise<void>;
   /** Deletes a game (its page, cover, clip and pictures) and takes it out of the order, as saved changes. */
@@ -63,6 +79,8 @@ interface Workspace {
   mediaIn: (slug: string) => string[];
   /** A URL that shows a picture or clip, committed or still waiting in the bucket. */
   urlOf: (path: string) => Promise<string | null>;
+  /** The draft branch's files, without the saved changes. */
+  branch: Source;
   /**
    * The tag problems in a write-up (a page's body, as the editor shows it), checked
    * against the site's sections and the files that exist with saved changes applied.
@@ -163,6 +181,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [byPath, files, media],
   );
 
+  /**
+   * A change as an edit leaves it, ahead of the database answering: saved by you now, with
+   * ready and approval cleared and a send-back note kept, as the stamp trigger does.
+   */
+  const edited = (path: string, kind: Change['kind'], content: string | null, baseSha: string | null): Change => {
+    const existing = byPath.get(path);
+    return {
+      path, kind, content, baseSha,
+      updatedBy: userId, updatedAt: new Date().toISOString(),
+      readyAt: null, readyBy: null, approvedAt: null, approvedBy: null,
+      reviewNote: existing?.reviewNote ?? null, notedBy: existing?.notedBy ?? null, notedAt: existing?.notedAt ?? null,
+    };
+  };
+
   /** Puts a change in the local list right away, ahead of the database answering. */
   const putLocal = (path: string, change: Change | null) =>
     setChanges((list) => {
@@ -186,7 +218,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return;
       }
       const base = baseOf(path);
-      putLocal(path, { path, kind: 'text', content: text, baseSha: base, updatedBy: userId, updatedAt: new Date().toISOString(), readyAt: null, readyBy: null });
+      putLocal(path, edited(path, 'text', text, base));
       await saveChange(path, 'text', text, base);
     },
     [byPath, files, baseOf, userId],
@@ -197,7 +229,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const base = baseOf(path);
       await saveUpload(path, file, contentType, base);
       signed.current.delete(path);
-      putLocal(path, { path, kind: 'file', content: null, baseSha: base, updatedBy: userId, updatedAt: new Date().toISOString(), readyAt: null, readyBy: null });
+      putLocal(path, edited(path, 'file', null, base));
     },
     [baseOf, userId],
   );
@@ -216,7 +248,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           continue;
         }
         const base = baseOf(path);
-        putLocal(path, { path, kind: 'delete', content: null, baseSha: base, updatedBy: userId, updatedAt: new Date().toISOString(), readyAt: null, readyBy: null });
+        putLocal(path, edited(path, 'delete', null, base));
         await saveChange(path, 'delete', null, base);
       }
     },
@@ -228,14 +260,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await discardChange(change);
   }, []);
 
-  const markReady = useCallback(
-    async (paths: string[], ready: boolean) => {
-      await setReady(paths, ready);
-      const readyAt = ready ? new Date().toISOString() : null;
-      setChanges((list) => list.map((change) => (paths.includes(change.path) ? { ...change, readyAt, readyBy: ready ? userId : null } : change)));
-    },
-    [userId],
-  );
+  // A review step changes only the review columns, by rules the database keeps (the
+  // board migration), so the changes are read back rather than worked out here.
+  const markReady = useCallback(async (paths: string[], ready: boolean) => {
+    await setReady(paths, ready);
+    setChanges(await loadChanges());
+  }, []);
+  const approve = useCallback(async (paths: string[], approved: boolean) => {
+    await setApproved(paths, approved);
+    setChanges(await loadChanges());
+  }, []);
+  const sendBackChanges = useCallback(async (paths: string[], note: string) => {
+    await sendBack(paths, note);
+    setChanges(await loadChanges());
+  }, []);
 
   const order = useCallback(() => {
     const text = textOf(ORDER_PATH);
@@ -262,6 +300,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [media, changes],
   );
 
+  // By commit, not branch: GitHub caches a branch's files for 5 minutes, so a picture
+  // replaced by the last commit would still show the old one.
+  const branchUrlOf = useCallback(
+    (path: string) => (content && shaOf(path) ? `https://raw.githubusercontent.com/${REPO}/${content.sha}/${path}` : null),
+    [content, shaOf],
+  );
+
   const urlOf = useCallback(
     async (path: string) => {
       if (byPath.get(path)?.kind === 'file') {
@@ -271,13 +316,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (url) signed.current.set(path, url);
         return url;
       }
-      if (!content || !shaOf(path)) return null;
-      // By commit, not branch: GitHub caches a branch's files for 5 minutes, so a picture
-      // replaced by the last commit would still show the old one.
-      return `https://raw.githubusercontent.com/${REPO}/${content.sha}/${path}`;
+      return branchUrlOf(path);
     },
-    [byPath, content, shaOf],
+    [byPath, branchUrlOf],
   );
+
+  const branch = useMemo<Source>(() => ({ textOf: (path) => files.get(path)?.content, urlOf: async (path) => branchUrlOf(path) }), [files, branchUrlOf]);
 
   const branchText = useCallback((path: string) => files.get(path)?.content, [files]);
 
@@ -321,8 +365,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp }),
-    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, branch, checkWriteUp }),
+    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

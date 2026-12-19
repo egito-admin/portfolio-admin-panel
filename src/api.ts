@@ -78,6 +78,8 @@ export const loadContent = () => call<Content>('content');
 /** Commits the saved changes to draft: all of them, or only the ones to `paths`. */
 export const commitChanges = (paths?: string[]) => call<CommitResult>('commit', paths ? { paths } : {});
 export const draftStatus = () => call<Status>('status');
+/** Merges the draft into main once its build check passed: the second half of publishing (Owner only). */
+export const publishDraft = () => call<{ merged: string; pull: number }>('publish');
 export const restoreGame = (slug: string) => call<{ files: string[] }>('restore', { slug });
 
 // ── history ──────────────────────────────────────────────────────────────────────────
@@ -131,10 +133,17 @@ export interface Change {
   /** When it was marked ready for review, and by whom. Saving it again takes the mark off. */
   readyAt: string | null;
   readyBy: string | null;
+  /** When an Admin approved it for publishing, and who. Saving it again takes this off too. */
+  approvedAt: string | null;
+  approvedBy: string | null;
+  /** A send-back's note (null when it had none), who sent it back and when. It stays through edits until the change is marked ready again. */
+  reviewNote: string | null;
+  notedBy: string | null;
+  notedAt: string | null;
 }
 
 export async function loadChanges(): Promise<Change[]> {
-  const { data, error } = await supabase.from('portfolio_changes').select('path, kind, content, base_sha, updated_by, updated_at, ready_at, ready_by').order('updated_at');
+  const { data, error } = await supabase.from('portfolio_changes').select('path, kind, content, base_sha, updated_by, updated_at, ready_at, ready_by, approved_at, approved_by, review_note, noted_by, noted_at').order('updated_at');
   fail('Reading saved changes', error);
   return (data ?? []).map((row) => ({
     path: row.path as string,
@@ -145,13 +154,30 @@ export async function loadChanges(): Promise<Change[]> {
     updatedAt: row.updated_at as string,
     readyAt: row.ready_at as string | null,
     readyBy: row.ready_by as string | null,
+    approvedAt: row.approved_at as string | null,
+    approvedBy: row.approved_by as string | null,
+    reviewNote: row.review_note as string | null,
+    notedBy: row.noted_by as string | null,
+    notedAt: row.noted_at as string | null,
   }));
 }
 
-/** Marks saved changes ready for an Admin to review and commit, or takes the mark off. */
+/** Marks saved changes ready for an Admin to review, or takes the mark (and any approval) off. */
 export async function setReady(paths: string[], ready: boolean): Promise<void> {
   const { error } = await supabase.rpc('portfolio_set_ready', { paths, ready });
   fail(ready ? 'Marking changes ready' : 'Taking the ready mark off', error);
+}
+
+/** Approves saved changes for the Owner to publish, or takes the approval back (Admin and up). */
+export async function setApproved(paths: string[], approved: boolean): Promise<void> {
+  const { error } = await supabase.rpc('portfolio_approve', { paths, approved });
+  fail(approved ? 'Approving changes' : 'Taking the approval back', error);
+}
+
+/** Gives saved changes back to their author, with an optional note (Admin and up). */
+export async function sendBack(paths: string[], note: string): Promise<void> {
+  const { error } = await supabase.rpc('portfolio_send_back', { paths, note });
+  fail('Sending changes back', error);
 }
 
 /** Saves one change, replacing any saved change to the same path. */

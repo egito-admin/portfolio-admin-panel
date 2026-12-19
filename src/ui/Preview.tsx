@@ -17,7 +17,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import type { Block } from '../content/mdx.ts';
 import { GAMES_DIR, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, previewDocument, themeVariables } from '../content/preview.ts';
-import { useWorkspace } from '../workspace.tsx';
+import { useWorkspace, type Source } from '../workspace.tsx';
 
 /** The article's width on a desktop screen (856px) plus the preview's padding on each side. */
 const WIDTHS = { desktop: 896, phone: 390 } as const;
@@ -28,6 +28,10 @@ export interface PreviewHandle {
   reveal: (line: number, flash: boolean) => void;
   /** Where a picture or section heading on a 1-based line sits, in the window's coordinates. */
   rectOf: (line: number) => DOMRect | null;
+  /** The drawn page's parts in order: the shadow roots around the write-up and the write-up's own body. */
+  parts: () => ParentNode[];
+  /** The box that scrolls the page. */
+  scroller: () => HTMLDivElement | null;
 }
 
 interface Props {
@@ -47,6 +51,14 @@ interface Props {
   onPickSection?: (line: number) => void;
   /** The view moved or redrew, so anything placed next to it should look again. */
   onViewChange?: () => void;
+  /** Which version to draw from. Left off, the saved one. */
+  source?: Source;
+  /** More styles for the write-up's frame. */
+  extraCss?: string;
+  /** Hides the Desktop and Phone switch, for a parent that sets the width itself through initialMode. */
+  fixedMode?: boolean;
+  /** The write-up was drawn, so its parts can be read. */
+  onDrawn?: () => void;
 }
 
 /** The text of `element` from its start to a point inside it. */
@@ -68,12 +80,14 @@ function caretAt(doc: Document, x: number, y: number): { node: Node; offset: num
   return range ? { node: range.startContainer, offset: range.startOffset } : null;
 }
 
-export function Preview({ ref, blocks, sections, highlight, initialMode = 'desktop', around, onPickText, onPickMedia, onPickSection, onViewChange }: Props) {
-  const { urlOf, articleCss, textOf } = useWorkspace();
+export function Preview({ ref, blocks, sections, highlight, initialMode = 'desktop', around, onPickText, onPickMedia, onPickSection, onViewChange, source, extraCss, fixedMode, onDrawn }: Props) {
+  const ws = useWorkspace();
+  const { articleCss } = ws;
+  const { urlOf, textOf } = source ?? ws;
   // The built stylesheet, with the colors as saved now laid over it, and the game's own
   // highlight over those, on the write-up the way the site sets it.
   const own = highlight ? `\n.long-form { --color-highlight: ${highlight}; }` : '';
-  const css = `${articleCss ?? ''}\n${themeVariables(textOf(THEME_PATH))}${own}`;
+  const css = `${articleCss ?? ''}\n${themeVariables(textOf(THEME_PATH))}${own}${extraCss ? `\n${extraCss}` : ''}`;
   const [doc, setDoc] = useState('');
   const [mode, setMode] = useState<PreviewMode>(initialMode);
   // A window turned or resized across the phone width starts over from its default.
@@ -84,8 +98,8 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
   const frame = useRef<HTMLIFrameElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const latest = useRef({ onPickText, onPickMedia, onPickSection, onViewChange });
-  latest.current = { onPickText, onPickMedia, onPickSection, onViewChange };
+  const latest = useRef({ onPickText, onPickMedia, onPickSection, onViewChange, onDrawn });
+  latest.current = { onPickText, onPickMedia, onPickSection, onViewChange, onDrawn };
   const parts = around?.(mode) ?? {};
   const hasAround = Boolean(around);
 
@@ -166,6 +180,12 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
       const outer = iframe.getBoundingClientRect();
       return new DOMRect(outer.left + inner.left * scale, outer.top + inner.top * scale, inner.width * scale, inner.height * scale);
     },
+    parts: () =>
+      [...(page.current?.children ?? [])].flatMap((child): ParentNode[] => {
+        if (child instanceof HTMLIFrameElement) return child.contentDocument?.body ? [child.contentDocument.body] : [];
+        return child.shadowRoot ? [child.shadowRoot] : [];
+      }),
+    scroller: () => holder.current,
   }));
 
   /** Wires the freshly drawn write-up's clicks to the editor, and sizes the frame to it. */
@@ -200,17 +220,20 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
       latest.current.onPickText?.(Number(text.dataset.line), before);
     });
     latest.current.onViewChange?.();
+    latest.current.onDrawn?.();
   };
 
   return (
     <div className="preview">
-      <div className="preview-modes" role="radiogroup" aria-label="Preview width">
-        {(Object.keys(WIDTHS) as PreviewMode[]).map((option) => (
-          <button key={option} type="button" role="radio" aria-checked={mode === option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
-            {option === 'desktop' ? 'Desktop' : 'Phone'}
-          </button>
-        ))}
-      </div>
+      {!fixedMode && (
+        <div className="preview-modes" role="radiogroup" aria-label="Preview width">
+          {(Object.keys(WIDTHS) as PreviewMode[]).map((option) => (
+            <button key={option} type="button" role="radio" aria-checked={mode === option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
+              {option === 'desktop' ? 'Desktop' : 'Phone'}
+            </button>
+          ))}
+        </div>
+      )}
       <div ref={holder} className="preview-box" onScroll={() => latest.current.onViewChange?.()}>
         {/* The page's scaled height, since a transform doesn't change the room it takes. */}
         <div className="preview-sizer" style={{ height: pageHeight * scale }}>

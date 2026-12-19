@@ -8,6 +8,7 @@
  */
 import { marked } from 'marked';
 import { getAttr, sideOf, type Block, type MediaBlock } from './mdx.ts';
+import { GAMES_DIR } from './paths.ts';
 
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -52,7 +53,9 @@ function mediaHtml(block: MediaBlock, urls: Map<string, string | null>): string 
       ? `<img src="${escape(src)}" alt="${escape(alt)}">`
       : `<div class="missing">No picture chosen</div>`;
   const text = block.markdown.trim() ? `<div class="text">${markdownHtml(block.markdown, block.markdownLine)}</div>` : '';
-  return `<div class="media-block" data-side="${sideOf(block)}"${lineAttr(block.line)}><figure><button type="button" class="inspect-open">${media}</button>${
+  // The file's path, so the comparison screen can outline a picture that changed.
+  const path = image ?? video ? ` data-path="${escape(`${GAMES_DIR}/${image ?? video}`)}"` : '';
+  return `<div class="media-block" data-side="${sideOf(block)}"${lineAttr(block.line)}><figure${path}><button type="button" class="inspect-open">${media}</button>${
     caption ? `<figcaption>${escape(caption)}</figcaption>` : ''
   }</figure>${text}</div>`;
 }

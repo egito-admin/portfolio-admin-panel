@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Change } from '../src/api.ts';
 import { lineDiff, withContext, wordDiff } from '../src/content/diff.ts';
-import { groupChanges, listDifference, withRequired } from '../src/content/groups.ts';
+import { groupChanges, groupPaths, listDifference, withRequired } from '../src/content/groups.ts';
 import { hasOtherMarkup } from '../src/content/mdx.ts';
 import { themeVariables } from '../src/content/preview.ts';
 
@@ -27,7 +27,7 @@ describe('diff', () => {
   });
 });
 
-const change = (path: string, kind: Change['kind'] = 'text'): Change => ({ path, kind, content: '', baseSha: null, updatedBy: null, updatedAt: '', readyAt: null, readyBy: null });
+const change = (path: string, kind: Change['kind'] = 'text'): Change => ({ path, kind, content: '', baseSha: null, updatedBy: null, updatedAt: '', readyAt: null, readyBy: null, approvedAt: null, approvedBy: null, reviewNote: null, notedBy: null, notedAt: null });
 
 describe('commit groups', () => {
   const groups = groupChanges(
@@ -83,5 +83,21 @@ describe('markup in line-break fields', () => {
     expect(hasOtherMarkup('Hotel <b>77</b>')).toBe(true);
     expect(hasOtherMarkup('I <3 games')).toBe(true);
     expect(hasOtherMarkup(undefined)).toBe(false);
+  });
+});
+
+describe('what the draft has and the live site lacks', () => {
+  it('groups files by game and setting, with everything else as Code, last', () => {
+    const titles: Record<string, string> = { destrua: 'Destrua', 'cursed-blight': 'Cursed Blight' };
+    const groups = groupPaths(
+      ['src/content/games/destrua.mdx', 'package.json', 'src/config/theme.json', 'src/content/games/cursed-blight/chest.webp', 'src/components/Header.astro', 'src/content/games/destrua.webp'],
+      (slug) => titles[slug],
+    );
+    expect(groups.map((group) => [group.label, group.paths])).toEqual([
+      ['Cursed Blight', ['src/content/games/cursed-blight/chest.webp']],
+      ['Destrua', ['src/content/games/destrua.mdx', 'src/content/games/destrua.webp']],
+      ['Colors', ['src/config/theme.json']],
+      ['Code', ['package.json', 'src/components/Header.astro']],
+    ]);
   });
 });

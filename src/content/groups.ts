@@ -11,7 +11,7 @@
  *   missing, and says why.
  */
 import type { Change } from '../api.ts';
-import { BANNER_PATH, CVS_PATH, gameOf, ORDER_PATH, SITE_PATH, THEME_PATH } from './paths.ts';
+import { BANNER_PATH, CVS_PATH, gameOf, isPanelPath, ORDER_PATH, SITE_PATH, THEME_PATH } from './paths.ts';
 
 export interface Group {
   id: string;
@@ -30,23 +30,38 @@ const groupOf = (path: string) => {
   const game = gameOf(path);
   if (game) return `game:${game}`;
   if (path === CVS_PATH || /^public\/[^/]+\.pdf$/.test(path)) return 'cvs';
+  if (!isPanelPath(path)) return 'code';
   return `file:${path}`;
 };
 
+const labelOf = (id: string, path: string, titleOf: (slug: string) => string) =>
+  id.startsWith('game:') ? titleOf(id.slice(5)) : id === 'cvs' ? 'CVs' : id === 'code' ? 'Code' : SITE_LABELS[path] ?? path;
+
+/** Items in groups: games by title, then the site's own files, then code, each sorted. */
+function grouped<T>(items: T[], pathOf: (item: T) => string, titleOf: (slug: string) => string): { id: string; label: string; items: T[] }[] {
+  const groups = new Map<string, { id: string; label: string; items: T[] }>();
+  for (const item of [...items].sort((a, b) => pathOf(a).localeCompare(pathOf(b)))) {
+    const id = groupOf(pathOf(item));
+    if (!groups.has(id)) groups.set(id, { id, label: labelOf(id, pathOf(item), titleOf), items: [] });
+    groups.get(id)!.items.push(item);
+  }
+  const all = [...groups.values()];
+  const games = all.filter((group) => group.id.startsWith('game:')).sort((a, b) => a.label.localeCompare(b.label));
+  return [...games, ...all.filter((group) => !group.id.startsWith('game:') && group.id !== 'code'), ...all.filter((group) => group.id === 'code')];
+}
+
 /** The changes in groups: games by title, then the site's own files, each sorted. */
 export function groupChanges(changes: Change[], titleOf: (slug: string) => string): Group[] {
-  const groups = new Map<string, Group>();
-  for (const change of [...changes].sort((a, b) => a.path.localeCompare(b.path))) {
-    const id = groupOf(change.path);
-    if (!groups.has(id)) {
-      const label = id.startsWith('game:') ? titleOf(id.slice(5)) : id === 'cvs' ? 'CVs' : SITE_LABELS[change.path] ?? change.path;
-      groups.set(id, { id, label, changes: [] });
-    }
-    groups.get(id)!.changes.push(change);
-  }
-  const games = [...groups.values()].filter((group) => group.id.startsWith('game:')).sort((a, b) => a.label.localeCompare(b.label));
-  const rest = [...groups.values()].filter((group) => !group.id.startsWith('game:'));
-  return [...games, ...rest];
+  return grouped(changes, (change) => change.path, titleOf).map(({ id, label, items }) => ({ id, label, changes: items }));
+}
+
+/** What a card is about, for its colored label. */
+export type CardKind = 'game' | 'settings' | 'cvs' | 'code';
+export const kindOf = (id: string): CardKind => (id.startsWith('game:') ? 'game' : id === 'cvs' || id === 'code' ? id : 'settings');
+
+/** Files on the draft but not live yet, in the same groups, with whatever isn't the panel's as Code. */
+export function groupPaths(paths: string[], titleOf: (slug: string) => string): { id: string; label: string; paths: string[] }[] {
+  return grouped(paths, (path) => path, titleOf).map(({ id, label, items }) => ({ id, label, paths: items }));
 }
 
 const ORDER_GROUP = `file:${ORDER_PATH}`;

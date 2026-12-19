@@ -17,7 +17,7 @@ export type Row =
   | { kind: 'added'; segments: Segment[]; after: number };
 
 /** Which items of `a` and `b` the longest common subsequence keeps, as index pairs. */
-function common<T>(a: T[], b: T[]): [number, number][] {
+export function common<T>(a: T[], b: T[]): [number, number][] {
   const width = b.length + 1;
   const table = new Uint32Array((a.length + 1) * width);
   for (let i = a.length - 1; i >= 0; i--) {

@@ -16,7 +16,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom';
 import { firstTab, type HeaderModel, type Tab } from '../content/gameHeader.ts';
 import { coverPath } from '../content/paths.ts';
-import { useWorkspace } from '../workspace.tsx';
+import { useWorkspace, type Source } from '../workspace.tsx';
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Montserrat:wght@700&display=swap';
 
@@ -90,8 +90,10 @@ const lines = (text: string[]) =>
 const TAB_LABEL: Record<Tab, string> = { game: 'Game', video: 'Video', cover: 'Cover' };
 
 /** The title, the media tabs, the facts and the description: everything above the write-up. */
-export function GameHeader({ model, slug, phone, css }: { model: HeaderModel; slug: string; phone: boolean; css: string }) {
-  const { urlOf, changes } = useWorkspace();
+export function GameHeader({ model, slug, phone, css, source }: { model: HeaderModel; slug: string; phone: boolean; css: string; source?: Source }) {
+  const ws = useWorkspace();
+  const { changes } = ws;
+  const urlOf = source?.urlOf ?? ws.urlOf;
   const [cover, setCover] = useState<string | null>(null);
   // A phone never gets the build: the site hides the Game tab below its tablet width.
   const tabs = phone ? model.tabs.filter((tab) => tab !== 'game') : model.tabs;
@@ -146,7 +148,7 @@ export function GameHeader({ model, slug, phone, css }: { model: HeaderModel; sl
               <div ref={gamePanel} className="media game-panel" role="tabpanel" style={{ ['--game-w' as string]: model.game.width, ['--game-h' as string]: model.game.height }}>
                 {/* Like the site, nothing loads until Play is pressed. */}
                 <button type="button" className="game-start" aria-label="Play it right here" onClick={() => setPlaying(true)}>
-                  {cover && <img src={cover} alt="" />}
+                  {cover && <img src={cover} alt="" data-path={coverPath(slug)} />}
                   <span className="play">▶ Play it right here</span>
                   {model.gameNote && <span className="play-note">{lines(model.gameNote)}</span>}
                 </button>
@@ -177,7 +179,7 @@ export function GameHeader({ model, slug, phone, css }: { model: HeaderModel; sl
             )}
 
             <div className="media cover-panel" role={tabs.length > 1 ? 'tabpanel' : undefined}>
-              {cover ? <img src={cover} alt="" /> : null}
+              {cover ? <img src={cover} alt="" data-path={coverPath(slug)} /> : null}
             </div>
           </div>
 

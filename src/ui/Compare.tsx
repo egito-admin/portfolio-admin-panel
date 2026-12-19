@@ -1,0 +1,444 @@
+/**
+ * A card from the review board, compared the way a reviewer judges it: by how the page
+ * looks. "On the site" is the draft branch's version (what goes live once the draft is
+ * published), and "With this change" is the saved one. Words only one side has are colored,
+ * red before and green after, and so are pictures (compare.ts and compareMarks.ts). The code
+ * diff of the same files opens in a drawer on the left, and the card's review buttons sit
+ * in the bar, so looking and deciding happen in one place.
+ *
+ * A game is drawn as its page, header included. The colors and site info are drawn as two
+ * copies of the mock, with a list of what changed. Anything else (CVs, code) shows its diffs.
+ * History will open this same screen with two past versions as the sides.
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { SITE_ORIGIN } from '../config.ts';
+import { changedMedia, orderChanges, outlineCss, settingsChanges, unshownChanges } from '../content/compare.ts';
+import { wordDiff } from '../content/diff.ts';
+import { headerModel } from '../content/gameHeader.ts';
+import { groupChanges, kindOf, type Group } from '../content/groups.ts';
+import { pageTitle, parseBody, readFields, splitBody, splitMdx } from '../content/mdx.ts';
+import { mockState, type MockState } from '../content/mockState.ts';
+import { BANNER_PATH, coverPath, GAMES_DIR, ORDER_PATH, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
+import { mediaPaths, themeVariableMap, themeVariables } from '../content/preview.ts';
+import { columnOf, sendBackOf } from '../content/review.ts';
+import type { Change } from '../api.ts';
+import { useWorkspace, type Source } from '../workspace.tsx';
+import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { Label } from './ChangesPage.tsx';
+import { markPages, MARK_CSS } from './compareMarks.ts';
+import { DiffView, MediaPair } from './DiffView.tsx';
+import { GameFooter, GameHeader, useShadowCss } from './GameHeader.tsx';
+import { Preview, type PreviewHandle, type PreviewMode } from './Preview.tsx';
+import { useNarrow } from './useNarrow.ts';
+
+const GONE_COLOR = '#ff6b6b';
+const NEW_COLOR = '#42be65';
+const COLUMN_NAME = { editing: 'Editing', review: 'In review', approved: 'Approved' } as const;
+
+/**
+ * The draft branch with only one card's changes on top: the "after" side. Drawing from every
+ * saved change instead would let another card's edits (new colors, say) show up here as if
+ * they were this card's.
+ */
+function withChanges(branch: Source, changes: Change[], savedUrlOf: Source['urlOf']): Source {
+  const byPath = new Map(changes.map((change) => [change.path, change]));
+  return {
+    textOf: (path) => {
+      const change = byPath.get(path);
+      if (!change) return branch.textOf(path);
+      return change.kind === 'text' ? (change.content ?? '') : change.kind === 'delete' ? undefined : branch.textOf(path);
+    },
+    urlOf: async (path) => {
+      const change = byPath.get(path);
+      if (!change) return branch.urlOf(path);
+      return change.kind === 'file' ? savedUrlOf(path) : change.kind === 'delete' ? null : branch.urlOf(path);
+    },
+  };
+}
+
+export function ComparePage({ id }: { id: string }) {
+  const ws = useWorkspace();
+  const { roles, who } = useMembers();
+  const { busy, error, step } = useStep();
+  const narrow = useNarrow();
+  const [mode, setMode] = useState<PreviewMode>(narrow ? 'phone' : 'desktop');
+  const [code, setCode] = useState(false);
+  const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
+  const group = groupChanges(ws.changes, titleOf).find((candidate) => candidate.id === id);
+  // Rebuilt only when the card's changes do, so the pages aren't redrawn on every render.
+  const changeKey = JSON.stringify(group?.changes.map((change) => [change.path, change.kind, change.updatedAt]) ?? []);
+  const after = useMemo(
+    () => withChanges(ws.branch, group?.changes ?? [], ws.urlOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ws.branch, ws.urlOf, changeKey],
+  );
+
+  if (!group) {
+    return (
+      <div className="page">
+        <p className="empty">
+          This card isn't on the board anymore. It was published or discarded. <a href="#/changes">Back to the board</a>
+        </p>
+      </div>
+    );
+  }
+
+  const kind = kindOf(group.id);
+  const column = columnOf(group.changes);
+  const sent = sendBackOf(group.changes);
+  const slug = kind === 'game' ? group.id.slice(5) : null;
+  const path = group.id.startsWith('file:') ? group.id.slice(5) : null;
+
+  return (
+    <div className="compare">
+      <header className="compare-bar">
+        <a className="compare-back" href="#/changes" aria-label="Back to the board">
+          ←
+        </a>
+        <Label kind={kind} title={group.label} />
+        <strong className="compare-title">{group.label}</strong>
+        <span className={`compare-state ${column}`}>{COLUMN_NAME[column]}</span>
+        <span className="compare-spacer" />
+        {slug && (
+          <div className="preview-modes compare-modes" role="radiogroup" aria-label="Page width">
+            {(['desktop', 'phone'] as const).map((option) => (
+              <button key={option} type="button" role="radio" aria-checked={mode === option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
+                {option === 'desktop' ? 'Desktop' : 'Phone'}
+              </button>
+            ))}
+          </div>
+        )}
+        <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
+          Code
+        </button>
+        {slug && (
+          <a className="compare-edit" href={`#/games/${slug}`}>
+            Edit
+          </a>
+        )}
+        <div className="compare-steps">
+          <CardSteps group={group} roles={roles} busy={busy} step={step} />
+        </div>
+      </header>
+      <RefusalBox error={error} />
+      {sent && (
+        <p className="board-note compare-note">
+          <strong>{who(sent.by)} sent this back</strong>
+          <span>{sent.note ? `: ${sent.note}` : '.'}</span>
+        </p>
+      )}
+
+      <div className="compare-body">
+        {code && (
+          <aside className="compare-code" aria-label="Code">
+            {group.changes.map((change) => (
+              <section key={change.path}>
+                <h3>
+                  <code>{change.path}</code>
+                </h3>
+                <DiffView change={change} />
+              </section>
+            ))}
+          </aside>
+        )}
+        <div className="compare-main">
+          {slug ? (
+            <GameCompare slug={slug} group={group} mode={mode} after={after} />
+          ) : path === THEME_PATH || path === SITE_PATH || path === ORDER_PATH || path === BANNER_PATH ? (
+            <SettingsCompare path={path} after={after} />
+          ) : (
+            <FilesCompare group={group} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One side, under a heading in the color its marks use. Side by side on a wide screen, stacked on a narrow one. */
+function Column({ which, children }: { which: 'gone' | 'new'; children: ReactNode }) {
+  return (
+    <section className={`compare-side ${which}`}>
+      <h2>
+        <span className="board-dot" />
+        {which === 'gone' ? 'On the site' : 'With this change'}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+interface Drawn {
+  blocks: ReturnType<typeof parseBody>;
+  fields: Record<string, unknown>;
+  theme: string;
+  background: string | undefined;
+  media: string[];
+}
+
+/** A game's page as one version has it, ready to draw: null where that version has no page. */
+function drawnFrom(source: Source, slug: string): Drawn | null {
+  const text = source.textOf(pagePath(slug));
+  if (text === undefined) return null;
+  const file = splitMdx(text);
+  const blocks = parseBody(splitBody(file.body).text);
+  const themeJson = source.textOf(THEME_PATH);
+  return {
+    blocks,
+    fields: readFields(file.frontmatter),
+    theme: themeVariables(themeJson),
+    background: themeVariableMap(themeJson)['--color-bg'],
+    media: [coverPath(slug), ...mediaPaths(blocks).map((path) => `${GAMES_DIR}/${path}`)],
+  };
+}
+
+/** A game's page drawn before and after, side by side, scrolling together. */
+function GameCompare({ slug, group, mode, after: source }: { slug: string; group: Group; mode: PreviewMode; after: Source }) {
+  const ws = useWorkspace();
+  const before = useMemo(() => drawnFrom(ws.branch, slug), [ws.branch, slug]);
+  const after = useMemo(() => drawnFrom(source, slug), [source, slug]);
+  const replaced = group.changes.filter((change) => change.kind !== 'text').map((change) => change.path);
+  const outlined = changedMedia(before?.media ?? [], after?.media ?? [], replaced);
+  const goneCss = `${MARK_CSS}\n${outlineCss(outlined.before, GONE_COLOR)}`;
+  const newCss = `${MARK_CSS}\n${outlineCss(outlined.after, NEW_COLOR)}`;
+  const beforeShadow = useShadowCss(`${before?.theme ?? ''}\n${goneCss}`);
+  const afterShadow = useShadowCss(`${after?.theme ?? ''}\n${newCss}`);
+  const left = useRef<PreviewHandle>(null);
+  const right = useRef<PreviewHandle>(null);
+  const [drawn, setDrawn] = useState({ left: 0, right: 0 });
+  const [marked, setMarked] = useState<boolean | null>(null);
+  const unshown = before && after ? unshownChanges(before.fields, after.fields) : [];
+
+  // Once both sides are drawn, and again whenever either redraws or the width changes.
+  useEffect(() => {
+    if (!left.current || !right.current || (before && !drawn.left) || (after && !drawn.right)) return;
+    let clear = () => {};
+    const frame = requestAnimationFrame(() => {
+      const result = markPages(left.current?.parts() ?? [], right.current?.parts() ?? []);
+      clear = result.clear;
+      setMarked(result.marked || outlined.before.length + outlined.after.length > 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clear();
+    };
+    // outlined is rebuilt each render, and only its size matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawn, mode, before, after]);
+
+  // The two pages scroll together, by how far down each is, since they differ in length.
+  useEffect(() => {
+    const boxes = [left.current?.scroller(), right.current?.scroller()];
+    if (!boxes[0] || !boxes[1]) return;
+    let leader: HTMLElement | null = null;
+    const follow = (from: HTMLElement, to: HTMLElement) => () => {
+      if (leader && leader !== from) return;
+      leader = from;
+      const ratio = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
+      to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
+      requestAnimationFrame(() => (leader = null));
+    };
+    const [a, b] = boxes as HTMLElement[];
+    const onA = follow(a, b);
+    const onB = follow(b, a);
+    a.addEventListener('scroll', onA);
+    b.addEventListener('scroll', onB);
+    return () => {
+      a.removeEventListener('scroll', onA);
+      b.removeEventListener('scroll', onB);
+    };
+  }, [before, after]);
+
+  const side = (version: Drawn | null, source: Source, handle: typeof left, css: string, shadow: string, which: 'left' | 'right') =>
+    version ? (
+      <Preview
+        ref={handle}
+        blocks={version.blocks}
+        sections={ws.schema?.workSections ?? []}
+        highlight={typeof version.fields.highlight === 'string' && /^#[0-9a-f]{6}$/i.test(version.fields.highlight) ? version.fields.highlight : undefined}
+        initialMode={mode}
+        fixedMode
+        source={source}
+        extraCss={css}
+        onDrawn={() => setDrawn((counts) => ({ ...counts, [which]: counts[which] + 1 }))}
+        around={(width) => {
+          const model = headerModel(version.fields, ws.schema, version.background);
+          return { above: <GameHeader model={model} slug={slug} phone={width === 'phone'} css={shadow} source={source} />, below: <GameFooter model={model} css={shadow} /> };
+        }}
+      />
+    ) : (
+      <p className="compare-empty">{which === 'left' ? "This game is new, so the site doesn't have it yet." : 'This change deletes the game.'}</p>
+    );
+
+  return (
+    <>
+      {marked === false && unshown.length === 0 && <p className="compare-hint">Nothing changed that the page shows. Open Code to see the change itself.</p>}
+      <div className="compare-columns">
+        <Column which="gone">{side(before, ws.branch, left, goneCss, beforeShadow, 'left')}</Column>
+        <Column which="new">{side(after, source, right, newCss, afterShadow, 'right')}</Column>
+      </div>
+      {unshown.length > 0 && <Changes title="Also changed, not shown on the page" items={unshown} />}
+    </>
+  );
+}
+
+/** Settings that changed, each before and after, words marked, colors as swatches. */
+function Changes({ title, items }: { title: string; items: { label: string; before: string; after: string; color?: boolean }[] }) {
+  return (
+    <section className="compare-changes">
+      <h3>{title}</h3>
+      <dl>
+        {items.map((item) => {
+          const words = item.color ? null : wordDiff(item.before, item.after);
+          const show = (text: string, segments: { text: string; changed: boolean }[] | undefined, side: 'gone' | 'new') =>
+            item.color ? (
+              <span className={`compare-value color ${side}`}>
+                <span className="compare-swatch" style={{ background: text || 'transparent' }} />
+                <code>{text || 'none'}</code>
+              </span>
+            ) : (
+              <span className={`compare-value ${side}`}>{text ? segments!.map((segment, index) => (segment.changed ? <mark key={index}>{segment.text}</mark> : <span key={index}>{segment.text}</span>)) : <em>empty</em>}</span>
+            );
+          return (
+            <div key={item.label}>
+              <dt>{item.label}</dt>
+              <dd className={item.color ? 'color' : 'text'}>
+                {show(item.before, words?.before, 'gone')}
+                {item.color && <span className="compare-arrow">→</span>}
+                {show(item.after, words?.after, 'new')}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+/** The mock's state for one version: its colors, its site info, its game order. */
+function stateFrom(source: Source, order: string[]): MockState {
+  return mockState({
+    themeJson: source.textOf(THEME_PATH),
+    siteJson: source.textOf(SITE_PATH),
+    pages: Object.fromEntries(order.map((slug) => [slug, source.textOf(pagePath(slug))])),
+    order,
+    covers: {},
+    can: { games: false, site: false },
+  });
+}
+
+const orderOf = (source: Source) => {
+  try {
+    return JSON.parse(source.textOf(ORDER_PATH) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+};
+
+/** Colors, site info, the header picture or the game order: what changed, then the mock both ways. */
+function SettingsCompare({ path, after }: { path: string; after: Source }) {
+  const ws = useWorkspace();
+  const [banner, setBanner] = useState<[string | null, string | null]>([null, null]);
+  const orders = [orderOf(ws.branch), orderOf(after)];
+  const states = [stateFrom(ws.branch, orders[0]), stateFrom(after, orders[1])];
+  const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
+
+  useEffect(() => {
+    if (path === BANNER_PATH) Promise.all([ws.branch.urlOf(BANNER_PATH), after.urlOf(BANNER_PATH)]).then(setBanner);
+  }, [path, ws.branch, after]);
+
+  let summary = null;
+  if (path === THEME_PATH || path === SITE_PATH) {
+    const items = settingsChanges([ws.branch.textOf(THEME_PATH), after.textOf(THEME_PATH)], [ws.branch.textOf(SITE_PATH), after.textOf(SITE_PATH)]);
+    summary = <Changes title="What changed" items={items} />;
+  } else if (path === ORDER_PATH) {
+    const moves = orderChanges(orders[0], orders[1]);
+    const items = [
+      ...moves.added.map((slug) => ({ label: titleOf(slug), before: '', after: 'Added' })),
+      ...moves.removed.map((slug) => ({ label: titleOf(slug), before: 'Listed', after: '' })),
+      ...moves.moved.map((slug) => ({ label: titleOf(slug), before: `Place ${orders[0].indexOf(slug) + 1}`, after: `Place ${orders[1].indexOf(slug) + 1}` })),
+    ];
+    summary = <Changes title="What changed" items={items} />;
+  } else {
+    summary = <MediaPair path={BANNER_PATH} before={{ url: banner[0], label: 'On the site' }} after={{ url: banner[1], label: 'With this change' }} />;
+  }
+
+  return (
+    <>
+      <div className="compare-summary">{summary}</div>
+      {path === BANNER_PATH && <p className="compare-hint">The mock shows the site's own header picture on both sides. The pictures above are the ones to compare.</p>}
+      <div className="compare-columns">
+        <Column which="gone">
+          <MockFrame state={states[0]} title="The site as the draft has it" />
+        </Column>
+        <Column which="new">
+          <MockFrame state={states[1]} title="The site with this change" />
+        </Column>
+      </div>
+    </>
+  );
+}
+
+/** The page width the mock is laid out at, then scaled to its column, so both copies show the desktop layout. */
+const MOCK_WIDTH = 1280;
+
+/** A copy of the mock with a given state and no editing controls. */
+function MockFrame({ state, title }: { state: MockState; title: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const latest = useRef(state);
+  latest.current = state;
+  const post = () => frame.current?.contentWindow?.postMessage({ type: 'panel:state', state: latest.current }, SITE_ORIGIN);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin === SITE_ORIGIN && event.source === frame.current?.contentWindow && (event.data as { type?: string }).type === 'site:hello') post();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const key = JSON.stringify(state);
+  useEffect(() => {
+    post();
+  }, [key]);
+
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setSize({ width: element.clientWidth, height: element.clientHeight }));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const scale = size.width ? size.width / MOCK_WIDTH : 1;
+  return (
+    <div ref={box} className="compare-mock">
+      <iframe
+        ref={frame}
+        title={title}
+        src={`${SITE_ORIGIN}/`}
+        sandbox="allow-scripts allow-same-origin"
+        style={{ width: MOCK_WIDTH, height: size.height / scale, transform: `scale(${scale})` }}
+      />
+    </div>
+  );
+}
+
+/** CVs, code and anything else: their diffs, which say it best. */
+function FilesCompare({ group }: { group: Group }) {
+  return (
+    <div className="compare-files">
+      {group.changes.map((change) => (
+        <section key={change.path}>
+          <h3>
+            <code>{change.path}</code>
+          </h3>
+          <DiffView change={change} />
+        </section>
+      ))}
+    </div>
+  );
+}
+

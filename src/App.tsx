@@ -9,6 +9,7 @@ import { useAuth } from './auth.tsx';
 import { atLeast } from './content/paths.ts';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
+import { ComparePage } from './ui/Compare.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage } from './ui/GamesPage.tsx';
 import { HistoryPage } from './ui/HistoryPage.tsx';
@@ -112,6 +113,7 @@ function Shell() {
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
   const historyRoute = /^\/history(?:\/([a-z0-9-]+))?$/.exec(hash);
+  const card = /^\/changes\/(.+)$/.exec(hash)?.[1];
 
   let page;
   if (ws.loading && !ws.content) page = <p className="empty">Reading the site…</p>;
@@ -120,6 +122,7 @@ function Shell() {
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
+  else if (card) page = <ComparePage key={card} id={decodeURIComponent(card)} />;
   else if (historyRoute) page = <HistoryPage key={historyRoute[1] ?? ''} slug={historyRoute[1]} />;
   else if (hash === '/games') page = <GamesPage open={(slug) => go(`/games/${slug}`)} />;
   else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} />;

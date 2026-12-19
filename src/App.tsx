@@ -12,7 +12,8 @@ import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage } from './ui/GamesPage.tsx';
-import { HistoryPage } from './ui/HistoryPage.tsx';
+import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
+import { historyRoute } from './content/history.ts';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
 import { PeoplePage } from './ui/PeoplePage.tsx';
@@ -53,7 +54,9 @@ export function App() {
 
   return (
     <WorkspaceProvider>
-      <Shell />
+      <HistoryProvider>
+        <Shell />
+      </HistoryProvider>
     </WorkspaceProvider>
   );
 }
@@ -112,7 +115,8 @@ function Shell() {
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
-  const historyRoute = /^\/history(?:\/([a-z0-9-]+))?$/.exec(hash);
+  const version = historyRoute(hash);
+  const history = useHistory();
   const card = /^\/changes\/(.+)$/.exec(hash)?.[1];
 
   let page;
@@ -123,7 +127,7 @@ function Shell() {
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
   else if (card) page = <ComparePage key={card} id={decodeURIComponent(card)} />;
-  else if (historyRoute) page = <HistoryPage key={historyRoute[1] ?? ''} slug={historyRoute[1]} />;
+  else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;
   else if (hash === '/games') page = <GamesPage open={(slug) => go(`/games/${slug}`)} />;
   else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} />;
 
@@ -134,19 +138,25 @@ function Shell() {
     </>
   );
 
+  // The history drawer sits on the right of every page, the editor's included.
+  const drawer = history.open && ws.content && <HistoryDrawer hash={hash} />;
+  const shell = `shell${drawer ? ' history-open' : ''}`;
+
   // A game's editor brings its own bar (EditorBar), in place of the site-wide one.
   if (game && ws.content) {
     return (
-      <div className="shell">
+      <div className={shell}>
         <main className="editor-main-area">{page}</main>
+        {drawer}
       </div>
     );
   }
   return (
-    <div className="shell">
+    <div className={shell}>
       <TopBar hash={hash}>
         {notices}
         <main>{page}</main>
+        {drawer}
       </TopBar>
     </div>
   );

@@ -8,7 +8,8 @@
  *
  * A game is drawn as its page, header included. The colors and site info are drawn as two
  * copies of the mock, with a list of what changed. Anything else (CVs, code) shows its diffs.
- * History will open this same screen with two past versions as the sides.
+ * The history (History.tsx) draws its versions with the same pieces: GameCompare,
+ * SettingsCompare and Column take both sides and their names.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SITE_ORIGIN } from '../config.ts';
@@ -31,6 +32,7 @@ import { GameFooter, GameHeader, useShadowCss } from './GameHeader.tsx';
 import { Preview, type PreviewHandle, type PreviewMode } from './Preview.tsx';
 import { useNarrow } from './useNarrow.ts';
 
+const BOARD_SIDES: [string, string] = ['On the site', 'With this change'];
 const GONE_COLOR = '#ff6b6b';
 const NEW_COLOR = '#42be65';
 const COLUMN_NAME = { editing: 'Editing', review: 'In review', approved: 'Approved' } as const;
@@ -143,9 +145,17 @@ export function ComparePage({ id }: { id: string }) {
         )}
         <div className="compare-main">
           {slug ? (
-            <GameCompare slug={slug} group={group} mode={mode} after={after} />
-          ) : path === THEME_PATH || path === SITE_PATH || path === ORDER_PATH || path === BANNER_PATH ? (
-            <SettingsCompare path={path} after={after} />
+            <GameCompare
+              slug={slug}
+              mode={mode}
+              before={ws.branch}
+              after={after}
+              replaced={group.changes.filter((change) => change.kind !== 'text').map((change) => change.path)}
+              labels={BOARD_SIDES}
+              missing={["This game is new, so the site doesn't have it yet.", 'This change deletes the game.']}
+            />
+          ) : path && isSettingsView(path) ? (
+            <SettingsCompare paths={[path]} before={ws.branch} after={after} labels={BOARD_SIDES} />
           ) : (
             <FilesCompare group={group} />
           )}
@@ -156,17 +166,20 @@ export function ComparePage({ id }: { id: string }) {
 }
 
 /** One side, under a heading in the color its marks use. Side by side on a wide screen, stacked on a narrow one. */
-function Column({ which, children }: { which: 'gone' | 'new'; children: ReactNode }) {
+export function Column({ which, label, children }: { which: 'gone' | 'new'; label: ReactNode; children: ReactNode }) {
   return (
     <section className={`compare-side ${which}`}>
       <h2>
         <span className="board-dot" />
-        {which === 'gone' ? 'On the site' : 'With this change'}
+        {label}
       </h2>
       {children}
     </section>
   );
 }
+
+/** The settings drawn as two copies of the mock. The other settings (the CVs) show their diffs. */
+export const isSettingsView = (path: string) => path === THEME_PATH || path === SITE_PATH || path === ORDER_PATH || path === BANNER_PATH;
 
 export interface Drawn {
   blocks: ReturnType<typeof parseBody>;
@@ -192,13 +205,26 @@ export function drawnFrom(source: Source, slug: string): Drawn | null {
   };
 }
 
+interface GameCompareProps {
+  slug: string;
+  mode: PreviewMode;
+  before: Source;
+  after: Source;
+  /** Pictures and clips replaced under the same name, which the page alone can't tell apart. */
+  replaced: string[];
+  labels: [string, string];
+  /** What each side says when it has no page for the game. */
+  missing: [string, string];
+  /** Whether to mark what changed. The history's "Highlight changes" box turns it off. */
+  highlight?: boolean;
+}
+
 /** A game's page drawn before and after, side by side, scrolling together. */
-function GameCompare({ slug, group, mode, after: source }: { slug: string; group: Group; mode: PreviewMode; after: Source }) {
+export function GameCompare({ slug, mode, before: beforeSource, after: afterSource, replaced, labels, missing, highlight = true }: GameCompareProps) {
   const ws = useWorkspace();
-  const before = useMemo(() => drawnFrom(ws.branch, slug), [ws.branch, slug]);
-  const after = useMemo(() => drawnFrom(source, slug), [source, slug]);
-  const replaced = group.changes.filter((change) => change.kind !== 'text').map((change) => change.path);
-  const outlined = changedMedia(before?.media ?? [], after?.media ?? [], replaced);
+  const before = useMemo(() => drawnFrom(beforeSource, slug), [beforeSource, slug]);
+  const after = useMemo(() => drawnFrom(afterSource, slug), [afterSource, slug]);
+  const outlined = highlight ? changedMedia(before?.media ?? [], after?.media ?? [], replaced) : { before: [], after: [] };
   const goneCss = `${MARK_CSS}\n${outlineCss(outlined.before, GONE_COLOR)}`;
   const newCss = `${MARK_CSS}\n${outlineCss(outlined.after, NEW_COLOR)}`;
   const beforeShadow = useShadowCss(`${before?.theme ?? ''}\n${goneCss}`);
@@ -211,7 +237,7 @@ function GameCompare({ slug, group, mode, after: source }: { slug: string; group
 
   // Once both sides are drawn, and again whenever either redraws or the width changes.
   useEffect(() => {
-    if (!left.current || !right.current || (before && !drawn.left) || (after && !drawn.right)) return;
+    if (!highlight || !left.current || !right.current || (before && !drawn.left) || (after && !drawn.right)) return;
     let clear = () => {};
     const frame = requestAnimationFrame(() => {
       const result = markPages(left.current?.parts() ?? [], right.current?.parts() ?? []);
@@ -224,7 +250,7 @@ function GameCompare({ slug, group, mode, after: source }: { slug: string; group
     };
     // outlined is rebuilt each render, and only its size matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawn, mode, before, after]);
+  }, [drawn, mode, before, after, highlight]);
 
   // The two pages scroll together, by how far down each is, since they differ in length.
   useEffect(() => {
@@ -267,15 +293,19 @@ function GameCompare({ slug, group, mode, after: source }: { slug: string; group
         }}
       />
     ) : (
-      <p className="compare-empty">{which === 'left' ? "This game is new, so the site doesn't have it yet." : 'This change deletes the game.'}</p>
+      <p className="compare-empty">{missing[which === 'left' ? 0 : 1]}</p>
     );
 
   return (
     <>
       {marked === false && unshown.length === 0 && <p className="compare-hint">Nothing changed that the page shows. Open Code to see the change itself.</p>}
       <div className="compare-columns">
-        <Column which="gone">{side(before, ws.branch, left, goneCss, beforeShadow, 'left')}</Column>
-        <Column which="new">{side(after, source, right, newCss, afterShadow, 'right')}</Column>
+        <Column which="gone" label={labels[0]}>
+          {side(before, beforeSource, left, goneCss, beforeShadow, 'left')}
+        </Column>
+        <Column which="new" label={labels[1]}>
+          {side(after, afterSource, right, newCss, afterShadow, 'right')}
+        </Column>
       </div>
       {unshown.length > 0 && <Changes title="Also changed, not shown on the page" items={unshown} />}
     </>
@@ -336,51 +366,51 @@ const orderOf = (source: Source) => {
 };
 
 /** Colors, site info, the header picture or the game order: what changed, then the mock both ways. */
-function SettingsCompare({ path, after }: { path: string; after: Source }) {
+export function SettingsCompare({ paths, before, after, labels, highlight = true }: { paths: string[]; before: Source; after: Source; labels: [string, string]; highlight?: boolean }) {
   const ws = useWorkspace();
   const [banner, setBanner] = useState<[string | null, string | null]>([null, null]);
-  const orders = [orderOf(ws.branch), orderOf(after)];
-  const [first, second] = [stateFrom(ws.branch, orders[0]), stateFrom(after, orders[1])];
+  const orders = [orderOf(before), orderOf(after)];
+  const [first, second] = [stateFrom(before, orders[0]), stateFrom(after, orders[1])];
   // The text and cards that differ, outlined on each copy by the site's bridge.
   const fields = [...new Set([...Object.keys(first.site), ...Object.keys(second.site)])].filter((field) => first.site[field] !== second.site[field]);
   const edited = [...new Set([...Object.keys(first.games), ...Object.keys(second.games)])].filter((slug) => JSON.stringify(first.games[slug]) !== JSON.stringify(second.games[slug]));
   const moves = orderChanges(orders[0], orders[1]);
-  const states: MockState[] = [
-    { ...first, changed: { fields, games: [...edited, ...moves.removed, ...moves.moved], tone: 'gone' } },
-    { ...second, changed: { fields, games: [...edited, ...moves.added, ...moves.moved], tone: 'new' } },
-  ];
+  const states: MockState[] = highlight
+    ? [
+        { ...first, changed: { fields, games: [...edited, ...moves.removed, ...moves.moved], tone: 'gone' } },
+        { ...second, changed: { fields, games: [...edited, ...moves.added, ...moves.moved], tone: 'new' } },
+      ]
+    : [first, second];
   const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
 
+  const hasBanner = paths.includes(BANNER_PATH);
   useEffect(() => {
-    if (path === BANNER_PATH) Promise.all([ws.branch.urlOf(BANNER_PATH), after.urlOf(BANNER_PATH)]).then(setBanner);
-  }, [path, ws.branch, after]);
+    if (hasBanner) Promise.all([before.urlOf(BANNER_PATH), after.urlOf(BANNER_PATH)]).then(setBanner);
+  }, [hasBanner, before, after]);
 
-  let summary = null;
-  if (path === THEME_PATH || path === SITE_PATH) {
-    const items = settingsChanges([ws.branch.textOf(THEME_PATH), after.textOf(THEME_PATH)], [ws.branch.textOf(SITE_PATH), after.textOf(SITE_PATH)]);
-    summary = <Changes title="What changed" items={items} />;
-  } else if (path === ORDER_PATH) {
-    const moves = orderChanges(orders[0], orders[1]);
-    const items = [
+  const items = [];
+  if (paths.includes(THEME_PATH) || paths.includes(SITE_PATH)) items.push(...settingsChanges([before.textOf(THEME_PATH), after.textOf(THEME_PATH)], [before.textOf(SITE_PATH), after.textOf(SITE_PATH)]));
+  if (paths.includes(ORDER_PATH)) {
+    items.push(
       ...moves.added.map((slug) => ({ label: titleOf(slug), before: '', after: 'Added' })),
       ...moves.removed.map((slug) => ({ label: titleOf(slug), before: 'Listed', after: '' })),
       ...moves.moved.map((slug) => ({ label: titleOf(slug), before: `Place ${orders[0].indexOf(slug) + 1}`, after: `Place ${orders[1].indexOf(slug) + 1}` })),
-    ];
-    summary = <Changes title="What changed" items={items} />;
-  } else {
-    summary = <MediaPair path={BANNER_PATH} before={{ url: banner[0], label: 'On the site' }} after={{ url: banner[1], label: 'With this change' }} />;
+    );
   }
 
   return (
     <>
-      <div className="compare-summary">{summary}</div>
-      {path === BANNER_PATH && <p className="compare-hint">The mock shows the site's own header picture on both sides. The pictures above are the ones to compare.</p>}
+      <div className="compare-summary">
+        {items.length > 0 && <Changes title="What changed" items={items} />}
+        {hasBanner && <MediaPair path={BANNER_PATH} before={{ url: banner[0], label: labels[0] }} after={{ url: banner[1], label: labels[1] }} />}
+      </div>
+      {hasBanner && <p className="compare-hint">The mock shows the site's own header picture on both sides. The pictures above are the ones to compare.</p>}
       <div className="compare-columns">
-        <Column which="gone">
-          <MockFrame state={states[0]} title="The site as the draft has it" />
+        <Column which="gone" label={labels[0]}>
+          <MockFrame state={states[0]} title={labels[0]} />
         </Column>
-        <Column which="new">
-          <MockFrame state={states[1]} title="The site with this change" />
+        <Column which="new" label={labels[1]}>
+          <MockFrame state={states[1]} title={labels[1]} />
         </Column>
       </div>
     </>

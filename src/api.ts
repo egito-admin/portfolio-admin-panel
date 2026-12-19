@@ -91,6 +91,14 @@ export interface HistoryEntry {
   author: string;
   date: string;
   url: string;
+  /** What the commit changed: the site settings, which games, and the code. Only the site history says. */
+  touched?: Touched;
+}
+
+export interface Touched {
+  settings: boolean;
+  games: string[];
+  code: boolean;
 }
 
 export interface History {
@@ -102,22 +110,31 @@ export interface History {
 
 export interface VersionFile {
   path: string;
-  status: 'added' | 'modified' | 'removed';
-  /** A text file before and after the commit. Null for pictures and clips, or where it didn't exist. */
+  /** Against the parent, what the commit did. Against now, what has happened to the file since. */
+  status: 'added' | 'modified' | 'removed' | 'unchanged';
+  /** A text file on each side. Null for pictures and clips, code left out, or where it didn't exist. */
   before: string | null;
   after: string | null;
+  /** Why a code file's text was left out: a lock file, a binary, too large, or past the files a commit shows. */
+  omitted?: 'lock' | 'binary' | 'large' | 'many';
 }
 
 export interface Version {
   sha: string;
   parent: string | null;
+  /** The commit each side was read from. */
+  base: string | null;
+  head: string;
   files: VersionFile[];
 }
 
+/** Each side of a version: before and after the commit, or the commit and the branch now. */
+export type Against = 'parent' | 'head';
+
 /** The newest commits that changed a game, or with no game, any game or setting. */
 export const loadHistory = (slug?: string) => call<History>('history', slug ? { slug } : {});
-/** What one commit changed in the panel's files (only a game's, given its slug). */
-export const loadVersion = (sha: string, slug?: string) => call<Version>('version', slug ? { sha, slug } : { sha });
+/** The files one commit changed (only a game's, given its slug), code included. */
+export const loadVersion = (sha: string, against: Against, slug?: string) => call<Version>('version', slug ? { sha, slug, against } : { sha, against });
 
 // ── saved changes ────────────────────────────────────────────────────────────────────
 

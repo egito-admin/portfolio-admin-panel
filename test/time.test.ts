@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago } from '../src/content/time.ts';
+import { ago, byMonth, versionTime } from '../src/content/time.ts';
 
 describe('short card times', () => {
   const now = Date.parse('2026-12-19T12:00:00Z');
@@ -12,5 +12,26 @@ describe('short card times', () => {
     expect(ago(before(30 * 3600), now)).toBe('yesterday');
     expect(ago(before(3 * 86400), now)).toBe('3 days ago');
     expect(ago('2026-12-01T12:00:00Z', now)).toBe('Dec 1');
+  });
+});
+
+describe('version history times', () => {
+  // Built from local times, since the history shows the reader's own.
+  const now = new Date(2026, 11, 19, 12, 0).getTime();
+  const at = (...parts: [number, number, number, number, number]) => new Date(...parts).toISOString();
+
+  it('names a version by its date and time, with the year only when it is not this one', () => {
+    expect(versionTime(at(2026, 11, 1, 1, 18), now)).toBe('December 1, 1:18 AM');
+    expect(versionTime(at(2026, 10, 30, 23, 56), now)).toBe('November 30, 11:56 PM');
+    expect(versionTime(at(2025, 10, 30, 23, 56), now)).toBe('November 30, 2025, 11:56 PM');
+  });
+
+  it('groups versions by month, newest first', () => {
+    const entries = [at(2026, 11, 18, 9, 0), at(2026, 11, 1, 1, 18), at(2026, 10, 30, 23, 56), at(2025, 10, 2, 8, 0)].map((date) => ({ date }));
+    expect(byMonth(entries, now).map((group) => [group.month, group.entries.length])).toEqual([
+      ['This month', 2],
+      ['November', 1],
+      ['November 2025', 1],
+    ]);
   });
 });

@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { HistoryButton } from './History.tsx';
 import { navTabs } from './navTabs.ts';
 import { Popover } from './Popover.tsx';
 
@@ -42,6 +43,7 @@ export function TopBar({ hash, children }: { hash: string; children: ReactNode }
           <a href="#/changes" className={`changes-button${waiting ? ' waiting' : ''}${hash === '/changes' ? ' active' : ''}`} title="Saved changes waiting to be committed">
             Changes{waiting > 0 && <span className="count">{waiting}</span>}
           </a>
+          <HistoryButton />
           <AccountMenu />
         </span>
       </header>

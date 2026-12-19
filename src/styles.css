@@ -448,13 +448,51 @@ main:has(> .compare) { padding: 0; }
 /* A Site settings field a pencil on the mock pointed at, like .sync-flash in the preview. */
 .field-flash { animation: field-flash 1.6s ease-out; border-radius: 6px; }
 @keyframes field-flash { from { background-color: rgb(120 169 255 / 0.25); box-shadow: 0 0 0 6px rgb(120 169 255 / 0.25); } to { background-color: rgb(120 169 255 / 0); box-shadow: 0 0 0 6px rgb(120 169 255 / 0); } }
-.history-list { margin: 0; padding: 0; list-style: none; }
-.history-list > li { border-bottom: 1px solid var(--line); }
-.history-list > li:last-child { border-bottom: 0; }
-.version { padding: 0.25rem 0 1rem 1.4rem; }
-.version-file { margin-bottom: 0.75rem; }
-.version-file > p { margin: 0.5rem 0 0.35rem; }
-.restore { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.4rem; }
+/* The version history (History.tsx): a drawer on the right of every page, beside it rather than over it. */
+:root { --history-width: min(22rem, 88vw); }
+.icon-button { display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 999px; background: none; color: var(--muted); }
+.icon-button:hover, .icon-button.on { background: var(--raised); color: var(--text); }
+.history-drawer { position: fixed; top: var(--bar-height); right: 0; bottom: 0; z-index: 20; display: flex; flex-direction: column; gap: 0.5rem; width: var(--history-width); overflow: auto; padding: 0.5rem 0.9rem 1rem; border-left: 1px solid var(--line); background: var(--panel); }
+.history-drawer > header { position: sticky; top: -0.5rem; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0; background: var(--panel); }
+.history-drawer .close { padding: 0.1em 0.5em; border: 0; background: none; color: var(--muted); }
+.history-drawer > button.ghost { align-self: flex-start; }
+/* Like Docs' version list: months as headings, each version named by its date and time, the open one raised as a card. */
+.history-month > h3 { margin: 0.9rem 0 0.3rem; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.history-entries { margin: 0; padding: 0; list-style: none; }
+.history-entries > li { margin-bottom: 0.15rem; border-radius: 10px; }
+.history-entries > li.current { background: var(--raised); box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
+.history-row { display: flex; align-items: flex-start; }
+.history-chevron { flex: none; width: 1.6rem; height: 1.6rem; margin: 0.45rem 0 0 0.1rem; padding: 0; border: 0; background: none; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform 0.15s; }
+button.history-chevron:hover { color: var(--text); }
+.history-chevron.open { transform: rotate(90deg); }
+.history-entry { display: grid; flex: 1; gap: 0.1rem; min-width: 0; padding: 0.55rem 0.5rem 0.6rem 0.2rem; border-radius: 10px; color: inherit; text-decoration: none; }
+a.history-entry:hover { color: inherit; }
+.history-entries > li:not(.current) .history-row:hover { border-radius: 10px; background: rgb(255 255 255 / 0.04); }
+.history-entry strong { font-size: 0.98rem; font-weight: 600; }
+.history-entry em { color: var(--muted); font-size: 0.8rem; }
+.history-message { overflow: hidden; color: var(--muted); font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
+.history-author { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.15rem; font-size: 0.82rem; }
+.history-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 999px; }
+.history-parts, .history-parts ul { margin: 0; padding: 0 0.5rem 0.5rem 1.7rem; list-style: none; }
+.history-parts ul { padding: 0 0 0 0.6rem; }
+.history-parts li { margin: 0.1rem 0; }
+.history-parts span { color: var(--muted); font-size: 0.8rem; }
+.history-parts a { display: block; padding: 0.2rem 0.5rem; border-radius: 6px; font-size: 0.88rem; text-decoration: none; }
+.history-parts a:hover, .history-parts a.active { background: rgb(255 255 255 / 0.06); }
+.history-parts a.active { color: var(--text); font-weight: 600; }
+/* At the drawer's foot, as in Docs. */
+.history-highlight { position: sticky; bottom: -1rem; order: 1; display: flex; gap: 0.6rem; align-items: center; margin-top: auto; padding: 0.7rem 0.2rem 1rem; border-top: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.history-highlight input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+.history-restore { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.4rem 1rem 0; }
+.diff-legend { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0 0 0.6rem; font-weight: 600; }
+.diff-legend .gone { --tone: #ff6b6b; }
+.diff-legend .new { --tone: #42be65; }
+.diff-legend .board-dot { display: inline-block; margin-right: 0.35rem; }
+.compare-title small { color: var(--muted); font-weight: 400; }
+.compare-loading { padding: 1rem; }
+@media (min-width: 900px) {
+  .shell.history-open main, .shell.history-open .editor-main-area { margin-right: var(--history-width); }
+}
 .ready-note { color: var(--muted); }
 .ready-note.ready { color: var(--ok); }
 .change-list { margin: 0.35rem 0 0; padding: 0; list-style: none; }

@@ -34,6 +34,7 @@ import { navTabs } from './navTabs.ts';
 import { Popover } from './Popover.tsx';
 import { Preview, type PreviewHandle } from './Preview.tsx';
 import { Title } from './Title.tsx';
+import { HistoryButton, useHistory } from './History.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 
@@ -168,6 +169,7 @@ export function GameEditor({ slug }: { slug: string }) {
   };
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const history = useHistory();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmDialog, confirm] = useConfirm();
   const gameChanges = changes.filter((item) => gameOf(item.path) === slug);
@@ -264,14 +266,12 @@ export function GameEditor({ slug }: { slug: string }) {
         </span>
         <span className="bar-end">
           {revertButton}
-          <a className="bar-link" href={`#/history/${slug}`}>
-            History
-          </a>
           {branchText(path) !== undefined && (
             <a className="bar-link" href={`${SITE_ORIGIN}/games/${slug}/`} target="_blank" rel="noreferrer">
               View live ↗
             </a>
           )}
+          <HistoryButton slug={slug} />
           <AccountMenu />
         </span>
       </header>
@@ -365,7 +365,9 @@ export function GameEditor({ slug }: { slug: string }) {
             <button type="button" onClick={() => (setMenuOpen(false), setDetailsOpen(true))}>
               Game details
             </button>
-            <a href={`#/history/${slug}`}>History</a>
+            <button type="button" onClick={() => (setMenuOpen(false), history.show(slug))}>
+              History
+            </button>
             {revertButton}
           </div>
           <nav className="menu-list">

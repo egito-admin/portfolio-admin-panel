@@ -168,7 +168,7 @@ function Column({ which, children }: { which: 'gone' | 'new'; children: ReactNod
   );
 }
 
-interface Drawn {
+export interface Drawn {
   blocks: ReturnType<typeof parseBody>;
   fields: Record<string, unknown>;
   theme: string;
@@ -177,7 +177,7 @@ interface Drawn {
 }
 
 /** A game's page as one version has it, ready to draw: null where that version has no page. */
-function drawnFrom(source: Source, slug: string): Drawn | null {
+export function drawnFrom(source: Source, slug: string): Drawn | null {
   const text = source.textOf(pagePath(slug));
   if (text === undefined) return null;
   const file = splitMdx(text);
@@ -340,7 +340,15 @@ function SettingsCompare({ path, after }: { path: string; after: Source }) {
   const ws = useWorkspace();
   const [banner, setBanner] = useState<[string | null, string | null]>([null, null]);
   const orders = [orderOf(ws.branch), orderOf(after)];
-  const states = [stateFrom(ws.branch, orders[0]), stateFrom(after, orders[1])];
+  const [first, second] = [stateFrom(ws.branch, orders[0]), stateFrom(after, orders[1])];
+  // The text and cards that differ, outlined on each copy by the site's bridge.
+  const fields = [...new Set([...Object.keys(first.site), ...Object.keys(second.site)])].filter((field) => first.site[field] !== second.site[field]);
+  const edited = [...new Set([...Object.keys(first.games), ...Object.keys(second.games)])].filter((slug) => JSON.stringify(first.games[slug]) !== JSON.stringify(second.games[slug]));
+  const moves = orderChanges(orders[0], orders[1]);
+  const states: MockState[] = [
+    { ...first, changed: { fields, games: [...edited, ...moves.removed, ...moves.moved], tone: 'gone' } },
+    { ...second, changed: { fields, games: [...edited, ...moves.added, ...moves.moved], tone: 'new' } },
+  ];
   const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
 
   useEffect(() => {
@@ -418,7 +426,8 @@ function MockFrame({ state, title }: { state: MockState; title: string }) {
       <iframe
         ref={frame}
         title={title}
-        src={`${SITE_ORIGIN}/`}
+        // panel-still keeps the header on its still picture, so the copies don't show two random clips.
+        src={`${SITE_ORIGIN}/?panel-still`}
         sandbox="allow-scripts allow-same-origin"
         style={{ width: MOCK_WIDTH, height: size.height / scale, transform: `scale(${scale})` }}
       />

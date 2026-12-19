@@ -437,6 +437,17 @@ main:has(> .compare) { padding: 0; }
   .compare-columns { flex: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 78dvh; }
   .compare-code { position: absolute; z-index: 2; inset: auto 0 0 0; max-height: 60dvh; flex-basis: auto; border-right: 0; border-top: 1px solid var(--line); }
 }
+/* A game's post over the mock, with its saved changes. */
+.game-dialog { width: min(64rem, 94vw); max-width: none; height: 92dvh; max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
+.game-dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.game-dialog-card { display: flex; flex-direction: column; height: 100%; padding: 0.6rem 0.8rem 0.8rem; }
+.game-dialog-card > header { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+.game-dialog-card .preview { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.game-dialog-card .preview-box { flex: 1; height: auto; min-height: 0; }
+
+/* A Site settings field a pencil on the mock pointed at, like .sync-flash in the preview. */
+.field-flash { animation: field-flash 1.6s ease-out; border-radius: 6px; }
+@keyframes field-flash { from { background-color: rgb(120 169 255 / 0.25); box-shadow: 0 0 0 6px rgb(120 169 255 / 0.25); } to { background-color: rgb(120 169 255 / 0); box-shadow: 0 0 0 6px rgb(120 169 255 / 0); } }
 .history-list { margin: 0; padding: 0; list-style: none; }
 .history-list > li { border-bottom: 1px solid var(--line); }
 .history-list > li:last-child { border-bottom: 0; }

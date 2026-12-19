@@ -16,9 +16,11 @@ import { atLeast, coverPath, pagePath, SITE_PATH, THEME_PATH } from '../content/
 import { useWorkspace } from '../workspace.tsx';
 import { SiteSettings } from './SitePage.tsx';
 import { BarActions } from './TopBar.tsx';
+import { HelloMatcher } from '../content/hello.ts';
+import { GameDialog } from './GameDialog.tsx';
 import { useDeleteGame } from './useDeleteGame.tsx';
 
-/** How long a page in the frame gets to say hello before the mock says the site lacks its script. */
+/** How long a page in the frame gets to say hello after its load event before the mock says the site lacks its script. */
 const HELLO_WAIT = 6000;
 
 export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
@@ -27,10 +29,12 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [path, setPath] = useState<string | null>(null);
   const [silent, setSilent] = useState(false);
-  /** When the page in the frame last said hello, to tell a page without the bridge from a slow one. */
-  const lastHello = useRef(0);
-  const [drawer, setDrawer] = useState<{ info: boolean } | null>(null);
+  const hello = useRef(new HelloMatcher());
+  /** The Site settings drawer, and the field a pencil asked for, counted so the same pencil twice flashes twice. */
+  const [drawer, setDrawer] = useState<{ focus?: string; count: number } | null>(null);
   const [covers, setCovers] = useState<Record<string, string>>({});
+  /** The game shown over the mock with its saved changes, from a click on it in the site (site:open). */
+  const [shown, setShown] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteDialog, askDelete] = useDeleteGame();
   const canSite = atLeast(role, 'admin');
@@ -81,13 +85,18 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
       const message = event.data as { type?: string; path?: string; slug?: string; field?: string; order?: unknown };
       const now = latest.current;
       if (message.type === 'site:hello') {
-        lastHello.current = Date.now();
+        hello.current.hello();
         setPath(typeof message.path === 'string' ? message.path : '/');
         setSilent(false);
         now.post();
+        // A game's own page in the frame has the post as it was built, so the panel shows its saved version over it.
+        const game = typeof message.path === 'string' ? /^\/games\/([a-z0-9-]+)\/?$/.exec(message.path)?.[1] : undefined;
+        if (game) setShown(game);
+      } else if (message.type === 'site:open' && typeof message.slug === 'string') {
+        setShown(message.slug);
       } else if (message.type === 'site:edit') {
         if (typeof message.slug === 'string') now.openGame(message.slug);
-        else if (now.canSite) setDrawer({ info: true });
+        else if (now.canSite) setDrawer((open) => ({ focus: typeof message.field === 'string' ? message.field : undefined, count: (open?.count ?? 0) + 1 }));
       } else if (message.type === 'site:delete' && typeof message.slug === 'string') {
         now.askDelete(message.slug).catch((failure: Error) => setError(failure.message));
       } else if (message.type === 'site:reorder' && Array.isArray(message.order)) {
@@ -99,25 +108,20 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
     return () => window.removeEventListener('message', onMessage);
   }, [ws]);
 
-  /**
-   * Each page the frame loads says hello close to its load, or the site doesn't have the
-   * bridge yet. Close on either side: the live site's scripts run before its load event,
-   * so its hello comes first, while the dev server's often comes after.
-   */
+  /** Each page the frame loads says hello, or the site doesn't have the bridge yet. */
   const onLoad = () => {
-    const loadedAt = Date.now();
-    window.setTimeout(() => {
-      if (Math.abs(lastHello.current - loadedAt) > HELLO_WAIT) setSilent(true);
-    }, HELLO_WAIT);
+    const load = hello.current.load();
+    if (load !== null) window.setTimeout(() => hello.current.silent(load) && setSilent(true), HELLO_WAIT);
   };
 
   return (
     <div className="mock">
       {deleteDialog}
+      {shown && <GameDialog key={shown} slug={shown} onClose={() => setShown(null)} onEdit={() => openGame(shown)} />}
       {/* In the panel's own bar, not a second bar under it. */}
       <BarActions>
         {canSite && (
-          <button type="button" className={drawer ? 'on' : ''} aria-pressed={Boolean(drawer)} onClick={() => setDrawer(drawer ? null : { info: false })}>
+          <button type="button" className={drawer ? 'on' : ''} aria-pressed={Boolean(drawer)} onClick={() => setDrawer(drawer ? null : { count: 0 })}>
             Site settings
           </button>
         )}
@@ -140,7 +144,7 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
                 ✕
               </button>
             </header>
-            <SiteSettings key={drawer.info ? 'info' : 'all'} openInfo={drawer.info} />
+            <SiteSettings focus={drawer.focus} flash={drawer.count} />
           </aside>
         )}
         <iframe

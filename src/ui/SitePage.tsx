@@ -3,7 +3,7 @@
  * the header's background picture. Admins and the owner only: the database refuses these
  * files from anyone else, and this page isn't shown to them.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toWebp } from '../content/images.ts';
 import { BANNER_PATH, CVS_PATH, SITE_PATH, THEME_PATH } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -47,15 +47,30 @@ export function SitePage() {
   );
 }
 
-/** The site's colors, text, CVs and header background: on the Site page, and in the portfolio mock's side panel. */
-export function SiteSettings({ openInfo = false }: { openInfo?: boolean }) {
+/**
+ * The site's colors, text, CVs and header background: on the Site page, and in the portfolio
+ * mock's side panel. `focus` is a site info field a pencil on the mock pointed at (like
+ * "email"): its section opens, and the field scrolls into view and flashes, the way a
+ * clicked line flashes in the editor's preview. A new `flash` count flashes it again.
+ */
+export function SiteSettings({ focus, flash }: { focus?: string; flash?: number }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const field = focus && root.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(focus)}"]`);
+    if (!field) return;
+    field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    field.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
+    for (const flashed of root.current!.querySelectorAll('.field-flash')) flashed.classList.remove('field-flash');
+    void field.offsetWidth;
+    field.classList.add('field-flash');
+  }, [focus, flash]);
   return (
-    <>
-      <Theme open={!openInfo} />
-      <SiteInfo open={openInfo} />
+    <div ref={root}>
+      <Theme open={!focus} />
+      <SiteInfo open={Boolean(focus)} />
       <Cvs />
       <Banner />
-    </>
+    </div>
   );
 }
 
@@ -120,14 +135,14 @@ function SiteInfo({ open = false }: { open?: boolean }) {
       {Object.entries(site)
         .filter(([, value]) => typeof value === 'string')
         .map(([key, value]) => (
-          <label key={key} className="field">
+          <label key={key} className="field" data-field={key}>
             <span>{help[key]?.label ?? key}</span>
             {(value as string).length > 70 ? <textarea rows={3} value={value as string} onChange={(event) => set(key, event.target.value)} /> : <input value={value as string} onChange={(event) => set(key, event.target.value)} />}
             {help[key]?.help && <small>{help[key].help}</small>}
           </label>
         ))}
       {site.location && (
-        <div className="row">
+        <div className="row" data-field="location">
           {(['region', 'country', 'countryCode'] as const).map((part) => (
             <label key={part} className="field">
               <span>{part === 'countryCode' ? 'Country code' : part === 'region' ? 'Region' : 'Country'}</span>

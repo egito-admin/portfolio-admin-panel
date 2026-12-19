@@ -12,6 +12,8 @@ export interface MockState {
   games: Record<string, { title?: string; blurb?: string; cover?: string }>;
   order: string[];
   can: { games: boolean; site: boolean };
+  /** What the bridge outlines as changed, for the before and after screen, in that side's color. */
+  changed?: { fields?: string[]; games?: string[]; tone: 'gone' | 'new' };
 }
 
 interface Input {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeOrder, mockState } from '../src/content/mockState.ts';
+import { mergeOrder, mockState, staleCovers } from '../src/content/mockState.ts';
 
 const page = (frontmatter: string) => `---\n${frontmatter}\n---\n\nBody.\n`;
 
@@ -31,5 +31,18 @@ describe('order from the mock', () => {
   it('takes the page order and keeps games the page lacked at the end', () => {
     expect(mergeOrder(['b', 'a'], ['a', 'b', 'c'])).toEqual(['b', 'a', 'c']);
     expect(mergeOrder(['x', 'b', 'a'], ['a', 'b'])).toEqual(['b', 'a']);
+  });
+});
+
+describe('covers the page in the frame has old or none of', () => {
+  it('takes a replaced cover, one only on the draft, and a new game, and leaves the rest built', () => {
+    const order = ['hotel-77', 'destrua', 'cursed-blight', 'new-one', 'covid-35'];
+    expect(
+      staleCovers(order, {
+        replaced: (slug) => slug === 'hotel-77',
+        unpublished: ['src/content/games/destrua.webp', 'src/content/games/covid-35/shot.webp', 'src/content/games/covid-35.mdx'],
+        built: (slug) => slug !== 'new-one',
+      }),
+    ).toEqual(['hotel-77', 'destrua', 'new-one']);
   });
 });

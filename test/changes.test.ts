@@ -60,6 +60,17 @@ describe('commit groups', () => {
     expect(withRequired(new Set(['file:src/content/games/order.json']), groups, []).ids.size).toBe(1);
   });
 
+  it('adds the hero games when a deleted game leaves the hero, and not for a plain hero change', () => {
+    const deleting = groupChanges(
+      [change('src/content/games/hotel-77.mdx', 'delete'), change('src/content/games/order.json'), change('src/content/games/hero.json')],
+      (slug) => slug,
+    );
+    const { ids, forced } = withRequired(new Set(['game:hotel-77']), deleting, ['hotel-77'], ['hotel-77']);
+    expect(ids.has('file:src/content/games/hero.json')).toBe(true);
+    expect(forced.get('file:src/content/games/hero.json')).toMatch(/out of the hero/);
+    expect(withRequired(new Set(['file:src/content/games/hero.json']), deleting, ['hotel-77'], ['hotel-77']).ids.has('game:hotel-77')).toBe(false);
+  });
+
   it('finds the games a list adds or drops', () => {
     expect(listDifference('["a","b"]', '["b","c"]')).toEqual(['c', 'a']);
   });

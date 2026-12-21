@@ -58,6 +58,9 @@ export function SiteSettings({ focus, flash }: { focus?: string; flash?: number 
   useEffect(() => {
     const field = focus && root.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(focus)}"]`);
     if (!field) return;
+    // Its section may be folded.
+    const section = field.closest('details');
+    if (section) section.open = true;
     field.scrollIntoView({ block: 'center', behavior: 'smooth' });
     field.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
     for (const flashed of root.current!.querySelectorAll('.field-flash')) flashed.classList.remove('field-flash');
@@ -158,7 +161,7 @@ function SiteInfo({ open = false }: { open?: boolean }) {
           <small>One per line. {help.specialties?.help}</small>
         </label>
       )}
-      <div className="field">
+      <div className="field" data-field="social">
         <span>{help.social?.label ?? 'Social links'}</span>
         {help.social?.help && <small>{help.social.help}</small>}
         {social.map((link, index) => (
@@ -206,7 +209,7 @@ function Cvs() {
   };
 
   return (
-    <details className="panel">
+    <details className="panel" data-field="cvs">
       <summary>CVs</summary>
       <p className="hint">A role page serves its own CV, and falls back to the general one when it has none.</p>
       {(error || problem) && <p className="error">{error ?? problem}</p>}
@@ -251,7 +254,7 @@ function Banner() {
     ws.urlOf(BANNER_PATH).then(setUrl);
   }, [ws.urlOf, ws.changes]);
   return (
-    <details className="panel">
+    <details className="panel" data-field="banner">
       <summary>Header background</summary>
       <p className="hint">The picture behind your name at the top of the homepage (src/assets/banner.webp).</p>
       {url && <img className="banner-preview" src={url} alt="" />}

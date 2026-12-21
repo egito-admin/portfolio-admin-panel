@@ -2,8 +2,9 @@
  * The panel's main page: the real portfolio in a frame, with the draft's content and the
  * saved changes laid over it, and editing controls on it. The site's own script does the
  * laying over (scripts/panel-bridge.ts in the portfolio). This side says what to show,
- * and acts on the controls: a pencil opens the game or the site settings, a cross
- * deletes a game after a confirmation, and dropping a card saves the new order.
+ * and acts on the controls: a pencil opens the game, the site settings or the hero's
+ * games, a cross deletes a game after a confirmation, dropping a card saves the new
+ * order, and the card at the end of the grid adds a game.
  *
  * The frame is another origin (the live site, or the portfolio's dev server locally), so
  * the two only talk through messages, and each checks where a message came from.
@@ -11,8 +12,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
-import { mergeOrder, mockState } from '../content/mockState.ts';
+import { mergeOrder, mockState, staleCovers } from '../content/mockState.ts';
+import { draftStatus } from '../api.ts';
 import { atLeast, coverPath, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
+import type { GamesFocus } from './GamesPage.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { SiteSettings } from './SitePage.tsx';
 import { BarActions } from './TopBar.tsx';
@@ -23,7 +26,7 @@ import { useDeleteGame } from './useDeleteGame.tsx';
 /** How long a page in the frame gets to say hello after its load event before the mock says the site lacks its script. */
 const HELLO_WAIT = 6000;
 
-export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
+export function MockPage({ openGame, openGames }: { openGame: (slug: string) => void; openGames: (focus: GamesFocus) => void }) {
   const ws = useWorkspace();
   const { role } = useAuth();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -39,12 +42,28 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
   const [deleteDialog, askDelete] = useDeleteGame();
   const canSite = atLeast(role, 'admin');
   const order = ws.order();
+  /** Files the draft has and the live site doesn't yet, so the frame's built ones are old. */
+  const [unpublished, setUnpublished] = useState<string[]>([]);
 
-  // Pictures for covers replaced but not committed, or for games the site has no card for
-  // yet: the built ones on the page are the old ones, or none.
   useEffect(() => {
     let cancelled = false;
-    const wanted = order.filter((slug) => ws.changeOf(coverPath(slug))?.kind === 'file' || ws.branchText(pagePath(slug)) === undefined);
+    draftStatus().then(
+      (status) => !cancelled && setUnpublished(status.draft ? status.files.map((file) => file.path) : []),
+      () => !cancelled && setUnpublished([]),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [ws.content]);
+
+  // Pictures for the covers the page in the frame has old or none of.
+  useEffect(() => {
+    let cancelled = false;
+    const wanted = staleCovers(order, {
+      replaced: (slug) => ws.changeOf(coverPath(slug))?.kind === 'file',
+      unpublished,
+      built: (slug) => ws.branchText(pagePath(slug)) !== undefined,
+    });
     Promise.all(wanted.map(async (slug) => [slug, await ws.urlOf(coverPath(slug))] as const)).then((pairs) => {
       if (!cancelled) setCovers(Object.fromEntries(pairs.filter((pair): pair is readonly [string, string] => Boolean(pair[1]))));
     });
@@ -53,7 +72,7 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
     };
     // order is a new array each render, so it's compared by its text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order.join(), ws.changes, ws.content]);
+  }, [order.join(), ws.changes, ws.content, unpublished]);
 
   const state = useMemo(
     () =>
@@ -70,8 +89,8 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
   );
 
   const post = () => frame.current?.contentWindow?.postMessage({ type: 'panel:state', state: latest.current.state }, SITE_ORIGIN);
-  const latest = useRef({ state, order, post, askDelete, openGame, canSite });
-  latest.current = { state, order, post, askDelete, openGame, canSite };
+  const latest = useRef({ state, order, post, askDelete, openGame, openGames, canSite });
+  latest.current = { state, order, post, askDelete, openGame, openGames, canSite };
 
   // Every change to what the mock shows goes to the page in the frame at once.
   useEffect(() => {
@@ -94,8 +113,12 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
         if (game) setShown(game);
       } else if (message.type === 'site:open' && typeof message.slug === 'string') {
         setShown(message.slug);
+      } else if (message.type === 'site:new') {
+        now.openGames('new');
       } else if (message.type === 'site:edit') {
         if (typeof message.slug === 'string') now.openGame(message.slug);
+        // The hero's games are any member's to pick, like the order.
+        else if (message.field === 'hero') now.openGames('hero');
         else if (now.canSite) setDrawer((open) => ({ focus: typeof message.field === 'string' ? message.field : undefined, count: (open?.count ?? 0) + 1 }));
       } else if (message.type === 'site:delete' && typeof message.slug === 'string') {
         now.askDelete(message.slug).catch((failure: Error) => setError(failure.message));
@@ -125,7 +148,7 @@ export function MockPage({ openGame }: { openGame: (slug: string) => void }) {
             Site settings
           </button>
         )}
-        <button type="button" className="help-button" aria-label="How the mock works" title="Drag a game to move it. ✎ edits, ✕ deletes. Changes save like any other edit, and reach the site when someone commits.">
+        <button type="button" className="help-button" aria-label="How the mock works" title="Drag a game to move it (on a touch screen, hold it first). ✎ edits, ✕ deletes, + adds a game. Changes save like any other edit, and reach the site when someone commits.">
           ?
         </button>
       </BarActions>

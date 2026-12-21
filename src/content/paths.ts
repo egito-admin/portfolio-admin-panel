@@ -13,6 +13,8 @@ export const isRole = (value: unknown): value is Role => (ROLES as readonly unkn
 
 export const GAMES_DIR = 'src/content/games';
 export const ORDER_PATH = `${GAMES_DIR}/order.json`;
+/** The games whose clips play behind the hero. Any member may change it, like the order. */
+export const HERO_PATH = `${GAMES_DIR}/hero.json`;
 export const THEME_PATH = 'src/config/theme.json';
 export const SITE_PATH = 'src/config/site.json';
 export const CVS_PATH = 'src/config/cvs.json';
@@ -33,16 +35,16 @@ export const mediaPath = (slug: string, file: string) => `${GAMES_DIR}/${slug}/$
 export const gameOf = (path: string) => GAME_FILE.exec(path)?.[1] ?? GAME_MEDIA.exec(path)?.[1] ?? null;
 
 /**
- * The lowest role that may change a path the panel saves: games and their order for
- * every member, the site's own files for Admin and up.
+ * The lowest role that may change a path the panel saves: games, their order and the
+ * hero's games for every member, the site's own files for Admin and up.
  */
-export const roleFor = (path: string): Role => (path === ORDER_PATH || gameOf(path) ? 'editor' : 'admin');
+export const roleFor = (path: string): Role => (path === ORDER_PATH || path === HERO_PATH || gameOf(path) ? 'editor' : 'admin');
 
 const CV_FILE = /^public\/[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*\.pdf$/;
 
 /** True for a path the panel edits: a game's files, the game order, the settings, the CVs. Everything else is code. */
 export const isPanelPath = (path: string) =>
-  path === ORDER_PATH || gameOf(path) !== null || [THEME_PATH, SITE_PATH, CVS_PATH, BANNER_PATH].includes(path) || CV_FILE.test(path);
+  path === ORDER_PATH || path === HERO_PATH || gameOf(path) !== null || [THEME_PATH, SITE_PATH, CVS_PATH, BANNER_PATH].includes(path) || CV_FILE.test(path);
 
 /** A media path as written in a <Media> tag: relative to src/content/games/. */
 export const inGames = (path: string) => path.slice(GAMES_DIR.length + 1);

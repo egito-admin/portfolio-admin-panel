@@ -2,25 +2,40 @@
  * The games in the order the site shows them. Dragging a game (or its arrows) rewrites
  * order.json, the one list the site reads its order from. New games start from a title
  * and a cover, which is all the site needs to build one, or as a copy of another game,
- * pictures and clips included (Duplicate, duplicate.ts).
+ * pictures and clips included (Duplicate, duplicate.ts). The Hero toggles pick which games
+ * play behind the name at the top of the homepage (hero.json).
  */
 import { useEffect, useRef, useState } from 'react';
 import { loadDeletions, restoreGame, type Deletion } from '../api.ts';
 import { duplicatePage } from '../content/duplicate.ts';
 import { toWebp } from '../content/images.ts';
 import { pageTitle } from '../content/mdx.ts';
-import { GAMES_DIR, ORDER_PATH, SLUG, coverPath, gameOf, hoverClipPath, pagePath, slugFrom } from '../content/paths.ts';
+import { GAMES_DIR, HERO_PATH, ORDER_PATH, SLUG, coverPath, gameOf, hoverClipPath, pagePath, slugFrom } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useDeleteGame } from './useDeleteGame.tsx';
 
-export function GamesPage({ open }: { open: (slug: string) => void }) {
+/** Where the page opens, from the mock's pencils: the New game form, or the Hero toggles. */
+export type GamesFocus = 'new' | 'hero';
+
+export function GamesPage({ open, focus }: { open: (slug: string) => void; focus?: GamesFocus }) {
   const [confirmDialog, askDelete] = useDeleteGame();
   const ws = useWorkspace();
   const order = ws.order();
+  const hero = ws.hero();
   const [dragging, setDragging] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** The game the New game form starts from, after its Duplicate button. */
-  const [from, setFrom] = useState<{ slug: string; count: number } | null>(null);
+  /** What opened the New game form: a game's Duplicate button (its slug), or the mock's new card (null). */
+  const [from, setFrom] = useState<{ slug: string | null; count: number } | null>(focus === 'new' ? { slug: null, count: 1 } : null);
+  const heroHint = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (focus !== 'hero' || !heroHint.current) return;
+    heroHint.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    heroHint.current.classList.add('field-flash');
+  }, [focus]);
+
+  const toggleHero = (slug: string) =>
+    ws.saveHero(hero.includes(slug) ? hero.filter((item) => item !== slug) : [...hero, slug]).catch((failure: Error) => setError(failure.message));
 
   const saveOrder = (next: string[]) => ws.saveOrder(next).catch((failure: Error) => setError(failure.message));
   const move = (from: number, to: number) => {
@@ -39,6 +54,10 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
       <div className="page-head">
         <h1>Games</h1>
         <p>Top to bottom is the order on the site. Drag a game, or use its arrows.</p>
+        <p ref={heroHint} className="hint" hidden={!ws.exists(HERO_PATH)}>
+          ★ Hero picks the games whose clips play behind your name at the top of the homepage, in a shuffled order. A game needs its clip encoded first
+          (src/config/hero.ts and <code>npm run hero:encode</code> in the site's repo).
+        </p>
       </div>
       {error && <p className="error">{error}</p>}
       <ol className="game-list">
@@ -64,6 +83,8 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
               <small>{slug}{ws.changes.some((change) => gameOf(change.path) === slug) ? ' · has saved changes' : ''}</small>
             </button>
             <div className="block-actions">
+              {/* Until the site has its hero list, an empty one would replace the hero's games with only the ones ticked here. */}
+              {ws.exists(HERO_PATH) && <HeroToggle on={hero.includes(slug)} ready={ws.heroReady.includes(slug)} toggle={() => toggleHero(slug)} />}
               <button type="button" title="Move up" disabled={index === 0} onClick={() => move(index, index - 1)}>
                 ↑
               </button>
@@ -83,6 +104,15 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
       <NewGame order={order} saveOrder={saveOrder} open={open} from={from} startBlank={() => setFrom(null)} />
       <DeletedGames />
     </div>
+  );
+}
+
+function HeroToggle({ on, ready, toggle }: { on: boolean; ready: boolean; toggle: () => void }) {
+  const title = on ? 'Plays behind your name at the top. Click to take it out.' : ready ? 'Play its clip behind your name at the top' : "It has no hero clip yet. Encode one in the site's repo first.";
+  return (
+    <button type="button" className={on ? 'hero-toggle on' : 'hero-toggle'} aria-pressed={on} title={title} disabled={!on && !ready} onClick={toggle}>
+      ★ Hero
+    </button>
   );
 }
 
@@ -139,8 +169,8 @@ interface NewGameProps {
   order: string[];
   saveOrder: (order: string[]) => Promise<unknown>;
   open: (slug: string) => void;
-  /** The game to copy, counted so the same Duplicate pressed again still brings the form into view. */
-  from: { slug: string; count: number } | null;
+  /** The game to copy, or null for a blank game, counted so the same button pressed again still brings the form into view. */
+  from: { slug: string | null; count: number } | null;
   startBlank: () => void;
 }
 
@@ -148,8 +178,8 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
   const ws = useWorkspace();
   const panel = useRef<HTMLDetailsElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const source = from && ws.textOf(pagePath(from.slug));
-  const sourceTitle = from ? (pageTitle(source ?? undefined) ?? from.slug) : null;
+  const source = from?.slug ? ws.textOf(pagePath(from.slug)) : undefined;
+  const sourceTitle = from?.slug ? (pageTitle(source) ?? from.slug) : null;
 
   // Duplicate opens this form and brings it into view, ready for the new title.
   useEffect(() => {
@@ -183,7 +213,7 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
     setBusy(true);
     try {
       let page = `---\ntitle: ${JSON.stringify(title.trim())}\nimg: ./${finalSlug}.webp\ntags: []\n---\n\n### The project\n\nWrite about the project here.\n`;
-      if (from && source) {
+      if (from?.slug && source) {
         const copy = duplicatePage(source, title.trim(), from.slug, finalSlug);
         const files: [string, string][] = copy.media.map(([before, after]) => [`${GAMES_DIR}/${before}`, `${GAMES_DIR}/${after}`]);
         if (!cover) files.push([coverPath(from.slug), coverPath(finalSlug)]);

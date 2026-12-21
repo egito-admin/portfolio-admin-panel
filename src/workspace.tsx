@@ -19,7 +19,7 @@ import {
   type Content,
 } from './api.ts';
 import { LOCAL_SITE_URL, REPO } from './config.ts';
-import { GAMES_DIR, ORDER_PATH, gameOf, pagePath } from './content/paths.ts';
+import { GAMES_DIR, HERO_PATH, ORDER_PATH, gameOf, pagePath } from './content/paths.ts';
 import { useAuth } from './auth.tsx';
 import { checkBody, type Problem } from './content/body.ts';
 import type { Schema } from './content/schema.ts';
@@ -69,12 +69,18 @@ interface Workspace {
   sendBack: (paths: string[], note: string) => Promise<void>;
   /** Throws away every saved change to one game: its page, cover, clip and pictures. */
   revertGame: (slug: string) => Promise<void>;
-  /** Deletes a game (its page, cover, clip and pictures) and takes it out of the order, as saved changes. */
+  /** Deletes a game (its page, cover, clip and pictures) and takes it out of the order and the hero, as saved changes. */
   deleteGame: (slug: string) => Promise<void>;
   /** Saves the games' order, top first. */
   saveOrder: (list: string[]) => Promise<void>;
   /** The games in their order, as the site will list them. */
   order: () => string[];
+  /** The games whose clips play behind the hero. */
+  hero: () => string[];
+  /** Saves which games play behind the hero. */
+  saveHero: (list: string[]) => Promise<void>;
+  /** The games with encoded hero clips, the only ones the hero can play. */
+  heroReady: string[];
   /** Pictures and clips in a game's folder, as paths relative to src/content/games/. */
   mediaIn: (slug: string) => string[];
   /** A URL that shows a picture or clip, committed or still waiting in the bucket. */
@@ -275,16 +281,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setChanges(await loadChanges());
   }, []);
 
-  const order = useCallback(() => {
-    const text = textOf(ORDER_PATH);
-    let list: string[] = [];
-    try {
-      list = text ? (JSON.parse(text) as string[]) : [];
-    } catch {
-      list = [];
-    }
-    return list.filter((slug) => exists(pagePath(slug)));
-  }, [textOf, exists]);
+  /** A list of slugs saved as JSON, like the order and the hero's games. */
+  const listOf = useCallback(
+    (path: string) => {
+      try {
+        const list = JSON.parse(textOf(path) ?? '[]') as unknown;
+        return Array.isArray(list) ? list.filter((slug): slug is string => typeof slug === 'string') : [];
+      } catch {
+        return [];
+      }
+    },
+    [textOf],
+  );
+
+  const order = useCallback(() => listOf(ORDER_PATH).filter((slug) => exists(pagePath(slug))), [listOf, exists]);
+  const hero = useCallback(() => listOf(HERO_PATH), [listOf]);
+  const heroReady = useMemo(() => content?.heroReady ?? [], [content]);
 
   const mediaIn = useCallback(
     (slug: string) => {
@@ -326,6 +338,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const branchText = useCallback((path: string) => files.get(path)?.content, [files]);
 
   const saveOrder = useCallback((list: string[]) => saveText(ORDER_PATH, `${JSON.stringify(list, null, 2)}\n`), [saveText]);
+  const saveHero = useCallback((list: string[]) => saveText(HERO_PATH, `${JSON.stringify(list, null, 2)}\n`), [saveText]);
 
   const revertGame = useCallback(
     async (slug: string) => {
@@ -347,11 +360,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const paths = [...new Set([...(content?.files ?? []), ...(content?.media ?? []), ...changes].map((file) => file.path))].filter(
         (path) => gameOf(path) === slug && (path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}/`)),
       );
-      const list = JSON.parse(textOf(ORDER_PATH) ?? '[]') as string[];
-      await saveOrder(list.filter((item) => item !== slug));
+      await saveOrder(listOf(ORDER_PATH).filter((item) => item !== slug));
+      // The site's build stops on a hero game with no page.
+      if (listOf(HERO_PATH).includes(slug)) await saveHero(listOf(HERO_PATH).filter((item) => item !== slug));
       await remove(paths);
     },
-    [content, changes, textOf, saveOrder, remove],
+    [content, changes, listOf, saveOrder, saveHero, remove],
   );
 
   const checkWriteUp = useCallback(
@@ -365,8 +379,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, branch, checkWriteUp }),
-    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, deleteGame, saveOrder, order, mediaIn, urlOf, branch, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
+    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

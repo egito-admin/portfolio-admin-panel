@@ -43,6 +43,8 @@ export interface Content {
   media: RepoMedia[];
   /** What the draft's last successful build left for the panel. Null until it has built once. */
   assets: { builtFrom: string | null; schema: string | null; articleCss: string | null } | null;
+  /** The games with encoded hero clips, the only ones the hero can play. */
+  heroReady?: string[];
 }
 
 export interface CommitResult {

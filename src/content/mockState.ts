@@ -65,6 +65,14 @@ export function mockState(input: Input): MockState {
 }
 
 /**
+ * The games whose built cover on the page in the frame is old or missing: replaced but
+ * not committed, committed to the draft but not published, or new, with no card built.
+ */
+export function staleCovers(order: string[], stale: { replaced: (slug: string) => boolean; unpublished: string[]; built: (slug: string) => boolean }): string[] {
+  return order.filter((slug) => stale.replaced(slug) || stale.unpublished.includes(`src/content/games/${slug}.webp`) || !stale.built(slug));
+}
+
+/**
  * A new order from the mock: the games it had on the page, in their new places, then any
  * the page didn't have (so a game the site doesn't show is never dropped from the list).
  */

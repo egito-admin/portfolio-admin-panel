@@ -11,7 +11,7 @@
  *   missing, and says why.
  */
 import type { Change } from '../api.ts';
-import { BANNER_PATH, CVS_PATH, gameOf, isPanelPath, ORDER_PATH, SITE_PATH, THEME_PATH } from './paths.ts';
+import { BANNER_PATH, CVS_PATH, gameOf, HERO_PATH, isPanelPath, ORDER_PATH, SITE_PATH, THEME_PATH } from './paths.ts';
 
 export interface Group {
   id: string;
@@ -24,6 +24,7 @@ const SITE_LABELS: Record<string, string> = {
   [SITE_PATH]: 'Site info',
   [BANNER_PATH]: 'Header background',
   [ORDER_PATH]: 'Game order',
+  [HERO_PATH]: 'Hero games',
 };
 
 const groupOf = (path: string) => {
@@ -65,12 +66,14 @@ export function groupPaths(paths: string[], titleOf: (slug: string) => string): 
 }
 
 const ORDER_GROUP = `file:${ORDER_PATH}`;
+const HERO_GROUP = `file:${HERO_PATH}`;
 
 /**
  * The chosen groups plus the ones they can't go without, and for each one added, why.
- * `listChanges` are the games the saved game list adds or drops compared to the branch.
+ * `listChanges` are the games the saved game list adds or drops compared to the branch,
+ * and `heroChanges` the same for the hero's games.
  */
-export function withRequired(chosen: Set<string>, groups: Group[], listChanges: string[]): { ids: Set<string>; forced: Map<string, string> } {
+export function withRequired(chosen: Set<string>, groups: Group[], listChanges: string[], heroChanges: string[] = []): { ids: Set<string>; forced: Map<string, string> } {
   const ids = new Set(chosen);
   const forced = new Map<string, string>();
   const has = (id: string) => groups.some((group) => group.id === id);
@@ -92,6 +95,13 @@ export function withRequired(chosen: Set<string>, groups: Group[], listChanges: 
         forced.set(`game:${slug}`, 'The game order in this commit adds or drops this game.');
         changed = true;
       }
+    }
+    // A deleted game needs the hero list that takes it out, or the hero would name a game the site no longer has.
+    const unheroed = listed.find((slug) => heroChanges.includes(slug) && ids.has(`game:${slug}`));
+    if (unheroed && has(HERO_GROUP) && !ids.has(HERO_GROUP)) {
+      ids.add(HERO_GROUP);
+      forced.set(HERO_GROUP, 'It takes a game deleted in this commit out of the hero.');
+      changed = true;
     }
   }
   return { ids, forced };

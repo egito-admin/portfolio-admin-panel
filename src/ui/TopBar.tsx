@@ -30,7 +30,7 @@ export function TopBar({ hash, children }: { hash: string; children: ReactNode }
         <strong className="brand">Portfolio admin</strong>
         <nav aria-label="Pages">
           {pages.map((tab) => (
-            <a key={tab.path} href={`#${tab.path}`} aria-current={hash === tab.path ? 'page' : undefined} className={hash === tab.path ? 'active' : ''}>
+            <a key={tab.path} href={`#${tab.path}`} aria-current={hash.split('?')[0] === tab.path ? 'page' : undefined} className={hash.split('?')[0] === tab.path ? 'active' : ''}>
               {tab.label}
             </a>
           ))}

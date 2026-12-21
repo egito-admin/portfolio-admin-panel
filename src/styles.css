@@ -540,3 +540,7 @@ main:has(> .mock) { padding: 0; }
 @media (max-width: 899px) {
   .mock-drawer { position: absolute; inset: auto 0 0 0; z-index: 6; max-height: 70dvh; flex: none; border-right: 0; border-top: 1px solid var(--line); }
 }
+
+/* The Games page's Hero toggle (GamesPage.tsx). */
+.hero-toggle.on { border-color: var(--accent); color: var(--accent); background: rgb(120 169 255 / 0.12); }
+.hero-toggle:disabled { opacity: 0.45; cursor: not-allowed; }

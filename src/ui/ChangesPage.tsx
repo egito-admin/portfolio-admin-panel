@@ -17,7 +17,7 @@ import { commitChanges, draftStatus, publishDraft, type Change, type Member, typ
 import { useAuth } from '../auth.tsx';
 import { groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
-import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, ORDER_PATH, pagePath } from '../content/paths.ts';
+import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath } from '../content/paths.ts';
 import { canPublish, columnOf, sendBackOf, type Column } from '../content/review.ts';
 import { ago } from '../content/time.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -73,10 +73,11 @@ export function ChangesPage() {
   const live = status?.draft ? groupPaths(status.files.map((file) => file.path), titleOf) : [];
 
   // What the next publish takes: the approved cards left ticked, plus any card they can't go
-  // without (a new or deleted game and the game order), which has to be approved too.
+  // without (a new or deleted game, the game order and the hero's games), which has to be approved too.
   const approved = inColumn('approved');
   const listChanges = listDifference(ws.branchText(ORDER_PATH), ws.textOf(ORDER_PATH));
-  const { ids, forced } = withRequired(new Set(approved.map((group) => group.id).filter((id) => !held.has(id))), groups, listChanges);
+  const heroChanges = listDifference(ws.branchText(HERO_PATH), ws.textOf(HERO_PATH));
+  const { ids, forced } = withRequired(new Set(approved.map((group) => group.id).filter((id) => !held.has(id))), groups, listChanges, heroChanges);
   const publishingGroups = groups.filter((group) => ids.has(group.id));
   const notApproved = publishingGroups.filter((group) => columnOf(group.changes) !== 'approved');
   const outgoing = publishingGroups.flatMap((group) => group.changes);

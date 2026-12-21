@@ -11,7 +11,7 @@ import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
-import { GamesPage } from './ui/GamesPage.tsx';
+import { GamesPage, type GamesFocus } from './ui/GamesPage.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { historyRoute } from './content/history.ts';
 import { MockPage } from './ui/MockPage.tsx';
@@ -118,6 +118,8 @@ function Shell() {
   const version = historyRoute(hash);
   const history = useHistory();
   const card = /^\/changes\/(.+)$/.exec(hash)?.[1];
+  // The Games page opened at the New game form or the Hero toggles, from the mock.
+  const gamesFocus = /^\/games\?(new|hero)$/.exec(hash)?.[1] as GamesFocus | undefined;
 
   let page;
   if (ws.loading && !ws.content) page = <p className="empty">Reading the site…</p>;
@@ -128,8 +130,8 @@ function Shell() {
   else if (hash === '/changes') page = <ChangesPage />;
   else if (card) page = <ComparePage key={card} id={decodeURIComponent(card)} />;
   else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;
-  else if (hash === '/games') page = <GamesPage open={(slug) => go(`/games/${slug}`)} />;
-  else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} />;
+  else if (hash === '/games' || gamesFocus) page = <GamesPage key={hash} focus={gamesFocus} open={(slug) => go(`/games/${slug}`)} />;
+  else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} openGames={(focus) => go(`/games?${focus}`)} />;
 
   const notices = (
     <>

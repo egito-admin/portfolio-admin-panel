@@ -1,29 +1,24 @@
 /**
- * A new game's page started from another's (the Games page's Duplicate). It keeps what
- * says what kind of work it was and how the post is laid out: the tags, the roles, who
- * made it, and the sections and headings. Everything that tells that one game's story
- * goes: its text, pictures, description, card line, dates, trailer, embed, store links
- * and highlight color. Left in, those would go live under the new game's name the day
- * someone forgot one.
+ * A new game's page started from another's (the Games page's Duplicate): the whole page,
+ * front matter and write-up, under the new title. Its pictures and clips are copied into
+ * the new game's folder and the copy points at those, so the two games stay apart, and
+ * deleting or changing one never touches the other.
  */
-import { joinMdx, readFields, setField, splitMdx } from './mdx.ts';
+import { joinMdx, parseBody, setField, splitBody, splitMdx } from './mdx.ts';
+import { mediaPaths } from './preview.ts';
 
-/** Front matter fields a copy keeps. Every other one is the source game's own. */
-export const KEPT_FIELDS = ['tags', 'roles', 'madeBy', 'sole'] as const;
+export interface Duplicate {
+  page: string;
+  /** Each picture or clip in the source game's folder that the page uses, and where its copy goes. Paths under the games folder. */
+  media: [from: string, to: string][];
+}
 
-/** The lines of a body that lay it out: section and topic headings, and the Work sections around them. */
-const LAYOUT = /^(?:#{2,4} .+|<Work\b[^>]*>|<\/Work>)\s*$/;
-
-export function duplicatePage(source: string, title: string, slug: string): string {
+export function duplicatePage(source: string, title: string, from: string, slug: string): Duplicate {
   const file = splitMdx(source);
-  let frontmatter = file.frontmatter;
-  for (const key of Object.keys(readFields(frontmatter))) {
-    if (key !== 'title' && key !== 'img' && !(KEPT_FIELDS as readonly string[]).includes(key)) frontmatter = setField(frontmatter, key, undefined);
-  }
-  frontmatter = setField(setField(frontmatter, 'title', title), 'img', `./${slug}.webp`);
-  const layout = file.body
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => LAYOUT.test(line));
-  return joinMdx({ frontmatter, body: `\n${layout.join('\n\n')}\n` });
+  const frontmatter = setField(setField(file.frontmatter, 'title', title), 'img', `./${slug}.webp`);
+  const used = mediaPaths(parseBody(splitBody(file.body).text)).filter((path) => path.startsWith(`${from}/`));
+  const media = [...new Set(used)].map((path): [string, string] => [path, `${slug}/${path.slice(from.length + 1)}`]);
+  // Only the Media tags' own image and video attributes, so text that mentions the folder stays as written.
+  const body = file.body.replace(/(<Media\b[^>]*?\s(?:image|video)=")([^"/]+)\//g, (whole, start: string, folder: string) => (folder === from ? `${start}${slug}/` : whole));
+  return { page: joinMdx({ frontmatter, body }), media };
 }

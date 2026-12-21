@@ -1,15 +1,15 @@
 /**
  * The games in the order the site shows them. Dragging a game (or its arrows) rewrites
  * order.json, the one list the site reads its order from. New games start from a title
- * and a cover, which is all the site needs to build one, or from another game's page
- * (Duplicate, duplicate.ts).
+ * and a cover, which is all the site needs to build one, or as a copy of another game,
+ * pictures and clips included (Duplicate, duplicate.ts).
  */
 import { useEffect, useRef, useState } from 'react';
 import { loadDeletions, restoreGame, type Deletion } from '../api.ts';
 import { duplicatePage } from '../content/duplicate.ts';
 import { toWebp } from '../content/images.ts';
 import { pageTitle } from '../content/mdx.ts';
-import { GAMES_DIR, ORDER_PATH, SLUG, coverPath, gameOf, pagePath, slugFrom } from '../content/paths.ts';
+import { GAMES_DIR, ORDER_PATH, SLUG, coverPath, gameOf, hoverClipPath, pagePath, slugFrom } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useDeleteGame } from './useDeleteGame.tsx';
 
@@ -139,7 +139,7 @@ interface NewGameProps {
   order: string[];
   saveOrder: (order: string[]) => Promise<unknown>;
   open: (slug: string) => void;
-  /** The game to start from, counted so the same Duplicate pressed again still brings the form into view. */
+  /** The game to copy, counted so the same Duplicate pressed again still brings the form into view. */
   from: { slug: string; count: number } | null;
   startBlank: () => void;
 }
@@ -166,15 +166,35 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
   const finalSlug = slug || slugFrom(title);
   const taken = finalSlug && ws.exists(pagePath(finalSlug));
 
+  /** A copy keeps the source's cover unless a new one is picked. A new game needs one. */
+  const needsCover = !source && !cover;
+
+  /** One of the source game's files, downloaded to be saved under a new path. */
+  const download = async (path: string) => {
+    const url = await ws.urlOf(path);
+    const response = url ? await fetch(url) : null;
+    if (!response?.ok) throw new Error(`Couldn't download ${path.slice(GAMES_DIR.length + 1)} to copy it. Nothing was saved.`);
+    return response.blob();
+  };
+
   const create = async () => {
     setError(null);
-    if (!title.trim() || !SLUG.test(finalSlug) || taken || !cover) return;
+    if (!title.trim() || !SLUG.test(finalSlug) || taken || needsCover) return;
     setBusy(true);
     try {
-      await ws.upload(coverPath(finalSlug), await toWebp(cover), 'image/webp');
-      const page = source
-        ? duplicatePage(source, title.trim(), finalSlug)
-        : `---\ntitle: ${JSON.stringify(title.trim())}\nimg: ./${finalSlug}.webp\ntags: []\n---\n\n### The project\n\nWrite about the project here.\n`;
+      let page = `---\ntitle: ${JSON.stringify(title.trim())}\nimg: ./${finalSlug}.webp\ntags: []\n---\n\n### The project\n\nWrite about the project here.\n`;
+      if (from && source) {
+        const copy = duplicatePage(source, title.trim(), from.slug, finalSlug);
+        const files: [string, string][] = copy.media.map(([before, after]) => [`${GAMES_DIR}/${before}`, `${GAMES_DIR}/${after}`]);
+        if (!cover) files.push([coverPath(from.slug), coverPath(finalSlug)]);
+        if (ws.exists(hoverClipPath(from.slug))) files.push([hoverClipPath(from.slug), hoverClipPath(finalSlug)]);
+        // Everything is downloaded before anything is saved, so a failed download leaves no half-copied game behind.
+        const blobs = await Promise.all(files.map(([before]) => download(before)));
+        // The repo only takes WebP pictures and MP4 clips.
+        for (const [index, [, after]] of files.entries()) await ws.upload(after, blobs[index], after.endsWith('.mp4') ? 'video/mp4' : 'image/webp');
+        page = copy.page;
+      }
+      if (cover) await ws.upload(coverPath(finalSlug), await toWebp(cover), 'image/webp');
       await ws.saveText(pagePath(finalSlug), page);
       await saveOrder([finalSlug, ...order]);
       open(finalSlug);
@@ -191,7 +211,7 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
       {sourceTitle && (
         <div className="duplicate-note">
           <p className="hint">
-            It starts with {sourceTitle}'s tags, roles and studio, and its sections and headings. Its text, pictures, description, dates, trailer and links aren't copied.
+            A copy of the whole page, pictures and clips included, under the new title. Its files are copied into the new game's folder, so changing or deleting either game leaves the other alone.
           </p>
           <button type="button" className="small ghost" onClick={startBlank}>
             Start blank instead
@@ -212,10 +232,10 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
       <label className="field">
         <span>Cover picture</span>
         <input type="file" accept="image/*" onChange={(event) => setCover(event.target.files?.[0] ?? null)} />
-        <small>Every game needs one. It's converted to WebP, up to 1920px wide.</small>
+        <small>{source ? `Leave it empty to copy ${sourceTitle}'s cover.` : 'Every game needs one.'} It's converted to WebP, up to 1920px wide.</small>
       </label>
       {error && <p className="error">{error}</p>}
-      <button type="button" className="primary" disabled={busy || !title.trim() || !cover || !SLUG.test(finalSlug) || Boolean(taken)} onClick={create}>
+      <button type="button" className="primary" disabled={busy || !title.trim() || needsCover || !SLUG.test(finalSlug) || Boolean(taken)} onClick={create}>
         {busy ? 'Creating…' : 'Create game'}
       </button>
       <p className="hint">It goes first in the order. Move it after creating it.</p>

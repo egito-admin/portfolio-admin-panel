@@ -205,7 +205,10 @@ export async function saveChange(path: string, kind: ChangeKind, content: string
 
 /** Uploads a picture or clip under its repo path, then saves it as a change. */
 export async function saveUpload(path: string, file: Blob, contentType: string, baseSha: string | null): Promise<void> {
-  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, file, { contentType, upsert: true });
+  // supabase-js sends a Blob as form data, where Storage reads the type off the Blob itself
+  // and ignores the contentType option, so the Blob has to carry it.
+  const typed = file.type === contentType ? file : file.slice(0, file.size, contentType);
+  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, typed, { contentType, upsert: true });
   fail(`Uploading ${path}`, error);
   await saveChange(path, 'file', null, baseSha);
 }

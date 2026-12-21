@@ -1,10 +1,12 @@
 /**
  * The games in the order the site shows them. Dragging a game (or its arrows) rewrites
  * order.json, the one list the site reads its order from. New games start from a title
- * and a cover, which is all the site needs to build one.
+ * and a cover, which is all the site needs to build one, or from another game's page
+ * (Duplicate, duplicate.ts).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadDeletions, restoreGame, type Deletion } from '../api.ts';
+import { duplicatePage } from '../content/duplicate.ts';
 import { toWebp } from '../content/images.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { GAMES_DIR, ORDER_PATH, SLUG, coverPath, gameOf, pagePath, slugFrom } from '../content/paths.ts';
@@ -17,6 +19,8 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
   const order = ws.order();
   const [dragging, setDragging] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The game the New game form starts from, after its Duplicate button. */
+  const [from, setFrom] = useState<{ slug: string; count: number } | null>(null);
 
   const saveOrder = (next: string[]) => ws.saveOrder(next).catch((failure: Error) => setError(failure.message));
   const move = (from: number, to: number) => {
@@ -66,6 +70,9 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
               <button type="button" title="Move down" disabled={index === order.length - 1} onClick={() => move(index, index + 1)}>
                 ↓
               </button>
+              <button type="button" title="Start a new game from this one's layout" onClick={() => setFrom((now) => ({ slug, count: (now?.count ?? 0) + 1 }))}>
+                Duplicate
+              </button>
               <button type="button" title="Delete" className="danger" onClick={() => deleteGame(slug)}>
                 Delete
               </button>
@@ -73,7 +80,7 @@ export function GamesPage({ open }: { open: (slug: string) => void }) {
           </li>
         ))}
       </ol>
-      <NewGame order={order} saveOrder={saveOrder} open={open} />
+      <NewGame order={order} saveOrder={saveOrder} open={open} from={from} startBlank={() => setFrom(null)} />
       <DeletedGames />
     </div>
   );
@@ -128,8 +135,29 @@ function Thumb({ slug }: { slug: string }) {
   return url ? <img className="thumb" src={url} alt="" loading="lazy" /> : <span className="thumb" />;
 }
 
-function NewGame({ order, saveOrder, open }: { order: string[]; saveOrder: (order: string[]) => Promise<unknown>; open: (slug: string) => void }) {
+interface NewGameProps {
+  order: string[];
+  saveOrder: (order: string[]) => Promise<unknown>;
+  open: (slug: string) => void;
+  /** The game to start from, counted so the same Duplicate pressed again still brings the form into view. */
+  from: { slug: string; count: number } | null;
+  startBlank: () => void;
+}
+
+function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
   const ws = useWorkspace();
+  const panel = useRef<HTMLDetailsElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const source = from && ws.textOf(pagePath(from.slug));
+  const sourceTitle = from ? (pageTitle(source ?? undefined) ?? from.slug) : null;
+
+  // Duplicate opens this form and brings it into view, ready for the new title.
+  useEffect(() => {
+    if (!from || !panel.current) return;
+    panel.current.open = true;
+    panel.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    titleInput.current?.focus({ preventScroll: true });
+  }, [from]);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [cover, setCover] = useState<File | null>(null);
@@ -144,7 +172,9 @@ function NewGame({ order, saveOrder, open }: { order: string[]; saveOrder: (orde
     setBusy(true);
     try {
       await ws.upload(coverPath(finalSlug), await toWebp(cover), 'image/webp');
-      const page = `---\ntitle: ${JSON.stringify(title.trim())}\nimg: ./${finalSlug}.webp\ntags: []\n---\n\n### The project\n\nWrite about the project here.\n`;
+      const page = source
+        ? duplicatePage(source, title.trim(), finalSlug)
+        : `---\ntitle: ${JSON.stringify(title.trim())}\nimg: ./${finalSlug}.webp\ntags: []\n---\n\n### The project\n\nWrite about the project here.\n`;
       await ws.saveText(pagePath(finalSlug), page);
       await saveOrder([finalSlug, ...order]);
       open(finalSlug);
@@ -156,11 +186,21 @@ function NewGame({ order, saveOrder, open }: { order: string[]; saveOrder: (orde
   };
 
   return (
-    <details className="panel new-game">
-      <summary>New game</summary>
+    <details ref={panel} className="panel new-game">
+      <summary>{sourceTitle ? `New game, from ${sourceTitle}` : 'New game'}</summary>
+      {sourceTitle && (
+        <div className="duplicate-note">
+          <p className="hint">
+            It starts with {sourceTitle}'s tags, roles and studio, and its sections and headings. Its text, pictures, description, dates, trailer and links aren't copied.
+          </p>
+          <button type="button" className="small ghost" onClick={startBlank}>
+            Start blank instead
+          </button>
+        </div>
+      )}
       <label className="field">
         <span>Title</span>
-        <input value={title} onChange={(event) => setTitle(event.target.value)} />
+        <input ref={titleInput} value={title} onChange={(event) => setTitle(event.target.value)} />
       </label>
       <label className="field">
         <span>Address</span>

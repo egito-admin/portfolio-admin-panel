@@ -448,6 +448,9 @@ main:has(> .compare) { padding: 0; }
 /* A Site settings field a pencil on the mock pointed at, like .sync-flash in the preview. */
 .field-flash { animation: field-flash 1.6s ease-out; border-radius: 6px; }
 @keyframes field-flash { from { background-color: rgb(120 169 255 / 0.25); box-shadow: 0 0 0 6px rgb(120 169 255 / 0.25); } to { background-color: rgb(120 169 255 / 0); box-shadow: 0 0 0 6px rgb(120 169 255 / 0); } }
+.duplicate-note { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.4rem 0 0.6rem; }
+.duplicate-note .hint { flex: 1 1 18rem; margin: 0; }
+
 /* The version history (History.tsx): a drawer on the right of every page, beside it rather than over it. */
 :root { --history-width: min(22rem, 88vw); }
 .icon-button { display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 999px; background: none; color: var(--muted); }

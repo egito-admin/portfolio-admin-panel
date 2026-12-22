@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canPutBack, isUnused, mediaLibrary, sizeLabel } from '../src/content/media.ts';
+import { canPutBack, isHeavy, isUnused, mediaLibrary, sizeLabel } from '../src/content/media.ts';
 import { freeName, GAMES_DIR } from '../src/content/paths.ts';
 
 const at = (path: string) => `${GAMES_DIR}/${path}`;
@@ -62,6 +62,23 @@ describe('mediaLibrary', () => {
     const files = byName(mediaLibrary(content, [change('shared/old.webp', 'delete')]));
     expect(files['shared/logo.webp']).toMatchObject({ folder: 'shared', usedBy: ['a', 'b'] });
     expect(canPutBack(files['shared/old.webp'], () => false)).toBe(true);
+  });
+
+  it("takes an upload's size from the bucket, over the committed file's", () => {
+    const content = { files: [page('a')], media: media('a.webp', 'a.mp4') };
+    const files = byName(mediaLibrary(content, [change('a.webp', 'file')], new Map([[at('a.webp'), 700_000]])));
+    expect(files['a.webp']).toMatchObject({ waiting: 'replaced', size: 700_000 });
+    expect(files['a.mp4'].size).toBe(1000);
+  });
+
+  it('flags heavy pictures and clips, each by its own limit', () => {
+    expect(isHeavy({ path: 'a.webp', size: 500_000 })).toBe(false);
+    expect(isHeavy({ path: 'a.webp', size: 500_001 })).toBe(true);
+    expect(isHeavy({ path: 'a.png', size: 500_001 })).toBe(true);
+    expect(isHeavy({ path: 'a.mp4', size: 3_000_000 })).toBe(false);
+    expect(isHeavy({ path: 'a.mp4', size: 3_000_001 })).toBe(true);
+    expect(isHeavy({ path: 'a.mp4', size: undefined })).toBe(false);
+    expect(isHeavy({ path: 'public/cv.pdf', size: 9_000_000 })).toBe(false);
   });
 
   it('writes sizes the way people read them', () => {

@@ -8,23 +8,27 @@
  *   only shown here.
  * - Icons: the Font Awesome icons in use, from the same list.
  * - Unused: the files from the first three that nothing uses.
+ * - Heavy: the ones much bigger than the rest (isHeavy).
  *
  * A post's or shared file nothing uses can be deleted, which is a saved change like any
  * other, and put back until it's committed. A used one has no Delete button, since the site
- * can't build without it.
+ * can't build without it. Any of them can be replaced under the same name, which changes it
+ * everywhere it's used.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth.tsx';
+import { HEAVY_CLIP_BYTES, HEAVY_PICTURE_BYTES } from '../config.ts';
 import { rawUrl } from '../content/history.ts';
-import { canPutBack, isUnused, mediaLibrary, sizeLabel, type MediaFile } from '../content/media.ts';
+import { canPutBack, isClip, isHeavy, isUnused, mediaLibrary, sizeLabel, type MediaFile } from '../content/media.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, BANNER_PATH, coverPath, hoverClipPath, inGames, pagePath, SHARED } from '../content/paths.ts';
 import type { SiteFile, SiteIcon } from '../content/schema.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { useMediaUpload } from './useMediaUpload.ts';
+import { useUploadSizes } from './useUploadSizes.ts';
 
-const TABS = ['Posts', 'Shared', 'Site', 'Icons', 'Unused'] as const;
+const TABS = ['Posts', 'Shared', 'Site', 'Icons', 'Unused', 'Heavy'] as const;
 type Tab = (typeof TABS)[number];
 
 const WAITING = { added: 'New, not committed', replaced: 'Replaced, not committed', deleted: 'Deleted, not committed' };
@@ -44,7 +48,8 @@ export function MediaPage() {
   const [tab, setTab] = useState<Tab>('Posts');
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const library = useMemo(() => (ws.content ? mediaLibrary(ws.content, ws.changes) : []), [ws.content, ws.changes]);
+  const uploadSizes = useUploadSizes();
+  const library = useMemo(() => (ws.content ? mediaLibrary(ws.content, ws.changes, uploadSizes) : []), [ws.content, ws.changes, uploadSizes]);
   const site = ws.schema?.media ?? [];
   const icons = ws.schema?.icons ?? [];
 
@@ -59,12 +64,16 @@ export function MediaPage() {
   const posts = found.files.filter((file) => file.folder !== SHARED);
   const shared = found.files.filter((file) => file.folder === SHARED);
   const siteUnused = found.site.filter((file) => file.usedBy.length === 0);
+  // A deletion is on its way out, so its size doesn't matter anymore.
+  const heavy = found.files.filter((file) => file.waiting !== 'deleted' && isHeavy(file));
+  const siteHeavy = found.site.filter(isHeavy);
   const count: Record<Tab, number> = {
     Posts: posts.length,
     Shared: shared.length,
     Site: found.site.length,
     Icons: found.icons.length,
     Unused: found.files.filter(isUnused).length + siteUnused.length,
+    Heavy: heavy.length + siteHeavy.length,
   };
 
   const order = ws.order();
@@ -88,7 +97,7 @@ export function MediaPage() {
       file={file}
       titleOf={titleOf}
       remove={() => remove(file).catch(failed)}
-      putBack={canPutBack(file, ws.exists) ? () => ws.discard(ws.changeOf(file.path)!).catch(failed) : undefined}
+      putBack={canPutBack(file, ws.exists) || file.waiting === 'replaced' ? () => ws.discard(ws.changeOf(file.path)!).catch(failed) : undefined}
     />
   );
 
@@ -187,7 +196,65 @@ export function MediaPage() {
           {count.Unused === 0 && none('Everything is in use.')}
         </>
       )}
+
+      {tab === 'Heavy' && (
+        <>
+          <p className="hint">
+            Pictures over {sizeLabel(HEAVY_PICTURE_BYTES)} and clips over {sizeLabel(HEAVY_CLIP_BYTES)}. Clips matter most, since visitors download them as they are. The site makes smaller copies of the pictures.
+          </p>
+          {byFolder(heavy).map(({ folder, files }) => (
+            <section key={folder}>
+              <div className="media-head">
+                <h2>{titleOf(folder)}</h2>
+              </div>
+              <ul className="media-grid">{files.map(card)}</ul>
+            </section>
+          ))}
+          {siteHeavy.length > 0 && (
+            <section>
+              <div className="media-head">
+                <h2>Site</h2>
+              </div>
+              <p className="hint">These sit with the site's code, so they're made smaller in its repo, not here.</p>
+              <SiteGrid files={siteHeavy} />
+            </section>
+          )}
+          {count.Heavy === 0 && none('Nothing is heavy.')}
+        </>
+      )}
     </div>
+  );
+}
+
+interface UploadButtonProps {
+  /** What it does, for screen readers and on hover. */
+  label: string;
+  text: string;
+  /** What it's doing right now, shown in place of `text`. */
+  busy: string | null;
+  accept: string;
+  multiple?: boolean;
+  pick: (files: File[]) => void;
+}
+
+function UploadButton({ label, text, busy, accept, multiple, pick }: UploadButtonProps) {
+  return (
+    <label className="upload" title={label}>
+      <input
+        type="file"
+        multiple={multiple}
+        accept={accept}
+        aria-label={label}
+        disabled={Boolean(busy)}
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          // Emptied, so picking the same file again still counts as a change.
+          event.target.value = '';
+          if (files.length) pick(files);
+        }}
+      />
+      <span>{busy ?? text}</span>
+    </label>
   );
 }
 
@@ -200,22 +267,7 @@ function FolderHead({ folder, title }: { folder: string; title: string }) {
       <div className="media-head">
         <h2>{title}</h2>
         {(folder === SHARED || exists(pagePath(folder))) && (
-          <label className="upload">
-            <input
-              type="file"
-              multiple
-              accept="image/*,video/mp4"
-              aria-label={`Upload to ${title}`}
-              disabled={Boolean(busy)}
-              onChange={(event) => {
-                const files = [...(event.target.files ?? [])];
-                // Emptied, so picking the same file again still counts as a change.
-                event.target.value = '';
-                send(files);
-              }}
-            />
-            <span>{busy ?? 'Upload…'}</span>
-          </label>
+          <UploadButton label={`Upload to ${title}`} text="Upload…" busy={busy} accept="image/*,video/mp4" multiple pick={send} />
         )}
       </div>
       {errors.map((error) => (
@@ -229,15 +281,16 @@ function FolderHead({ folder, title }: { folder: string; title: string }) {
 
 interface CardProps {
   path: string;
-  /** The line under the name: what it is, its size, its saved change. */
-  about: (string | null | undefined)[];
+  size: number | undefined;
+  /** What else goes on the line under the name: what it is, its saved change. */
+  about?: (string | null | undefined)[];
   /** What uses it, or null for nothing. */
   uses: ReactNode;
   state?: 'unused' | 'deleted';
   children?: ReactNode;
 }
 
-function Card({ path, about, uses, state, children }: CardProps) {
+function Card({ path, size, about = [], uses, state, children }: CardProps) {
   const { content, urlOf } = useWorkspace();
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -254,7 +307,7 @@ function Card({ path, about, uses, state, children }: CardProps) {
     <li className={`media-card ${state ?? ''}`}>
       {!url ? (
         <span className="media-view" />
-      ) : name.endsWith('.mp4') ? (
+      ) : isClip(name) ? (
         <video className="media-view" src={url} controls muted playsInline preload="metadata" />
       ) : (
         <a href={url} target="_blank" rel="noreferrer" title="Open it full size">
@@ -262,7 +315,8 @@ function Card({ path, about, uses, state, children }: CardProps) {
         </a>
       )}
       <strong title={path}>{name}</strong>
-      <small>{about.filter(Boolean).join(' · ')}</small>
+      <small>{[size === undefined ? null : sizeLabel(size), ...about].filter(Boolean).join(' · ')}</small>
+      {isHeavy({ path, size }) && <small className="warning">Heavy {isClip(path) ? 'clip' : 'picture'}</small>}
       {uses && <small className={state === 'unused' ? 'warning' : ''}>{uses}</small>}
       {children}
     </li>
@@ -276,12 +330,13 @@ interface FileCardProps {
   file: MediaFile;
   titleOf: (folder: string) => string;
   remove: () => void;
-  /** Takes the deletion back. Left out when there's none, or when the whole game is being deleted. */
+  /** Takes the deletion or the replacement back. Left out when there's none, or when the whole game is being deleted. */
   putBack?: () => void;
 }
 
 /** A post's or shared file. */
 function FileCard({ file, titleOf, remove, putBack }: FileCardProps) {
+  const { busy, errors, replace } = useMediaUpload(file.folder);
   const unused = isUnused(file);
   const uses =
     file.waiting === 'deleted'
@@ -297,20 +352,31 @@ function FileCard({ file, titleOf, remove, putBack }: FileCardProps) {
   return (
     <Card
       path={file.path}
-      about={[roleOf(file), file.size === undefined ? null : sizeLabel(file.size), file.waiting && WAITING[file.waiting]]}
+      size={file.size}
+      about={[roleOf(file), file.waiting && WAITING[file.waiting]]}
       uses={uses}
       state={unused ? 'unused' : file.waiting === 'deleted' ? 'deleted' : undefined}
     >
-      {unused && (
-        <button type="button" className="small danger" onClick={remove}>
-          Delete
-        </button>
-      )}
-      {putBack && (
-        <button type="button" className="small" onClick={putBack}>
-          Put back
-        </button>
-      )}
+      <div className="media-actions">
+        {file.waiting !== 'deleted' && (
+          <UploadButton label={`Replace ${inGames(file.path)} everywhere it's used`} text="Replace…" busy={busy} accept={isClip(file.path) ? 'video/mp4' : 'image/*'} pick={([next]) => replace(file.path, next)} />
+        )}
+        {putBack && (
+          <button type="button" className="small" disabled={Boolean(busy)} onClick={putBack}>
+            {file.waiting === 'replaced' ? 'Undo replace' : 'Put back'}
+          </button>
+        )}
+        {unused && (
+          <button type="button" className="small danger" disabled={Boolean(busy)} onClick={remove}>
+            Delete
+          </button>
+        )}
+      </div>
+      {errors.map((error) => (
+        <small key={error} className="error">
+          {error}
+        </small>
+      ))}
     </Card>
   );
 }
@@ -323,7 +389,7 @@ function SiteGrid({ files }: { files: SiteFile[] }) {
         <Card
           key={file.path}
           path={file.path}
-          about={[sizeLabel(file.size)]}
+          size={file.size}
           uses={file.usedBy.length ? `Used by ${file.usedBy.join(', ')}` : 'Not used by the site'}
           state={file.usedBy.length ? undefined : 'unused'}
         >

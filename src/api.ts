@@ -234,6 +234,12 @@ export async function uploadUrl(path: string): Promise<string | null> {
   return data?.signedUrl ?? null;
 }
 
+/** An uncommitted upload's size in bytes, or null when it can't be read. */
+export async function uploadSize(path: string): Promise<number | null> {
+  const { data } = await supabase.storage.from(MEDIA_BUCKET).info(path);
+  return data?.size ?? null;
+}
+
 // ── deleted games ────────────────────────────────────────────────────────────────────
 
 export interface Deletion {

@@ -5,6 +5,7 @@
  * calling a used file unused gets it deleted, while the other mistake only keeps it.
  */
 import type { Change, Content } from '../api.ts';
+import { HEAVY_CLIP_BYTES, HEAVY_PICTURE_BYTES } from '../config.ts';
 import { folderOf, GAME_PAGE, GAMES_DIR, gameOf, hoverClipPath, inGames, pagePath, SHARED } from './paths.ts';
 
 export interface MediaFile {
@@ -12,7 +13,7 @@ export interface MediaFile {
   path: string;
   /** The game whose folder it's in, or SHARED. */
   folder: string;
-  /** Its size in bytes, when it's known: a saved upload's isn't. */
+  /** Its size in bytes, when it's known. */
   size: number | undefined;
   /** The games that use it. */
   usedBy: string[];
@@ -25,8 +26,8 @@ const NAMED = /(?:[a-z0-9-]+\/)?[a-z0-9_-]+\.(?:webp|mp4)/g;
 /** The files a page names, as paths in the repo. */
 export const named = (text: string | undefined) => (text?.match(NAMED) ?? []).map((name) => `${GAMES_DIR}/${name}`);
 
-/** The library, sorted by path. A deleted file stays listed until its deletion is committed. */
-export function mediaLibrary(content: Pick<Content, 'files' | 'media'>, changes: Pick<Change, 'path' | 'kind' | 'content'>[]): MediaFile[] {
+/** The library, sorted by path. A deleted file stays listed until its deletion is committed. `uploadSizes` has the saved uploads' sizes, by path. */
+export function mediaLibrary(content: Pick<Content, 'files' | 'media'>, changes: Pick<Change, 'path' | 'kind' | 'content'>[], uploadSizes: ReadonlyMap<string, number> = new Map()): MediaFile[] {
   const committed = new Map(content.files.filter((file) => GAME_PAGE.test(file.path)).map((file) => [file.path, file.content]));
   const saved = new Map<string, string | undefined>(committed);
   for (const change of changes) if (GAME_PAGE.test(change.path)) saved.set(change.path, change.kind === 'delete' ? undefined : change.content ?? '');
@@ -57,7 +58,7 @@ export function mediaLibrary(content: Pick<Content, 'files' | 'media'>, changes:
       return {
         path,
         folder: folderOf(path)!,
-        size: change === 'file' ? undefined : media.get(path)?.size,
+        size: change === 'file' ? uploadSizes.get(path) : media.get(path)?.size,
         usedBy: [...(users.get(path) ?? [])].sort(),
         waiting: change === 'delete' ? 'deleted' : change ? (media.has(path) ? 'replaced' : 'added') : null,
       };
@@ -66,6 +67,15 @@ export function mediaLibrary(content: Pick<Content, 'files' | 'media'>, changes:
 
 /** True for a file no game uses, so deleting it breaks nothing. */
 export const isUnused = (file: MediaFile) => file.usedBy.length === 0 && file.waiting !== 'deleted';
+
+export const isClip = (path: string) => path.endsWith('.mp4');
+
+/** True for a picture or clip much bigger than the site's usual ones. False while its size isn't known. */
+export function isHeavy({ path, size }: { path: string; size?: number }): boolean {
+  if (size === undefined) return false;
+  if (isClip(path)) return size > HEAVY_CLIP_BYTES;
+  return /\.(?:webp|png|jpe?g)$/.test(path) && size > HEAVY_PICTURE_BYTES;
+}
 
 /** True for a deletion that can be put back on its own: its game's page isn't being deleted too. */
 export const canPutBack = (file: MediaFile, pageExists: (path: string) => boolean) => file.waiting === 'deleted' && (file.folder === SHARED || pageExists(pagePath(file.folder)));

@@ -32,5 +32,12 @@ export const MEDIA_BUCKET = 'portfolio-media';
 /** Clips go into git as they are, so they stay small. */
 export const MAX_CLIP_BYTES = 12 * 1024 * 1024;
 
+/**
+ * Where a file counts as heavy: well above the site's usual ones (most pictures are under
+ * 200 kB and most clips under 1.5 MB). It's a warning, and never stops anything.
+ */
+export const HEAVY_PICTURE_BYTES = 500_000;
+export const HEAVY_CLIP_BYTES = 3_000_000;
+
 /** Pictures are resized to at most this wide before upload, as the site's art is. */
 export const MAX_IMAGE_WIDTH = 1920;

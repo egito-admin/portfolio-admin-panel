@@ -1,11 +1,13 @@
 /**
  * Uploading pictures and clips into a game's folder or the shared one, for the write-up's picture settings
  * and the Media page. Pictures become WebP on the way (images.ts), clips have to be small
- * MP4s, and a name that's taken gets a number. An upload is a saved change, like any edit.
+ * MP4s, and a name that's taken gets a number. A replacement keeps the old file's name, so
+ * every page that uses it shows the new one. An upload is a saved change, like any edit.
  */
 import { useState } from 'react';
 import { MAX_CLIP_BYTES } from '../config.ts';
 import { toWebp } from '../content/images.ts';
+import { isClip } from '../content/media.ts';
 import { freeName, inGames, mediaFileName, mediaPath } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
 
@@ -49,5 +51,19 @@ export function useMediaUpload(folder: string) {
     return [...given].map(inGames);
   };
 
-  return { busy, errors, send };
+  /** Puts another picture or clip in a file's place, under the same name. */
+  const replace = async (path: string, file: File) => {
+    setErrors([]);
+    setBusy('Replacing…');
+    try {
+      const { blob, type, extension } = await prepare(file);
+      if (!path.endsWith(`.${extension}`)) throw new Error(isClip(path) ? 'A clip can only be replaced by an MP4 clip.' : 'A picture can only be replaced by a picture.');
+      await ws.upload(path, blob, type);
+    } catch (failure) {
+      setErrors([`${file.name}: ${(failure as Error).message}`]);
+    }
+    setBusy(null);
+  };
+
+  return { busy, errors, send, replace };
 }

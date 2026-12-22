@@ -17,6 +17,7 @@ import { commitChanges, draftStatus, publishDraft, type Change, type Member, typ
 import { useAuth } from '../auth.tsx';
 import { cardPath } from '../content/cardRoute.ts';
 import { groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
+import { isHeavy, sizeLabel } from '../content/media.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, TAGS_PATH } from '../content/paths.ts';
 import { canPublish, columnOf, sendBackOf, type Column } from '../content/review.ts';
@@ -26,6 +27,7 @@ import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { useNarrow } from './useNarrow.ts';
+import { useUploadSizes } from './useUploadSizes.ts';
 
 const KIND: Record<string, string> = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
 /** What the draft did to a file, as GitHub names it, with the color its label takes. */
@@ -53,6 +55,7 @@ export function ChangesPage() {
   const owner = canPublish(role);
   const { roles, who } = useMembers();
   const { busy, error, step } = useStep();
+  const uploadSizes = useUploadSizes();
   const [status, setStatus] = useState<Status | null>(null);
   /** The draft commit this tab published, merged into main by itself once its check passes. */
   const [publishing, setPublishing] = useState<string | null>(null);
@@ -197,7 +200,7 @@ export function ChangesPage() {
               {count === 0 && <p className="board-empty">{column.hint}</p>}
 
               {cards.map((group) => (
-                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} />
+                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} />
               ))}
               {column.id === 'live' && live.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} paths={group.paths} kinds={liveKinds} />)}
 
@@ -264,6 +267,7 @@ interface CardProps {
   forced: string | undefined;
   step: (id: string, run: () => Promise<unknown>) => Promise<void>;
   discard: (change: Change) => Promise<void>;
+  uploadSizes: ReadonlyMap<string, number>;
 }
 
 /**
@@ -271,7 +275,7 @@ interface CardProps {
  * a footer of who and when. The column already says where it stands, so the card shows the
  * people as avatars (hover for names) and offers one main step, with the rest as quiet links.
  */
-function Card({ group, who, busy, roles, held, setHeld, forced, step, discard }: CardProps) {
+function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, uploadSizes }: CardProps) {
   const { role } = useAuth();
   const [filesOpen, setFilesOpen] = useState(false);
   const column = columnOf(group.changes);
@@ -283,6 +287,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard }:
   const readyBy = group.changes.find((change) => change.readyBy)?.readyBy ?? null;
   const approvedBy = group.changes.find((change) => change.approvedBy)?.approvedBy ?? null;
   const saver = who(latest.updatedBy);
+  const heavy = group.changes.map(({ path }) => ({ path, size: uploadSizes.get(path) })).filter(isHeavy);
 
   return (
     <article className={`board-card ${column}${picking && held.has(group.id) && !forced ? ' held' : ''}`}>
@@ -318,6 +323,8 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard }:
             <span>{sent.note ?? `${who(sent.by)} sent this back.`}</span>
           </p>
         )}
+
+        {heavy.length > 0 && <p className="board-callout warn">Heavy: {heavy.map(({ path, size }) => `${path.split('/').pop()} (${sizeLabel(size!)})`).join(', ')}</p>}
 
         <footer className="board-card-foot">
           <span className="avatars">

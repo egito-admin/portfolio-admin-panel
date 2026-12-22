@@ -2,12 +2,10 @@
  * The settings of one picture or clip tag: which file, which side, its description and its
  * caption. Used by the popover over the preview and by "+ Picture or clip".
  */
-import { useState } from 'react';
-import { MAX_CLIP_BYTES } from '../config.ts';
-import { toWebp } from '../content/images.ts';
 import { withAttr, type Attr, type MediaBlock, type Side } from '../content/mdx.ts';
-import { GAMES_DIR, mediaFileName, mediaPath } from '../content/paths.ts';
+import { GAMES_DIR, SHARED } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { useMediaUpload } from './useMediaUpload.ts';
 
 /** Attribute helpers over a plain list, through the same withAttr the rest uses. */
 export const attrOf = (attrs: Attr[], name: string) => attrs.find((attr) => attr.name === name)?.value;
@@ -63,44 +61,22 @@ export function MediaFields({ slug, attrs, onChange }: { slug: string; attrs: At
   );
 }
 
-/** A picture or clip from the game's folder, or a new one uploaded into it. */
+/** A picture or clip from the game's folder or the shared one, or a new one uploaded into the game's. */
 function MediaPicker({ slug, value, onChoose }: { slug: string; value: string; onChoose: (path: string) => void }) {
-  const { mediaIn, upload, exists } = useWorkspace();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const choices = [...new Set([...mediaIn(slug), ...(value ? [value] : [])])];
+  const { mediaIn, exists } = useWorkspace();
+  const { busy, errors, send } = useMediaUpload(slug);
+  const shared = mediaIn(SHARED);
+  const choices = [...new Set([...mediaIn(slug), ...(value && !shared.includes(value) ? [value] : [])])];
+  const option = (path: string, name: string) => (
+    <option key={path} value={path}>
+      {name}
+      {exists(`${GAMES_DIR}/${path}`) ? '' : ' (missing)'}
+    </option>
+  );
 
-  /** A free file name in the game's folder: "lobby.webp", then "lobby-2.webp"... */
-  const freeName = (name: string) => {
-    let candidate = name;
-    for (let n = 2; exists(mediaPath(slug, candidate)); n++) candidate = name.replace(/(\.\w+)$/, `-${n}$1`);
-    return candidate;
-  };
-
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    setError(null);
-    try {
-      if (file.type.startsWith('video/')) {
-        if (file.type !== 'video/mp4') throw new Error('Clips have to be MP4.');
-        if (file.size > MAX_CLIP_BYTES) throw new Error(`That clip is ${(file.size / 1048576).toFixed(1)} MB. Clips go up to ${MAX_CLIP_BYTES / 1048576} MB, so convert it smaller first (npm run preview:make in the portfolio).`);
-        const name = freeName(mediaFileName(file.name, 'mp4'));
-        setBusy('Uploading the clip…');
-        await upload(mediaPath(slug, name), file, 'video/mp4');
-        onChoose(`${slug}/${name}`);
-      } else if (file.type.startsWith('image/')) {
-        setBusy('Converting the picture…');
-        const webp = await toWebp(file);
-        const name = freeName(mediaFileName(file.name, 'webp'));
-        setBusy('Uploading the picture…');
-        await upload(mediaPath(slug, name), webp, 'image/webp');
-        onChoose(`${slug}/${name}`);
-      } else throw new Error('Choose a picture or an MP4 clip.');
-    } catch (failure) {
-      setError((failure as Error).message);
-    } finally {
-      setBusy(null);
-    }
+  const onFiles = async (files: File[]) => {
+    const [path] = await send(files);
+    if (path) onChoose(path);
   };
 
   return (
@@ -110,20 +86,20 @@ function MediaPicker({ slug, value, onChoose }: { slug: string; value: string; o
           <span>{value.endsWith('.mp4') ? 'Clip' : 'Picture'}</span>
           <select value={value} onChange={(event) => onChoose(event.target.value)}>
             <option value="">Choose one…</option>
-            {choices.map((path) => (
-              <option key={path} value={path}>
-                {path.startsWith(`${slug}/`) ? path.slice(slug.length + 1) : path}
-                {exists(`${GAMES_DIR}/${path}`) ? '' : ' (missing)'}
-              </option>
-            ))}
+            {choices.map((path) => option(path, path.startsWith(`${slug}/`) ? path.slice(slug.length + 1) : path))}
+            {shared.length > 0 && <optgroup label="Shared">{shared.map((path) => option(path, path.slice(SHARED.length + 1)))}</optgroup>}
           </select>
         </label>
         <label className="upload">
-          <input type="file" accept="image/*,video/mp4" disabled={Boolean(busy)} onChange={(event) => onFile(event.target.files?.[0])} />
+          <input type="file" accept="image/*,video/mp4" disabled={Boolean(busy)} onChange={(event) => onFiles([...(event.target.files ?? [])])} />
           <span>{busy ?? 'Upload new…'}</span>
         </label>
       </div>
-      {error && <p className="error">{error}</p>}
+      {errors.map((error) => (
+        <p key={error} className="error">
+          {error}
+        </p>
+      ))}
     </>
   );
 }

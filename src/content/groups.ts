@@ -5,13 +5,17 @@
  *
  * - A game's files go together. Its page names its pictures, and a picture missing from
  *   the commit would stop the build.
+ * - A page that names a new file from another folder, like the shared media, goes with
+ *   that folder's changes, for the same reason. withRequired adds them.
+ * - The shared media go together, on their own card.
  * - The CV list and the CV files go together, for the same reason.
  * - A game that's new or deleted goes together with the game list (order.json), since the
  *   build checks that the list and the pages match. withRequired adds whichever side is
  *   missing, and says why.
  */
 import type { Change } from '../api.ts';
-import { BANNER_PATH, CVS_PATH, gameOf, HERO_PATH, isPanelPath, ORDER_PATH, SITE_PATH, THEME_PATH } from './paths.ts';
+import { named } from './media.ts';
+import { BANNER_PATH, CVS_PATH, GAME_PAGE, gameOf, HERO_PATH, isPanelPath, isShared, ORDER_PATH, SITE_PATH, THEME_PATH } from './paths.ts';
 
 export interface Group {
   id: string;
@@ -30,13 +34,14 @@ const SITE_LABELS: Record<string, string> = {
 const groupOf = (path: string) => {
   const game = gameOf(path);
   if (game) return `game:${game}`;
+  if (isShared(path)) return 'shared';
   if (path === CVS_PATH || /^public\/[^/]+\.pdf$/.test(path)) return 'cvs';
   if (!isPanelPath(path)) return 'code';
   return `file:${path}`;
 };
 
 const labelOf = (id: string, path: string, titleOf: (slug: string) => string) =>
-  id.startsWith('game:') ? titleOf(id.slice(5)) : id === 'cvs' ? 'CVs' : id === 'code' ? 'Code' : SITE_LABELS[path] ?? path;
+  id.startsWith('game:') ? titleOf(id.slice(5)) : id === 'cvs' ? 'CVs' : id === 'shared' ? 'Shared media' : id === 'code' ? 'Code' : SITE_LABELS[path] ?? path;
 
 /** Items in groups: games by title, then the site's own files, then code, each sorted. */
 function grouped<T>(items: T[], pathOf: (item: T) => string, titleOf: (slug: string) => string): { id: string; label: string; items: T[] }[] {
@@ -78,8 +83,21 @@ export function withRequired(chosen: Set<string>, groups: Group[], listChanges: 
   const forced = new Map<string, string>();
   const has = (id: string) => groups.some((group) => group.id === id);
   const listed = listChanges.filter((slug) => has(`game:${slug}`));
+  // The groups holding a new file one of this group's pages names.
+  const newFilesFor = (group: Group) => {
+    const names = new Set(group.changes.filter((change) => change.kind === 'text' && GAME_PAGE.test(change.path)).flatMap((change) => named(change.content ?? '')));
+    return groups.filter((other) => other !== group && other.changes.some((change) => change.kind === 'file' && change.baseSha === null && names.has(change.path)));
+  };
   for (let changed = true; changed; ) {
     changed = false;
+    for (const group of groups.filter((candidate) => ids.has(candidate.id))) {
+      for (const needed of newFilesFor(group)) {
+        if (ids.has(needed.id)) continue;
+        ids.add(needed.id);
+        forced.set(needed.id, `${group.label} uses a new picture or clip from it.`);
+        changed = true;
+      }
+    }
     // A new or deleted game needs the list that adds or drops it.
     const needing = listed.find((slug) => ids.has(`game:${slug}`));
     if (needing && has(ORDER_GROUP) && !ids.has(ORDER_GROUP)) {

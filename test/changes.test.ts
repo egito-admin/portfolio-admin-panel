@@ -56,6 +56,17 @@ describe('commit groups', () => {
     expect(ids.has('game:hotel-77')).toBe(false);
   });
 
+  it('publishes a post together with a new file it uses from another folder, and only then', () => {
+    const uses = (file: string) => ({ ...change('src/content/games/hotel-77.mdx'), content: `<Media image="${file}" alt="">\n\n</Media>` });
+    const added = change('src/content/games/shared/logo.webp', 'file');
+    const required = (page: Change, file: Change) => withRequired(new Set(['game:hotel-77']), groupChanges([page, file], () => 'Hotel 77'), []);
+    expect(groupChanges([added], (slug) => slug)).toMatchObject([{ id: 'shared', label: 'Shared media' }]);
+    expect(required(uses('shared/logo.webp'), added).forced.get('shared')).toBe('Hotel 77 uses a new picture or clip from it.');
+    expect(required(uses('hotel-77/lobby.webp'), added).ids.has('shared')).toBe(false);
+    // Already on the draft: the post builds with the old one until the new one goes out.
+    expect(required(uses('shared/logo.webp'), { ...added, baseSha: 'a' }).ids.has('shared')).toBe(false);
+  });
+
   it('leaves a plain reorder on its own', () => {
     expect(withRequired(new Set(['file:src/content/games/order.json']), groups, []).ids.size).toBe(1);
   });

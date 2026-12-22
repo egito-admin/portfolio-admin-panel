@@ -19,7 +19,7 @@ import {
   type Content,
 } from './api.ts';
 import { LOCAL_SITE_URL, REPO } from './config.ts';
-import { GAMES_DIR, HERO_PATH, ORDER_PATH, gameOf, pagePath } from './content/paths.ts';
+import { GAMES_DIR, HERO_PATH, ORDER_PATH, folderOf, gameOf, pagePath } from './content/paths.ts';
 import { useAuth } from './auth.tsx';
 import { checkBody, type Problem } from './content/body.ts';
 import type { Schema } from './content/schema.ts';
@@ -81,8 +81,8 @@ interface Workspace {
   saveHero: (list: string[]) => Promise<void>;
   /** The games with encoded hero clips, the only ones the hero can play. */
   heroReady: string[];
-  /** Pictures and clips in a game's folder, as paths relative to src/content/games/. */
-  mediaIn: (slug: string) => string[];
+  /** Pictures and clips in a game's folder, or in the shared one, as paths relative to src/content/games/. */
+  mediaIn: (folder: string) => string[];
   /** A URL that shows a picture or clip, committed or still waiting in the bucket. */
   urlOf: (path: string) => Promise<string | null>;
   /** The draft branch's files, without the saved changes. */
@@ -299,15 +299,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const heroReady = useMemo(() => content?.heroReady ?? [], [content]);
 
   const mediaIn = useCallback(
-    (slug: string) => {
-      const prefix = `${GAMES_DIR}/${slug}/`;
+    (folder: string) => {
+      const prefix = `${GAMES_DIR}/${folder}/`;
       const paths = new Set([...media.keys()].filter((path) => path.startsWith(prefix)));
       for (const change of changes) {
         if (!change.path.startsWith(prefix)) continue;
         if (change.kind === 'file') paths.add(change.path);
         if (change.kind === 'delete') paths.delete(change.path);
       }
-      return [...paths].filter((path) => gameOf(path) === slug).map((path) => path.slice(GAMES_DIR.length + 1)).sort();
+      return [...paths].filter((path) => folderOf(path) === folder).map((path) => path.slice(GAMES_DIR.length + 1)).sort();
     },
     [media, changes],
   );

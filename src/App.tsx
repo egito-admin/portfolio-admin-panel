@@ -14,6 +14,7 @@ import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage, type GamesFocus } from './ui/GamesPage.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { historyRoute } from './content/history.ts';
+import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
 import { PeoplePage } from './ui/PeoplePage.tsx';
@@ -126,6 +127,7 @@ function Shell() {
   else if (ws.error && !ws.content) page = <p className="error">{ws.error}</p>;
   else if (game) page = <GameEditor key={game} slug={game} />;
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
+  else if (hash === '/media') page = <MediaPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
   else if (card) page = <ComparePage key={card} id={decodeURIComponent(card)} />;

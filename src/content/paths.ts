@@ -31,20 +31,27 @@ export const coverPath = (slug: string) => `${GAMES_DIR}/${slug}.webp`;
 export const hoverClipPath = (slug: string) => `${GAMES_DIR}/${slug}.mp4`;
 export const mediaPath = (slug: string, file: string) => `${GAMES_DIR}/${slug}/${file}`;
 
+/** The folder beside the games' own, for pictures and clips any page can use. No game can have this address. */
+export const SHARED = 'shared';
+export const isShared = (path: string) => GAME_MEDIA.exec(path)?.[1] === SHARED;
+
 /** The game a repo path belongs to, or null. */
-export const gameOf = (path: string) => GAME_FILE.exec(path)?.[1] ?? GAME_MEDIA.exec(path)?.[1] ?? null;
+export const gameOf = (path: string) => GAME_FILE.exec(path)?.[1] ?? (isShared(path) ? null : (GAME_MEDIA.exec(path)?.[1] ?? null));
+
+/** Where a picture or clip lives: its game, or SHARED. Null for anything else. */
+export const folderOf = (path: string) => (isShared(path) ? SHARED : gameOf(path));
 
 /**
- * The lowest role that may change a path the panel saves: games, their order and the
- * hero's games for every member, the site's own files for Admin and up.
+ * The lowest role that may change a path the panel saves: games, their order, the shared
+ * media and the hero's games for every member, the site's own files for Admin and up.
  */
-export const roleFor = (path: string): Role => (path === ORDER_PATH || path === HERO_PATH || gameOf(path) ? 'editor' : 'admin');
+export const roleFor = (path: string): Role => (path === ORDER_PATH || path === HERO_PATH || folderOf(path) ? 'editor' : 'admin');
 
 const CV_FILE = /^public\/[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*\.pdf$/;
 
-/** True for a path the panel edits: a game's files, the game order, the settings, the CVs. Everything else is code. */
+/** True for a path the panel edits: a game's files, the shared media, the game order, the settings, the CVs. Everything else is code. */
 export const isPanelPath = (path: string) =>
-  path === ORDER_PATH || path === HERO_PATH || gameOf(path) !== null || [THEME_PATH, SITE_PATH, CVS_PATH, BANNER_PATH].includes(path) || CV_FILE.test(path);
+  path === ORDER_PATH || path === HERO_PATH || folderOf(path) !== null || [THEME_PATH, SITE_PATH, CVS_PATH, BANNER_PATH].includes(path) || CV_FILE.test(path);
 
 /** A media path as written in a <Media> tag: relative to src/content/games/. */
 export const inGames = (path: string) => path.slice(GAMES_DIR.length + 1);
@@ -62,6 +69,13 @@ export function mediaFileName(original: string, extension: 'webp' | 'mp4'): stri
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return `${stem || 'media'}.${extension}`;
+}
+
+/** A path that isn't taken: "lobby.webp", then "lobby-2.webp"... */
+export function freeName(path: string, taken: (path: string) => boolean): string {
+  let candidate = path;
+  for (let n = 2; taken(candidate); n++) candidate = path.replace(/(\.\w+)$/, `-${n}$1`);
+  return candidate;
 }
 
 /** A slug from a title: "BLINC: Requiem" -> "blinc-requiem". */

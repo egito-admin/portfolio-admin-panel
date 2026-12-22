@@ -172,7 +172,7 @@ export function ChangesPage() {
                 <div className="board-publish">
                   {notApproved.length > 0 && (
                     <p className="board-callout warn">
-                      Approve {notApproved.map((group) => group.label).join(', ')} too. The game order and a game it adds or drops go out together.
+                      Approve {notApproved.map((group) => group.label).join(', ')} too. {[...new Set(notApproved.map((group) => forced.get(group.id)))].join(' ')}
                     </p>
                   )}
                   {broken.length > 0 && (

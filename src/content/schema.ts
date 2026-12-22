@@ -18,6 +18,24 @@ export interface Schema {
     groups: Record<string, { label: string; help?: string }>;
     colors: Record<string, { group: string; label: string; value: string; help: string }>;
   };
+  /** The site's own pictures and clips, outside the games' folder. A draft built before the site listed them has none. */
+  media?: SiteFile[];
+  /** The Font Awesome icons in use, with their drawings. Missing for the same reason. */
+  icons?: SiteIcon[];
+}
+
+export interface SiteFile {
+  path: string;
+  size: number;
+  /** The source files, tags or parts of the site that use it. */
+  usedBy: string[];
+}
+
+export interface SiteIcon {
+  name: string;
+  viewBox: string;
+  d: string;
+  usedBy: string[];
 }
 
 /** The roles a game's tags give it, which decide the Work sections it needs. */

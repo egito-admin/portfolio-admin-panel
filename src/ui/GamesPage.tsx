@@ -10,7 +10,7 @@ import { loadDeletions, restoreGame, type Deletion } from '../api.ts';
 import { duplicatePage } from '../content/duplicate.ts';
 import { toWebp } from '../content/images.ts';
 import { pageTitle } from '../content/mdx.ts';
-import { GAMES_DIR, HERO_PATH, ORDER_PATH, SLUG, coverPath, gameOf, hoverClipPath, pagePath, slugFrom } from '../content/paths.ts';
+import { GAMES_DIR, HERO_PATH, ORDER_PATH, SHARED, SLUG, coverPath, gameOf, hoverClipPath, pagePath, slugFrom } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useDeleteGame } from './useDeleteGame.tsx';
 
@@ -194,7 +194,7 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const finalSlug = slug || slugFrom(title);
-  const taken = finalSlug && ws.exists(pagePath(finalSlug));
+  const taken = finalSlug && (finalSlug === SHARED || ws.exists(pagePath(finalSlug)));
 
   /** A copy keeps the source's cover unless a new one is picked. A new game needs one. */
   const needsCover = !source && !cover;
@@ -257,7 +257,7 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
         <input value={finalSlug} onChange={(event) => setSlug(event.target.value)} placeholder="made from the title" />
         <small>The page will be /games/{finalSlug || '…'}/. Lowercase words joined by dashes.</small>
         {finalSlug && !SLUG.test(finalSlug) && <small className="warning">Only lowercase letters, numbers and dashes.</small>}
-        {taken && <small className="warning">There's a game with that address already.</small>}
+        {taken && <small className="warning">That address is taken already.</small>}
       </label>
       <label className="field">
         <span>Cover picture</span>

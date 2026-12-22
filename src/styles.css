@@ -146,6 +146,27 @@ main { padding: 1.25rem; }
 .game-name { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; border: 0; background: none; text-align: left; }
 .block-actions { display: flex; gap: 0.3rem; }
 
+/* media library */
+.media-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: space-between; }
+.media-bar input { flex: 0 1 16rem; }
+.media-filter { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.media-head { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin: 1.5rem 0 0.5rem; }
+.media-head h2 { margin: 0; }
+.media-filter .on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.media-card { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; padding: 0.5rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.media-card.unused { border-color: var(--warn); }
+.media-card.deleted .media-view { opacity: 0.35; }
+.media-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; }
+.media-card small.warning { color: var(--warn); }
+.media-card button { align-self: flex-start; margin-top: auto; }
+.media-view { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; background: #0e0e0e; object-fit: scale-down; }
+.icon-grid { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); margin-top: 1rem; }
+.icon-grid .media-card { align-items: center; padding: 0.9rem 0.5rem; text-align: center; }
+.icon-grid svg { width: auto; max-width: 100%; height: 1.75rem; margin-bottom: 0.4rem; }
+.icon-grid strong { max-width: 100%; }
+.icon-grid small { overflow-wrap: anywhere; }
+
 /* editor */
 .editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.25rem; align-items: start; }
 .save-state { min-width: 0; overflow: hidden; color: var(--muted); font-size: 0.9em; white-space: nowrap; text-overflow: ellipsis; }
@@ -274,6 +295,7 @@ main { padding: 1.25rem; }
   .bar-end { gap: 0.4rem; }
   .panel { padding: 0.75rem; }
   .game-list li { flex-wrap: wrap; }
+  .media-grid { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
   .thumb { width: 72px; height: 40px; }
   .game-name { flex: 1 1 8rem; }
   .cover { flex-wrap: wrap; }
@@ -283,6 +305,16 @@ main { padding: 1.25rem; }
   .media-pick { flex-wrap: wrap; }
   .side-switch button { flex: 1; justify-content: center; }
   button, select, input { min-height: 2.25rem; }
+}
+
+/* The pages don't fit beside the buttons on a phone, so they get a row of their own. The
+   game editor's bar has no pages, and stays one row. */
+@media (max-width: 640px) {
+  :root:has(.topbar nav) { --bar-height: 5.75rem; }
+  .topbar:has(nav) { flex-wrap: wrap; align-content: stretch; row-gap: 0; }
+  .topbar:has(.bar-actions:empty) .brand { display: block; }
+  .topbar nav { order: 1; flex: 1 0 100%; height: 2.5rem; }
+  .topbar nav a { flex: 1 0 auto; justify-content: center; }
 }
 
 /* The confirmation pop-up (Confirm.tsx), over everything, popovers included. */

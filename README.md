@@ -56,7 +56,7 @@ npm run dev        # http://localhost:4321, which .env.development points at
    list.
 2. **Commit to draft** (Changes page) sends the ticked changes to the `draft` branch as one
    commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
-   change shows its diff. A game's files are ticked together, and a new or deleted game goes
+   card or one of its files compares it before and after. A game's files are ticked together, and a new or deleted game goes
    with the game list, so a commit of only some changes still builds. GitHub then builds
    the site on that commit and the Changes page shows whether it passed.
 3. **Looking at it:** pull `draft` and run `npm run dev` in the portfolio.

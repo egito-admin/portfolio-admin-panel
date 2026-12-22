@@ -141,6 +141,9 @@ export const loadHistory = (slug?: string) => call<History>('history', slug ? { 
 /** The files one commit changed (only a game's, given its slug), code included. */
 export const loadVersion = (sha: string, against: Against, slug?: string) => call<Version>('version', slug ? { sha, slug, against } : { sha, against });
 
+/** These files on the live site and on the draft: what going live would change. */
+export const loadPending = (paths: string[]) => call<Version>('pending', { paths });
+
 // ── saved changes ────────────────────────────────────────────────────────────────────
 
 export type ChangeKind = 'text' | 'file' | 'delete';

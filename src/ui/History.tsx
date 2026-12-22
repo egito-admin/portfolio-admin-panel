@@ -230,17 +230,17 @@ const OMITTED: Record<NonNullable<VersionFile['omitted']>, string> = {
   lock: 'A lock file, written by the package manager, so its text is left out.',
   binary: 'Not a text file, so there is nothing to read here.',
   large: 'Too large to show here. GitHub has it.',
-  many: 'This commit changed too many files to show them all here. GitHub has the rest.',
+  many: 'Too many files changed to show them all here. GitHub has the rest.',
 };
 const STATUS: Record<VersionFile['status'], string> = { added: 'Added', modified: 'Edited', removed: 'Deleted', unchanged: 'Same' };
 
 /** Each file's diff, left to right, or why it has none. */
-function FileDiffs({ files, version, labels, commitUrl }: { files: VersionFile[]; version: Version; labels: [string, string]; commitUrl: string }) {
+export function FileDiffs({ files, version, labels, commitUrl }: { files: VersionFile[]; version: Version; labels: [string, string]; commitUrl: string }) {
   if (files.length === 0) return <p className="hint">Nothing here.</p>;
   return (
     <>
       {files.map((file) => (
-        <section key={file.path}>
+        <section key={file.path} data-file={file.path}>
           <h3>
             <small>{STATUS[file.status]}</small> <code>{file.path}</code>
           </h3>
@@ -271,7 +271,7 @@ function FileDiffs({ files, version, labels, commitUrl }: { files: VersionFile[]
 }
 
 /** Which side each line color stands for, in the colors of the columns' headings. */
-function DiffLegend({ labels }: { labels: [string, string] }) {
+export function DiffLegend({ labels }: { labels: [string, string] }) {
   return (
     <p className="diff-legend">
       <span className="gone">

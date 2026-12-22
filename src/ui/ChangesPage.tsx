@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { commitChanges, draftStatus, publishDraft, type Change, type Member, type Status } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { cardPath } from '../content/cardRoute.ts';
 import { groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath } from '../content/paths.ts';
@@ -23,10 +24,16 @@ import { ago } from '../content/time.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { useConfirm } from './Confirm.tsx';
-import { DiffView } from './DiffView.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 const KIND: Record<string, string> = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
+/** What the draft did to a file, as GitHub names it, with the color its label takes. */
+const LIVE_KIND: Record<string, { label: string; tone: string }> = {
+  added: { label: 'Added', tone: 'file' },
+  modified: { label: 'Edited', tone: 'text' },
+  removed: { label: 'Deleted', tone: 'delete' },
+  renamed: { label: 'Renamed', tone: 'text' },
+};
 
 const COLUMNS: { id: Column | 'live'; title: string; hint: string }[] = [
   { id: 'editing', title: 'Editing', hint: 'Saved edits being worked on show up here.' },
@@ -71,6 +78,7 @@ export function ChangesPage() {
   const groups = groupChanges(ws.changes, titleOf);
   const inColumn = (column: Column) => groups.filter((group) => columnOf(group.changes) === column);
   const live = status?.draft ? groupPaths(status.files.map((file) => file.path), titleOf) : [];
+  const liveKinds = new Map(status?.files.map((file) => [file.path, file.status]));
 
   // What the next publish takes: the approved cards left ticked, plus any card they can't go
   // without (a new or deleted game, the game order and the hero's games), which has to be approved too.
@@ -166,7 +174,7 @@ export function ChangesPage() {
               {cards.map((group) => (
                 <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} />
               ))}
-              {column.id === 'live' && live.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} paths={group.paths} />)}
+              {column.id === 'live' && live.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} paths={group.paths} kinds={liveKinds} />)}
 
               {column.id === 'approved' && owner && cards.length > 0 && (
                 <div className="board-publish">
@@ -205,9 +213,6 @@ export function ChangesPage() {
     </div>
   );
 }
-
-/** The comparison screen's address for a card. */
-export const comparePath = (id: string) => `#/changes/${encodeURIComponent(id)}`;
 
 export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'Settings', cvs: 'CVs', code: 'Code' };
 
@@ -278,7 +283,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard }:
         </div>
 
         <h3 className="board-title">
-          <a href={comparePath(group.id)}>{group.label}</a>
+          <a href={`#${cardPath({ id: group.id })}`}>{group.label}</a>
         </h3>
 
         {sent && (
@@ -300,7 +305,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard }:
           </button>
         </footer>
 
-        {filesOpen && <FileList changes={group.changes} busy={busy} discard={discard} />}
+        {filesOpen && <FileList id={group.id} changes={group.changes} busy={busy} discard={discard} />}
 
         <CardSteps group={group} roles={roles} busy={busy} step={step} />
       </div>
@@ -308,23 +313,28 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard }:
   );
 }
 
-/** A card's files, each opening its diff, with Discard. */
-function FileList({ changes, busy, discard }: { changes: Change[]; busy: string | null; discard: (change: Change) => Promise<void> }) {
-  const [open, setOpen] = useState<string | null>(null);
+/** A file on a card, opening the comparison screen on it. */
+function FileLink({ href, path, label, tone }: { href: string; path: string; label: string; tone: string }) {
+  return (
+    <a className="board-file-open" href={href} title={`Compare ${path}`}>
+      <span className={`board-kind ${tone}`}>{label}</span>
+      <code>{shortPath(path)}</code>
+    </a>
+  );
+}
+
+/** A card's files, each opening its comparison, with Discard. */
+function FileList({ id, changes, busy, discard }: { id: string; changes: Change[]; busy: string | null; discard: (change: Change) => Promise<void> }) {
   return (
     <ul className="board-files">
       {changes.map((change) => (
         <li key={change.path}>
           <div className="board-file">
-            <button type="button" className="board-file-open" aria-expanded={open === change.path} onClick={() => setOpen(open === change.path ? null : change.path)}>
-              <span className={`board-kind ${change.kind}`}>{KIND[change.kind]}</span>
-              <code>{shortPath(change.path)}</code>
-            </button>
+            <FileLink href={`#${cardPath({ id, file: change.path })}`} path={change.path} label={KIND[change.kind]} tone={change.kind} />
             <button type="button" className="ghost small danger" disabled={busy !== null} onClick={() => discard(change)}>
               Discard
             </button>
           </div>
-          {open === change.path && <DiffView change={change} />}
         </li>
       ))}
     </ul>
@@ -370,8 +380,8 @@ function LiveStatus({ status, publishing, empty }: { status: Status | null; publ
   );
 }
 
-/** Something on the draft and not live yet: a game, a setting or code, with its files. */
-function LiveCard({ id, label, paths }: { id: string; label: string; paths: string[] }) {
+/** Something on the draft and not live yet: a game, a setting or code. It and its files open the comparison with the live site. */
+function LiveCard({ id, label, paths, kinds }: { id: string; label: string; paths: string[]; kinds: Map<string, string> }) {
   const [open, setOpen] = useState(false);
   const kind = kindOf(id);
   return (
@@ -382,7 +392,9 @@ function LiveCard({ id, label, paths }: { id: string; label: string; paths: stri
             <Label kind={kind} title={label} />
           </div>
         )}
-        <h3 className="board-title">{label}</h3>
+        <h3 className="board-title">
+          <a href={`#${cardPath({ id, live: true })}`}>{label}</a>
+        </h3>
         <footer className="board-card-foot">
           <span />
           <button type="button" className="board-chip" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -390,12 +402,15 @@ function LiveCard({ id, label, paths }: { id: string; label: string; paths: stri
           </button>
         </footer>
         {open && (
-          <ul className="board-files plain">
-            {paths.map((path) => (
-              <li key={path}>
-                <code>{shortPath(path)}</code>
-              </li>
-            ))}
+          <ul className="board-files">
+            {paths.map((path) => {
+              const kind = LIVE_KIND[kinds.get(path) ?? ''] ?? LIVE_KIND.modified;
+              return (
+                <li key={path} className="board-file">
+                  <FileLink href={`#${cardPath({ id, live: true, file: path })}`} path={path} label={kind.label} tone={kind.tone} />
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

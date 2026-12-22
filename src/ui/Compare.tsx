@@ -7,7 +7,9 @@
  * in the bar, so looking and deciding happen in one place.
  *
  * A game is drawn as its page, header included. The colors and site info are drawn as two
- * copies of the mock, with a list of what changed. Anything else (CVs, code) shows its diffs.
+ * copies of the mock, with a list of what changed, and the hero's games as their covers.
+ * Anything else (CVs, code) shows its diffs. Opened from one of the card's files, the
+ * screen starts at that file wherever a diff is what shows it.
  * The history (History.tsx) draws its versions with the same pieces: GameCompare,
  * SettingsCompare and Column take both sides and their names.
  */
@@ -16,10 +18,10 @@ import { SITE_ORIGIN } from '../config.ts';
 import { changedMedia, orderChanges, outlineCss, settingsChanges, unshownChanges } from '../content/compare.ts';
 import { wordDiff } from '../content/diff.ts';
 import { headerModel } from '../content/gameHeader.ts';
-import { groupChanges, kindOf, type Group } from '../content/groups.ts';
+import { groupChanges, kindOf, listDifference, type Group } from '../content/groups.ts';
 import { pageTitle, parseBody, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { mockState, type MockState } from '../content/mockState.ts';
-import { BANNER_PATH, coverPath, GAMES_DIR, ORDER_PATH, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
+import { BANNER_PATH, coverPath, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, themeVariableMap, themeVariables } from '../content/preview.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import type { Change } from '../api.ts';
@@ -58,13 +60,28 @@ function withChanges(branch: Source, changes: Change[], savedUrlOf: Source['urlO
   };
 }
 
-export function ComparePage({ id }: { id: string }) {
+/** Whether a file needs its diff to be seen: anything but a game's page and the settings drawn on the mock. */
+export const needsDiff = (path: string) => !GAME_PAGE.test(path) && !isSettingsView(path);
+
+/** Scrolls to the clicked file's diff once it's on screen, and outlines it (the section with its data-file). */
+export function useFileFocus(file: string | null, ready: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!file || !ready) return;
+    const section = [...(box.current?.querySelectorAll<HTMLElement>('[data-file]') ?? [])].find((candidate) => candidate.dataset.file === file);
+    section?.classList.add('focused');
+    section?.scrollIntoView({ block: 'start' });
+  }, [file, ready]);
+  return box;
+}
+
+export function ComparePage({ id, file }: { id: string; file: string | null }) {
   const ws = useWorkspace();
   const { roles, who } = useMembers();
   const { busy, error, step } = useStep();
   const narrow = useNarrow();
   const [mode, setMode] = useState<PreviewMode>(narrow ? 'phone' : 'desktop');
-  const [code, setCode] = useState(false);
+  const [code, setCode] = useState(file !== null && needsDiff(file));
   const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
   const group = groupChanges(ws.changes, titleOf).find((candidate) => candidate.id === id);
   // Rebuilt only when the card's changes do, so the pages aren't redrawn on every render.
@@ -74,6 +91,8 @@ export function ComparePage({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ws.branch, ws.urlOf, changeKey],
   );
+
+  const body = useFileFocus(file, group !== undefined);
 
   if (!group) {
     return (
@@ -90,6 +109,7 @@ export function ComparePage({ id }: { id: string }) {
   const sent = sendBackOf(group.changes);
   const slug = kind === 'game' ? group.id.slice(5) : null;
   const path = group.id.startsWith('file:') ? group.id.slice(5) : null;
+  const settings = path !== null && isSettingsView(path);
 
   return (
     <div className="compare">
@@ -110,9 +130,11 @@ export function ComparePage({ id }: { id: string }) {
             ))}
           </div>
         )}
-        <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
-          Code
-        </button>
+        {(slug || settings) && (
+          <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
+            Code
+          </button>
+        )}
         {slug && (
           <a className="compare-edit" href={`#/games/${slug}`}>
             Edit
@@ -130,11 +152,11 @@ export function ComparePage({ id }: { id: string }) {
         </p>
       )}
 
-      <div className="compare-body">
-        {code && (
+      <div className="compare-body" ref={body}>
+        {code && (slug || settings) && (
           <aside className="compare-code" aria-label="Code">
             {group.changes.map((change) => (
-              <section key={change.path}>
+              <section key={change.path} data-file={change.path}>
                 <h3>
                   <code>{change.path}</code>
                 </h3>
@@ -154,7 +176,7 @@ export function ComparePage({ id }: { id: string }) {
               labels={BOARD_SIDES}
               missing={["This game is new, so the site doesn't have it yet.", 'This change deletes the game.']}
             />
-          ) : path && isSettingsView(path) ? (
+          ) : settings ? (
             <SettingsCompare paths={[path]} before={ws.branch} after={after} labels={BOARD_SIDES} />
           ) : (
             <FilesCompare group={group} />
@@ -178,8 +200,8 @@ export function Column({ which, label, children }: { which: 'gone' | 'new'; labe
   );
 }
 
-/** The settings drawn as two copies of the mock. The other settings (the CVs) show their diffs. */
-export const isSettingsView = (path: string) => path === THEME_PATH || path === SITE_PATH || path === ORDER_PATH || path === BANNER_PATH;
+/** The settings that can be drawn. The other ones (the CVs) show their diffs. */
+export const isSettingsView = (path: string) => path === HERO_PATH || path === THEME_PATH || path === SITE_PATH || path === ORDER_PATH || path === BANNER_PATH;
 
 export interface Drawn {
   blocks: ReturnType<typeof parseBody>;
@@ -357,19 +379,88 @@ function stateFrom(source: Source, order: string[]): MockState {
   });
 }
 
-const orderOf = (source: Source) => {
+const listAt = (source: Source, path: string) => {
   try {
-    return JSON.parse(source.textOf(ORDER_PATH) ?? '[]') as string[];
+    return JSON.parse(source.textOf(path) ?? '[]') as string[];
   } catch {
     return [];
   }
 };
 
+interface SettingsCompareProps {
+  paths: string[];
+  before: Source;
+  after: Source;
+  labels: [string, string];
+  highlight?: boolean;
+}
+
+/** The settings a version changed: the hero's games as covers, the rest on the mock. */
+export function SettingsCompare({ paths, ...sides }: SettingsCompareProps) {
+  const mocked = paths.filter((path) => path !== HERO_PATH);
+  return (
+    <>
+      {paths.includes(HERO_PATH) && <HeroCompare {...sides} />}
+      {mocked.length > 0 && <MockCompare paths={mocked} {...sides} />}
+    </>
+  );
+}
+
+/** The games that play behind the header, before and after, with the ones that came or went outlined. */
+function HeroCompare({ before, after, labels, highlight = true }: Omit<SettingsCompareProps, 'paths'>) {
+  const changed = new Set(listDifference(before.textOf(HERO_PATH), after.textOf(HERO_PATH)));
+  // Versions from before hero.json kept the list in the site's code, which isn't read here.
+  const listed = before.textOf(HERO_PATH) !== undefined && after.textOf(HERO_PATH) !== undefined;
+  const side = (source: Source) =>
+    source.textOf(HERO_PATH) === undefined ? (
+      <p className="compare-empty">This version lists its games in the site's code (heroClips in src/config/hero.ts), not in hero.json.</p>
+    ) : (
+      <ul className="compare-covers">
+        {listAt(source, HERO_PATH).map((slug) => (
+          <HeroCover key={slug} slug={slug} source={source} changed={highlight && listed && changed.has(slug)} />
+        ))}
+      </ul>
+    );
+  return (
+    <>
+      <p className="compare-hint">
+        The games whose clips play behind the header. They play in random order, so only which games are listed matters.
+        {listed && changed.size === 0 && ' Both sides list the same games.'}
+      </p>
+      <div className="compare-columns covers">
+        <Column which="gone" label={labels[0]}>
+          {side(before)}
+        </Column>
+        <Column which="new" label={labels[1]}>
+          {side(after)}
+        </Column>
+      </div>
+    </>
+  );
+}
+
+function HeroCover({ slug, source, changed }: { slug: string; source: Source; changed: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    source.urlOf(coverPath(slug)).then((next) => current && setUrl(next));
+    return () => {
+      current = false;
+    };
+  }, [slug, source]);
+  return (
+    <li className={changed ? 'changed' : ''}>
+      {url && <img src={url} alt="" />}
+      <span>{pageTitle(source.textOf(pagePath(slug))) ?? slug}</span>
+    </li>
+  );
+}
+
 /** Colors, site info, the header picture or the game order: what changed, then the mock both ways. */
-export function SettingsCompare({ paths, before, after, labels, highlight = true }: { paths: string[]; before: Source; after: Source; labels: [string, string]; highlight?: boolean }) {
+function MockCompare({ paths, before, after, labels, highlight = true }: SettingsCompareProps) {
   const ws = useWorkspace();
   const [banner, setBanner] = useState<[string | null, string | null]>([null, null]);
-  const orders = [orderOf(before), orderOf(after)];
+  const orders = [listAt(before, ORDER_PATH), listAt(after, ORDER_PATH)];
   const [first, second] = [stateFrom(before, orders[0]), stateFrom(after, orders[1])];
   // The text and cards that differ, outlined on each copy by the site's bridge.
   const fields = [...new Set([...Object.keys(first.site), ...Object.keys(second.site)])].filter((field) => first.site[field] !== second.site[field]);
@@ -470,7 +561,7 @@ function FilesCompare({ group }: { group: Group }) {
   return (
     <div className="compare-files">
       {group.changes.map((change) => (
-        <section key={change.path}>
+        <section key={change.path} data-file={change.path}>
           <h3>
             <code>{change.path}</code>
           </h3>

@@ -11,9 +11,11 @@ import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
+import { LiveComparePage } from './ui/LiveCompare.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GamesPage, type GamesFocus } from './ui/GamesPage.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
+import { cardRoute } from './content/cardRoute.ts';
 import { historyRoute } from './content/history.ts';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
@@ -119,7 +121,7 @@ function Shell() {
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
   const version = historyRoute(hash);
   const history = useHistory();
-  const card = /^\/changes\/(.+)$/.exec(hash)?.[1];
+  const card = cardRoute(hash);
   // The Games page opened at the New game form or the Hero toggles, from the mock.
   const gamesFocus = /^\/games\?(new|hero)$/.exec(hash)?.[1] as GamesFocus | undefined;
 
@@ -132,7 +134,7 @@ function Shell() {
   else if (hash === '/analytics' && atLeast(role, 'admin')) page = <AnalyticsPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
-  else if (card) page = <ComparePage key={card} id={decodeURIComponent(card)} />;
+  else if (card) page = card.live ? <LiveComparePage key={hash} id={card.id} file={card.file} /> : <ComparePage key={hash} id={card.id} file={card.file} />;
   else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;
   else if (hash === '/games' || gamesFocus) page = <GamesPage key={hash} focus={gamesFocus} open={(slug) => go(`/games/${slug}`)} />;
   else page = <MockPage openGame={(slug) => go(`/games/${slug}`)} openGames={(focus) => go(`/games?${focus}`)} />;

@@ -44,7 +44,7 @@ const BASE = `
 const PLAYER_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation';
 
 /** A Shadow DOM root holding the site's stylesheet, and children rendered into it. */
-function ShadowPart({ css, children }: { css: string; children: ReactNode }) {
+export function ShadowPart({ css, children }: { css: string; children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const [root, setRoot] = useState<ShadowRoot | null>(null);
   useLayoutEffect(() => {

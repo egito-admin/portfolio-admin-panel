@@ -11,7 +11,7 @@
  * On a phone the text and the preview are tabs. The text never opens anything by itself
  * there, and pictures and sections are changed by tapping them in the preview.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_CLIP_BYTES, SITE_ORIGIN } from '../config.ts';
 import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset } from '../content/body.ts';
 import { headerModel } from '../content/gameHeader.ts';
@@ -37,6 +37,17 @@ import { Title } from './Title.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
+
+// TipTap is most of the panel's size, so it loads only when someone opens Visual.
+const VisualEditor = lazy(() => import('./VisualEditor.tsx').then((module) => ({ default: module.VisualEditor })));
+
+/**
+ * How the write-up is being edited. Visual is the page itself, like a Google Doc. Code is
+ * the file, with the preview beside it, or on a phone, on a tab of its own.
+ */
+type View = 'visual' | 'write' | 'preview';
+const VIEW_KEY = 'portfolio-writeup-mode';
+const VIEW_LABELS: Record<View, string> = { visual: 'Visual', write: 'Code', preview: 'Preview' };
 
 /** Text fields that keep paragraphs as <br><br> in the file, shown as blank lines here. */
 const toLines = (value: unknown) => (typeof value === 'string' ? value.replace(/<br\s*\/?>\s*<br\s*\/?>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n') : '');
@@ -64,7 +75,13 @@ export function GameEditor({ slug }: { slug: string }) {
   const editor = useRef<CodeEditorHandle>(null);
   const preview = useRef<PreviewHandle>(null);
   const narrow = useNarrow();
-  const [tab, setTab] = useState<'write' | 'preview'>('write');
+  // The last choice on this device, Visual until there is one.
+  const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === 'code' ? 'write' : 'visual'));
+  const setView = (next: View) => {
+    if (next !== 'preview') localStorage.setItem(VIEW_KEY, next === 'visual' ? 'visual' : 'code');
+    setViewState(next);
+  };
+  const visual = view === 'visual';
   /** The tag being edited in the popover, by its 1-based line. */
   const [popover, setPopover] = useState<{ kind: 'media' | 'work'; line: number } | null>(null);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -243,6 +260,8 @@ export function GameEditor({ slug }: { slug: string }) {
       Revert all changes
     </button>
   );
+  // The rest of the game's page around the write-up, from the fields as they are now.
+  const pageModel = headerModel(fields, schema, themeVariableMap(textOf(THEME_PATH))['--color-bg']);
   const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} />;
 
   return (
@@ -277,7 +296,7 @@ export function GameEditor({ slug }: { slug: string }) {
       </header>
     )}
     {!narrow && <CatchUpNotice />}
-    <div className={narrow ? `editor narrow show-${tab}` : 'editor'}>
+    <div className={narrow ? `editor narrow show-${view}` : visual ? 'editor visual' : 'editor'}>
       {confirmDialog}
       {narrow ? (
         // On a phone the panel's own bar is hidden while editing (App.tsx), and this bar
@@ -287,9 +306,9 @@ export function GameEditor({ slug }: { slug: string }) {
             ⋯
           </button>
           <div className="editor-tabs" role="tablist">
-            {(['write', 'preview'] as const).map((option) => (
-              <button key={option} type="button" role="tab" aria-selected={tab === option} className={tab === option ? 'on' : ''} onClick={() => setTab(option)}>
-                {option === 'write' ? 'Write' : 'Preview'}
+            {(['visual', 'write', 'preview'] as const).map((option) => (
+              <button key={option} type="button" role="tab" aria-selected={view === option} className={view === option ? 'on' : ''} onClick={() => setView(option)}>
+                {VIEW_LABELS[option]}
               </button>
             ))}
           </div>
@@ -304,11 +323,47 @@ export function GameEditor({ slug }: { slug: string }) {
               <summary>Details</summary>
               {details}
             </details>
-            <h2>Write-up</h2>
+            <div className="writeup-heading">
+              <h2>Write-up</h2>
+              <div className="mode-switch" role="tablist" aria-label="How to edit the write-up">
+                {(['visual', 'write'] as const).map((option) => (
+                  <button key={option} type="button" role="tab" aria-selected={visual === (option === 'visual')} className={visual === (option === 'visual') ? 'on' : ''} onClick={() => setView(option)}>
+                    {VIEW_LABELS[option]}
+                  </button>
+                ))}
+              </div>
+            </div>
           </>
         )}
-        <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} editor={editor} onPointer={onPointer} narrow={narrow} />
+        {visual ? (
+          <>
+            {problems.length > 0 && (
+              <p className="hint">
+                The write-up has {problems.length === 1 ? 'a problem' : `${problems.length} problems`} to fix.{' '}
+                <button type="button" onClick={() => setView('write')}>
+                  See {problems.length === 1 ? 'it' : 'them'} in Code
+                </button>
+              </p>
+            )}
+            <Suspense fallback={<p className="hint">Loading the visual editor…</p>}>
+              <VisualEditor
+                value={body}
+                onChange={setBodyValue}
+                slug={slug}
+                narrow={narrow}
+                sections={sections}
+                css={`${shadowCss}${validHighlight(fields.highlight) ? `\n.long-form { --color-highlight: ${validHighlight(fields.highlight)}; }` : ''}`}
+                above={<GameHeader model={pageModel} slug={slug} phone={narrow} css={shadowCss} />}
+                below={<GameFooter model={pageModel} css={shadowCss} />}
+                onOpenCode={() => setView('write')}
+              />
+            </Suspense>
+          </>
+        ) : (
+          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} editor={editor} onPointer={onPointer} narrow={narrow} />
+        )}
       </div>
+      {!visual && (
       <aside className="editor-preview">
         {problems.some((problem) => problem.severity === 'error') && <p className="preview-warning">The write-up has tag problems (listed under it), so parts of this preview may be off.</p>}
         <Preview
@@ -321,13 +376,10 @@ export function GameEditor({ slug }: { slug: string }) {
           onPickMedia={(line) => pickTag('media', line)}
           onPickSection={(line) => pickTag('work', line)}
           onViewChange={placePopover}
-          around={(mode) => {
-            // The rest of the game's page around the write-up, from the fields as they are now.
-            const model = headerModel(fields, schema, themeVariableMap(textOf(THEME_PATH))['--color-bg']);
-            return { above: <GameHeader model={model} slug={slug} phone={mode === 'phone'} css={shadowCss} />, below: <GameFooter model={model} css={shadowCss} /> };
-          }}
+          around={(mode) => ({ above: <GameHeader model={pageModel} slug={slug} phone={mode === 'phone'} css={shadowCss} />, below: <GameFooter model={pageModel} css={shadowCss} /> })}
         />
       </aside>
+      )}
 
       {popover && tag && (
         <Popover title={popover.kind === 'media' ? `Picture on line ${popover.line}` : `Section on line ${popover.line}`} anchor={anchor} sheet={narrow} onClose={closePopover}>

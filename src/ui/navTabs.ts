@@ -6,6 +6,7 @@ export function navTabs(role: Role | null, changes: number) {
     { path: '/', label: 'Portfolio', show: true },
     { path: '/games', label: 'Games', show: true },
     { path: '/media', label: 'Media', show: true },
+    { path: '/analytics', label: 'Analytics', show: atLeast(role, 'admin') },
     { path: '/people', label: 'People', show: atLeast(role, 'moderator') },
     { path: '/changes', label: `Changes${changes ? ` (${changes})` : ''}`, show: true },
   ].filter((tab) => tab.show);

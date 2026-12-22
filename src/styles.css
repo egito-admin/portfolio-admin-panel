@@ -559,6 +559,8 @@ a.history-entry:hover { color: inherit; }
 /* The portfolio mock (MockPage.tsx): a bar, then the framed site filling the rest, with
    the site settings beside it when they're open, like itch.io's page editor. */
 main:has(> .mock) { padding: 0; }
+/* The analytics report has its own margins, and styles of its own (analytics/report.css). */
+main:has(> .analytics) { padding: 0; }
 .mock { display: flex; flex-direction: column; height: calc(100dvh - var(--bar-height)); }
 .mock-body { flex: 1; min-height: 0; display: flex; }
 .mock-drawer { flex: 0 0 min(26rem, 45vw); overflow: auto; padding: 0.5rem 0.9rem 1rem; border-right: 1px solid var(--line); background: var(--panel); }

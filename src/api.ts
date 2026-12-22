@@ -5,6 +5,7 @@
  * token.
  */
 import { MEDIA_BUCKET } from './config.ts';
+import type { ExportPage } from './analytics/live.ts';
 import type { Role } from './content/paths.ts';
 import { supabase } from './supabase.ts';
 
@@ -83,6 +84,8 @@ export const draftStatus = () => call<Status>('status');
 /** Merges the draft into main once its build check passed: the second half of publishing (Owner only). */
 export const publishDraft = () => call<{ merged: string; pull: number }>('publish');
 export const restoreGame = (slug: string) => call<{ files: string[] }>('restore', { slug });
+/** The visits after `since`, from the site's collector (Admin and Owner). */
+export const loadVisits = (since: string) => call<ExportPage>('analytics', { since });
 
 // ── history ──────────────────────────────────────────────────────────────────────────
 

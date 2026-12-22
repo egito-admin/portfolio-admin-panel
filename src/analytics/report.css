@@ -1,0 +1,1588 @@
+/*
+ * The analytics report's styles, for the shadow root it's drawn in (AnalyticsPage.tsx).
+ * Nothing of the panel's reaches in there except inherited custom properties, like
+ * --bar-height, so the base rules it needs are here too.
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Its layers (the sticky bar, the menus, the tooltip) stay under the panel's own. */
+:host {
+  display: block;
+  isolation: isolate;
+}
+
+p {
+  margin: 0 0 10px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.1;
+}
+
+a {
+  color: inherit;
+}
+
+svg {
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Chart colors: the first three slots of the dataviz skill's categorical palette, in
+   their dark-mode steps, checked with its validator against the card color: all pairs
+   pass for color-blind readers and all clear 3:1. Real visitors take slot one, since
+   they're what the page is about. */
+.report,
+.report-tip {
+  --kind-real: #3987e5;
+  --kind-me: #d95926;
+  --kind-bot: #199e70;
+  --page: #111110;
+  --card: #191918;
+  --raised: #222220;
+  --hover: rgba(255, 255, 255, 0.045);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #8b8a84;
+  --grid: #2a2a28;
+  --axis: #383835;
+  --radius: 10px;
+}
+
+.report {
+  min-height: calc(100vh - var(--bar-height));
+  background: var(--page);
+  color: var(--ink-2);
+  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.report h1,
+.report h2,
+.report h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: inherit;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.report p {
+  font-size: inherit;
+}
+
+.report .muted {
+  color: var(--ink-3);
+}
+
+.report .small {
+  font-size: 12.5px;
+}
+
+.report .note {
+  margin: 10px 0 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.report .empty {
+  margin: 12px 0;
+  color: var(--ink-3);
+}
+
+.report button,
+.report select,
+.report input {
+  font: inherit;
+}
+
+.report button {
+  cursor: pointer;
+}
+
+.report .status {
+  margin: 12px auto 0;
+  max-width: 640px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.report .status:empty {
+  display: none;
+}
+
+/* --- the top bar ---------------------------------------------------------------- */
+
+.report .app {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 20px 80px;
+}
+
+.report .app[hidden] {
+  display: none;
+}
+
+.report .topbar {
+  position: sticky;
+  z-index: 10;
+  /* Under the panel's own bar. */
+  top: var(--bar-height);
+  margin: 0 -20px 20px;
+  padding: 12px 20px 0;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--page) 92%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.report .topbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+
+.report .topbar-row + .topbar-row {
+  margin-top: 10px;
+}
+
+.report .controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.report .types {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+}
+
+.report .type {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.report .type + .type {
+  margin-left: 3px;
+}
+
+.report .type.off {
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.report .type.off .key {
+  opacity: 0.4;
+}
+
+.report .type .count {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.report .search input {
+  width: 300px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.report .search input:focus {
+  border-color: var(--kind-real);
+  outline: none;
+}
+
+.report .tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.report .tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px 11px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.report .tab:hover {
+  color: var(--ink);
+}
+
+.report .tab[aria-selected='true'] {
+  color: var(--ink);
+}
+
+.report .tab[aria-selected='true']::after {
+  position: absolute;
+  right: 10px;
+  bottom: -1px;
+  left: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  content: '';
+}
+
+.report .tab-count {
+  padding: 0 6px;
+  border-radius: 100px;
+  background: var(--raised);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report .chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0 12px;
+}
+
+.report .chips[hidden] {
+  display: none;
+}
+
+.report .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 100px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.report .chip:hover {
+  border-color: var(--ink-3);
+}
+
+.report .chip-x {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--ink-3);
+  font-size: 9px;
+}
+
+/* --- menus ---------------------------------------------------------------------- */
+
+.report .menu {
+  position: relative;
+}
+
+.report .menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.report .menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.report .menu > summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.report .caret {
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.report .menu > summary:hover,
+.report .menu[open] > summary {
+  border-color: var(--line-strong);
+  background: var(--raised);
+}
+
+.report .menu-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 240px;
+  max-height: 70vh;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+  overflow-y: auto;
+}
+
+.report .filter-menu .menu-panel {
+  width: 320px;
+}
+
+.report .data-menu .menu-panel {
+  width: 380px;
+  padding: 14px;
+  gap: 10px;
+}
+
+.report .menu-title {
+  margin: 4px 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.report .menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.report .menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.report .menu-row:hover,
+.report .menu-row:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.report .menu-row[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.report .menu-check {
+  flex: none;
+  width: 16px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.report .menu-value {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report .menu-back {
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
+
+.report .menu-panel input[type='search'],
+.report .menu-panel input[type='date'] {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  color-scheme: dark;
+}
+
+.report .menu-values {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.report .menu-rule {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--line);
+}
+
+.report .menu-custom {
+  display: grid;
+  gap: 8px;
+  padding: 4px 6px;
+}
+
+.report .menu-dates {
+  display: flex;
+  gap: 6px;
+}
+
+.report .menu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.report .badge {
+  padding: 0 6px;
+  border-radius: 100px;
+  background: var(--kind-real);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.report .figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.report .figure strong {
+  display: block;
+  color: var(--ink);
+  font-size: 18px;
+}
+
+.report .figure span {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* --- buttons, links, segmented --------------------------------------------------- */
+
+.report .button,
+.report .more {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.report .button:hover:not(:disabled),
+.report .more:hover {
+  border-color: var(--ink-3);
+}
+
+.report .button:disabled {
+  opacity: 0.4;
+}
+
+.report .button.primary {
+  border-color: var(--kind-real);
+  background: var(--kind-real);
+  color: #fff;
+}
+
+.report .more {
+  margin-top: 10px;
+}
+
+.report .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.report .link:hover {
+  text-decoration-color: var(--ink-2);
+}
+
+.report .segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+}
+
+.report .segmented button {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.report .segmented button:hover {
+  color: var(--ink);
+}
+
+.report .segmented button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+/* --- keys ------------------------------------------------------------------------ */
+
+.report .key,
+.report-tip .key {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.report .key-box {
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2.5px;
+}
+
+.report-tip .key-line,
+.report-tip .key-none {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.report .kind-real,
+.report-tip .kind-real {
+  background: var(--kind-real);
+  fill: var(--kind-real);
+}
+
+.report .kind-me,
+.report-tip .kind-me {
+  background: var(--kind-me);
+  fill: var(--kind-me);
+}
+
+.report .kind-bot,
+.report-tip .kind-bot {
+  background: var(--kind-bot);
+  fill: var(--kind-bot);
+}
+
+.report .kind-tag {
+  white-space: nowrap;
+}
+
+/* --- cards ----------------------------------------------------------------------- */
+
+.report .main {
+  display: grid;
+  gap: 16px;
+}
+
+.report .card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.report .card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.report .card-head h2 {
+  font-size: 14.5px;
+}
+
+.report .card-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.report .card-tabs button {
+  position: relative;
+  padding: 2px 0 6px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.report .card-tabs button:hover {
+  color: var(--ink-2);
+}
+
+.report .card-tabs button[aria-selected='true'] {
+  color: var(--ink);
+}
+
+.report .card-tabs button[aria-selected='true']::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  content: '';
+}
+
+.report .cards {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 960px) {
+  .report .cards {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* --- the overview's numbers and chart -------------------------------------------- */
+
+.report .hero {
+  padding: 0;
+  overflow: hidden;
+}
+
+.report .stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+
+.report .stat {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 16px 18px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.report .stat:last-child {
+  border-right: 0;
+}
+
+.report button.stat:hover {
+  background: var(--hover);
+}
+
+.report .stat[aria-pressed='true'] {
+  background: var(--raised);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.report .stat-label {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.report .stat-value {
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.report .stat-sub {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.report .split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.report .split .key-box {
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+}
+
+.report .hero .chart-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 18px 0;
+}
+
+.report .hero .chart,
+.report .hero .empty {
+  margin: 4px 10px 0;
+}
+
+.report .hero .note {
+  margin: 0;
+  padding: 4px 18px 16px;
+}
+
+/* --- charts ---------------------------------------------------------------------- */
+
+.report .chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.report .chart .grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+
+.report .chart .baseline {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+
+.report .chart .tick {
+  fill: var(--ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report .chart .hit {
+  fill: transparent;
+  outline: none;
+}
+
+.report .chart .column:hover .hit,
+.report .chart .hit:focus-visible {
+  fill: rgba(255, 255, 255, 0.04);
+}
+
+.report .chart .column.selected .hit {
+  fill: rgba(255, 255, 255, 0.08);
+}
+
+.report .chart .column:hover .fill {
+  filter: brightness(1.15);
+}
+
+.report .chart .fill {
+  pointer-events: none;
+}
+
+.report .heatmap .cell {
+  outline: none;
+}
+
+/* Only the empty cells: a class rule on every cell would beat the fill attribute the
+   script gives each one, and paint them all the same. */
+.report .heatmap .cell.zero {
+  fill: #232321;
+}
+
+.report .heatmap .cell:hover,
+.report .heatmap .cell:focus-visible,
+.report .heatmap .cell.selected {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.report .heatmap .axis-button {
+  cursor: pointer;
+  outline: none;
+}
+
+.report .heatmap .axis-button:hover,
+.report .heatmap .axis-button:focus-visible,
+.report .heatmap .axis-button.on {
+  fill: var(--ink);
+  font-weight: 700;
+}
+
+.report .heat-scale {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 10px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.report .heat-step {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  background: #232321;
+}
+
+.report .heat-scale span:first-child {
+  margin-right: 4px;
+}
+
+.report .heat-scale span:last-child {
+  margin-left: 4px;
+}
+
+.report .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+}
+
+.report .legend-item {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-2);
+}
+
+/* --- ranked lists ---------------------------------------------------------------- */
+
+.report .rank-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px 6px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.report .rank-list {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report .rank-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  text-align: left;
+  isolation: isolate;
+}
+
+.report .rank-row:hover,
+.report .rank-row:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.report .rank-row.selected {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.report .rank-bar {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 2px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+/* The bar is a wash, not a block: the series color at low strength, so the text on it
+   stays the thing you read. */
+.report .rank-part {
+  flex-basis: 0;
+  min-width: 2px;
+}
+
+.report .rank-part.kind-real {
+  background: color-mix(in srgb, var(--kind-real) 26%, transparent);
+}
+
+.report .rank-part.kind-me {
+  background: color-mix(in srgb, var(--kind-me) 26%, transparent);
+}
+
+.report .rank-part.kind-bot {
+  background: color-mix(in srgb, var(--kind-bot) 26%, transparent);
+}
+
+.report .rank-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report .check {
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+.report .rank-amount {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- people ---------------------------------------------------------------------- */
+
+.report .people {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .report .people {
+    grid-template-columns: minmax(330px, 400px) minmax(0, 1fr);
+  }
+
+  /* Sticks just under the top bar (about 105px tall). A larger offset than the bar
+     pushed the list down even before scrolling, out of line with the profile. */
+  .report .people-list {
+    position: sticky;
+    top: 112px;
+  }
+
+  .report .people-list ol {
+    max-height: calc(100vh - 210px);
+    overflow-y: auto;
+  }
+}
+
+.report .people-list {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.report .people-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 10px;
+}
+
+.report .people-tools select,
+.report .kind-select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+  color-scheme: dark;
+}
+
+.report .people-list ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report .person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.report .person:hover {
+  background: var(--hover);
+}
+
+.report .person.current {
+  background: var(--raised);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.report .avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--page);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.report .avatar.big {
+  width: 48px;
+  height: 48px;
+  font-size: 14px;
+}
+
+.report .person-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.report .person-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report .person-name .muted {
+  font-weight: 400;
+}
+
+.report .person-meta {
+  display: flex;
+  align-items: center;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.report .person-meta .key-box {
+  width: 7px;
+  height: 7px;
+}
+
+.report .person-when {
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.report .strip {
+  margin-top: 2px;
+}
+
+.report .strip-line {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.report .strip-dot {
+  stroke: var(--card);
+  stroke-width: 1.5;
+}
+
+.report .profile {
+  padding: 22px;
+}
+
+.report .profile-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.report .profile-head h2 {
+  font-size: 18px;
+}
+
+.report .profile-head p {
+  margin: 2px 0 0;
+}
+
+.report .profile h3 {
+  margin: 26px 0 12px;
+  font-size: 14.5px;
+}
+
+.report .facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px 20px;
+  margin: 18px 0 0;
+}
+
+.report .fact dt {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.report .fact dd {
+  margin: 2px 0 0;
+  color: var(--ink);
+}
+
+/* The activity timeline: one block per visit, its pages on a line down the left. */
+.report .activity {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report .visit {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+}
+
+.report .visit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-bottom: 8px;
+  color: var(--ink-2);
+}
+
+.report .visit-head strong {
+  color: var(--ink);
+}
+
+/* The visitor's own time, after mine. On its own line in a table cell, so the column
+   doesn't double in width. */
+.report .their-time {
+  margin-left: 4px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.report td .their-time {
+  display: block;
+  margin-left: 1.15em;
+  font-size: 12.5px;
+}
+
+.report .vpn-hint {
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+
+.report .vpn-hint strong {
+  color: var(--ink);
+}
+
+.report .events {
+  position: relative;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report .events::before {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 71px;
+  width: 1px;
+  background: var(--line-strong);
+  content: '';
+}
+
+.report .event {
+  display: grid;
+  grid-template-columns: 60px 22px minmax(0, 1fr) minmax(110px, 30%);
+  align-items: center;
+  min-height: 30px;
+}
+
+.report .event time {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report .event-dot {
+  position: relative;
+  justify-self: center;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--page);
+  border-radius: 50%;
+  background: var(--ink-3);
+  box-sizing: content-box;
+}
+
+.report .event-dot.click {
+  background: var(--ink);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.report .event .link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The address, then its open and copy buttons, which never get squeezed out. */
+.report .event-page {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.report .event-page .link {
+  min-width: 0;
+  margin-right: 4px;
+}
+
+.report .icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.report .icon-button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.report .icon-button:focus-visible {
+  outline: 2px solid var(--kind-real);
+  outline-offset: 1px;
+}
+
+.report .icon-button .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* On a phone the time on the page drops under the address, which gets the row's width. */
+@media (max-width: 600px) {
+  .report .event {
+    grid-template-columns: 60px 22px minmax(0, 1fr);
+    padding: 2px 0;
+  }
+
+  .report .event .stay {
+    grid-column: 3;
+    margin-left: 0;
+  }
+}
+
+.report .click-text {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.report .stay {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin-left: 12px;
+}
+
+.report .stay-bar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--kind-real) 30%, transparent);
+}
+
+.report .stay-text {
+  position: relative;
+  padding-left: 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What happened, plus the "other ID" tag when there is one. Takes the address's place
+   on a page row, and the rest of the row on a click or a tab switch, which have no
+   time on page beside them. */
+.report .event-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.report .event.click .event-main,
+.report .event.away .event-main {
+  grid-column: 3 / -1;
+}
+
+/* Leaving and coming back are background facts, quieter than pages and clicks. */
+.report .away-text {
+  color: var(--ink-3);
+}
+
+.report .event-dot.away {
+  width: 5px;
+  height: 5px;
+  border-width: 4px;
+  background: var(--line-strong);
+}
+
+.report .other-id {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 100px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+/* A time that's a floor: hover says why. */
+.report .floor {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.report .joined-note {
+  margin: 6px 0 4px;
+  color: var(--ink-2);
+}
+
+.report .profile-actions {
+  margin-top: 18px;
+}
+
+/* --- tables ---------------------------------------------------------------------- */
+
+.report .table-wrap {
+  overflow-x: auto;
+}
+
+.report table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.report th,
+.report td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.report th {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.report tbody tr:hover td {
+  background: var(--hover);
+}
+
+.report .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.report .sort {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.report .sort:hover,
+.report th[aria-sort='ascending'],
+.report th[aria-sort='descending'] {
+  color: var(--ink);
+}
+
+.report .arrow {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.report tr.clickable {
+  cursor: pointer;
+}
+
+.report tr.open td {
+  background: var(--raised);
+}
+
+.report tr.detail td {
+  padding: 4px 10px 14px 30px;
+  background: var(--raised);
+}
+
+.report .disclosure {
+  color: var(--ink-3);
+}
+
+/* An open row in the Visits tab: the same timeline as a person's activity. */
+.report .steps {
+  margin: 6px 0 0;
+}
+
+/* --- the tooltip ----------------------------------------------------------------- */
+
+.report-tip {
+  position: fixed;
+  z-index: 50;
+  display: grid;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 340px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #262624;
+  color: var(--ink-2);
+  font: 12.5px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+
+.report-tip[hidden] {
+  display: none;
+}
+
+.report-tip .tip-title {
+  margin-bottom: 2px;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.report-tip .tip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.report-tip .tip-row b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- phones ---------------------------------------------------------------------- */
+
+/* Where the panel's own bar becomes two rows, a second one under it would cover half the
+   screen, so this one scrolls away with the page. */
+@media (max-width: 640px) {
+  .report .topbar {
+    position: static;
+  }
+
+  .report .tabs,
+  .report .search,
+  .report .search input {
+    width: 100%;
+  }
+
+  .report .tab {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding-inline: 4px;
+  }
+}

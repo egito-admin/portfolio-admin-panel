@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { requestAccess } from './api.ts';
 import { useAuth } from './auth.tsx';
 import { atLeast } from './content/paths.ts';
+import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
@@ -128,6 +129,7 @@ function Shell() {
   else if (game) page = <GameEditor key={game} slug={game} />;
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
   else if (hash === '/media') page = <MediaPage />;
+  else if (hash === '/analytics' && atLeast(role, 'admin')) page = <AnalyticsPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
   else if (card) page = <ComparePage key={card} id={decodeURIComponent(card)} />;

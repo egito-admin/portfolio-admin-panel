@@ -21,6 +21,8 @@ export interface Embed {
 }
 
 export interface Fact {
+  /** What it says: 'date', 'team', or its tag category's id. */
+  id: string;
   label: string;
   value: string;
 }
@@ -122,13 +124,13 @@ export function headerModel(fields: Record<string, unknown>, schema: Schema | nu
     const found = (schema?.tags ?? []).filter((tag) => tag.category === category && tags.includes(tag.id)).sort((a, b) => a.label.localeCompare(b.label));
     if (!found.length) return undefined;
     const meta = schema!.categories.find((each) => each.id === category);
-    return { label: found.length > 1 ? (meta?.plural ?? category) : (meta?.label ?? category), value: found.map((tag) => tag.label).join(' · ') };
+    return { id: category, label: found.length > 1 ? (meta?.plural ?? category) : (meta?.label ?? category), value: found.map((tag) => tag.label).join(' · ') };
   };
   const summaryCategories = ['client', 'platform', 'technology'];
   const dates = yearRange(fields.startDate, fields.endDate);
   const summary = [
-    dates && { label: 'Date', value: dates },
-    fields.team !== undefined && fields.team !== '' && { label: fields.teamFromCredits ? 'Team (credits)' : 'Team', value: String(fields.team) },
+    dates && { id: 'date', label: 'Date', value: dates },
+    fields.team !== undefined && fields.team !== '' && { id: 'team', label: fields.teamFromCredits ? 'Team (credits)' : 'Team', value: String(fields.team) },
     ...summaryCategories.map(factFor),
   ].filter(Boolean) as Fact[];
   const skipped = [...summaryCategories, 'role', 'feature'];

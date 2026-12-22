@@ -283,3 +283,16 @@ export const LINE_BREAK_FIELDS = ['title', 'description', 'gameDescription'] as 
 
 /** Whether a field's value holds markup other than <br>, which the site's build refuses. */
 export const hasOtherMarkup = (value: unknown) => typeof value === 'string' && value.replace(/<br\s*\/?>/gi, '').includes('<');
+
+/** A line-break field as it's typed: its lines, with an empty line between paragraphs. */
+export const toLines = (value: unknown) => (typeof value === 'string' ? value.replace(/<br\s*\/?>\s*<br\s*\/?>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n') : '');
+
+/** Typed lines as the file keeps them. Spaces and empty lines at either end are left out. */
+export const fromLines = (typed: string) => typed.trim().replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
+
+/**
+ * What a box for a line-break field shows: the text as typed while the file says the same,
+ * so the space before the next word isn't taken away, and the file's own text once it
+ * changes somewhere else (a revert, or another box for the same field).
+ */
+export const shownLines = (typed: string, value: unknown) => (fromLines(typed) === fromLines(toLines(value)) ? typed : toLines(value));

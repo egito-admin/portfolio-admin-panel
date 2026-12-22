@@ -9,12 +9,15 @@
  * from the panel like any other site. Nothing in here is free-form HTML: text goes in as
  * text, and players only from the hosts gameHeader.ts allows.
  *
+ * In Visual the same parts are where they're edited: the title and the description are
+ * typed in place, and the rest opens its settings when clicked (HeaderEdit).
+ *
  * Each part sits in a Shadow DOM root with the site's own stylesheet, so the site's
  * styles reach it and nothing else in the panel.
  */
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { firstTab, type HeaderModel, type Tab } from '../content/gameHeader.ts';
+import { firstTab, type Fact, type HeaderModel, type Tab } from '../content/gameHeader.ts';
 import { coverPath } from '../content/paths.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
 
@@ -35,6 +38,73 @@ const BASE = `
 .page.after { padding: 0 20px 20px; }
 .star-rule .mark { position: absolute; top: 50%; left: 50%; width: 37.5px; height: 30px; transform: translate(-50%, -50%); background: var(--color-rule); mask: var(--gamepadMarker) center / contain no-repeat; }
 `;
+
+/** The parts of the page whose settings open when they're clicked in Visual. */
+export type HeaderPart = 'facts' | 'cover' | 'video' | 'game' | 'links';
+/** `fact` is the one fact that was clicked (its id in gameHeader.ts), or nothing for all of them. */
+type Pick = (part: HeaderPart, element: HTMLElement, fact?: string) => void;
+
+/** A text typed in place: its lines, and why the site would refuse it, if it would. */
+interface TypedLines {
+  value: string;
+  onChange: (value: string) => void;
+  warning?: string;
+}
+
+/** What makes the page's top editable. Without it, it's only shown. */
+export interface HeaderEdit {
+  title: TypedLines;
+  description: TypedLines;
+  onPick: Pick;
+}
+
+/**
+ * What shows that a part can be edited. The marks are the write-up's own (EDITING_CSS in
+ * VisualEditor.tsx). A typed text is a textarea over an unseen copy of itself, which gives
+ * it the height of its text.
+ */
+const EDIT_CSS = `
+.typed { display: grid; }
+.typed::after { content: attr(data-text) " "; visibility: hidden; }
+.typed::after, .typed textarea { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.typed textarea { width: 100%; resize: none; overflow: hidden; background: none; color: inherit; outline: none; }
+.typed textarea::placeholder { color: var(--color-muted); opacity: 1; }
+.section-heading .typed { border-radius: 4px; }
+.section-heading .typed:hover { outline: 2px dashed rgb(120 169 255 / 0.6); outline-offset: 4px; }
+.section-heading .typed:focus-within { outline: 2px solid rgb(120 169 255 / 0.6); outline-offset: 4px; }
+.description-box { position: relative; margin: 1.6em 0 1em; padding: 1.1em 1em 0.9em; border: 1px solid color-mix(in srgb, var(--color-txt) 22%, transparent); border-radius: 8px; text-align: left; }
+.description-box:hover { border-color: color-mix(in srgb, var(--color-txt) 40%, transparent); }
+.description-box:focus-within { border-color: rgb(120 169 255 / 0.8); }
+.description-box .description { margin: 0; }
+.description-box .box-label { position: absolute; top: 0; left: 0.8em; transform: translateY(-50%); padding: 0 0.5em; background: var(--color-bg); color: var(--color-muted); font-size: 0.75rem; line-height: 1.4; }
+.edit-warning { margin: 0.5em 0 0; color: #f1c21b; font-size: 0.85rem; }
+.edit-part { cursor: pointer; border-radius: 4px; }
+.edit-part:hover { outline: 2px dashed rgb(120 169 255 / 0.6); outline-offset: 2px; }
+.edit-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em; margin: 0 0 1.5em; }
+.group + .edit-row { margin-top: -1em; }
+.facts + .edit-row { margin-top: calc(-0.5 * var(--space-gap)); }
+.edit-row button { padding: 0.35em 0.9em; border: 1px solid rgb(120 169 255 / 0.45); border-radius: 6px; background: none; color: #a9c7ff; font: 0.85rem/1.4 system-ui, sans-serif; cursor: pointer; }
+.edit-row button.add { border-style: dashed; }
+.edit-row button:hover, .edit-row button:focus-visible { background: rgb(120 169 255 / 0.15); }
+`;
+
+/** Plain text typed on the page, growing with what's in it. */
+function Typed({ label, placeholder, value, onChange }: { label: string; placeholder: string } & TypedLines) {
+  return (
+    <span className="typed" data-text={value || placeholder}>
+      <textarea rows={1} aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
+    </span>
+  );
+}
+
+/** A button that opens a part's settings, dashed when the page doesn't have that part yet. */
+function PartButton({ part, has, change, add, onPick }: { part: HeaderPart; has: boolean; change: string; add: string; onPick: Pick }) {
+  return (
+    <button type="button" className={has ? undefined : 'add'} onClick={(event) => onPick(part, event.currentTarget)}>
+      {has ? change : `+ ${add}`}
+    </button>
+  );
+}
 
 /**
  * What a player may do: run, keep its own site's storage, go fullscreen, lock the pointer
@@ -90,7 +160,7 @@ const lines = (text: string[]) =>
 const TAB_LABEL: Record<Tab, string> = { game: 'Game', video: 'Video', cover: 'Cover' };
 
 /** The title, the media tabs, the facts and the description: everything above the write-up. */
-export function GameHeader({ model, slug, phone, css, source }: { model: HeaderModel; slug: string; phone: boolean; css: string; source?: Source }) {
+export function GameHeader({ model, slug, phone, css, source, edit }: { model: HeaderModel; slug: string; phone: boolean; css: string; source?: Source; edit?: HeaderEdit }) {
   const ws = useWorkspace();
   const { changes } = ws;
   const urlOf = source?.urlOf ?? ws.urlOf;
@@ -124,11 +194,50 @@ export function GameHeader({ model, slug, phone, css, source }: { model: HeaderM
     return () => observer.disconnect();
   }, [model.game, shown]);
 
+  /** Opens a tab's settings with that tab up, so what changes is in view. */
+  const pickMedia: Pick = (part, element) => {
+    const tab = tabs.find((each) => each === part);
+    if (tab) setShown(tab);
+    edit?.onPick(part, element);
+  };
+
+  /** Makes one fact open its own settings. The button under the table does it from the keyboard. */
+  const editFact = (fact: Fact) =>
+    edit && { className: 'edit-part', title: `Change: ${fact.label}`, onClick: (event: MouseEvent<HTMLElement>) => edit.onPick('facts', event.currentTarget, fact.id) };
+
+  const facts = (model.summary.length > 0 || model.rows.length > 0) && (
+    <table className="facts">
+      <tbody>
+        {model.summary.length > 0 && (
+          <tr className="summary">
+            <td colSpan={2}>
+              <dl>
+                {model.summary.map((fact) => (
+                  <div key={fact.id} {...editFact(fact)}>
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </td>
+          </tr>
+        )}
+        {model.rows.map((fact) => (
+          <tr key={fact.id} {...editFact(fact)}>
+            <th scope="row">{fact.label}</th>
+            <td>{fact.value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
   return (
-    <ShadowPart css={css}>
+    <ShadowPart css={edit ? `${css}\n${EDIT_CSS}` : css}>
       <div className="page">
         <div className="game-page">
-          <h1 className="section-heading">{lines(model.title)}</h1>
+          <h1 className="section-heading">{edit ? <Typed label="Title" placeholder="Title" {...edit.title} /> : lines(model.title)}</h1>
+          {edit?.title.warning && <p className="edit-warning">{edit.title.warning}</p>}
           <div className="star-rule" role="presentation">
             <span className="mark" />
           </div>
@@ -183,34 +292,31 @@ export function GameHeader({ model, slug, phone, css, source }: { model: HeaderM
             </div>
           </div>
 
-          {(model.summary.length > 0 || model.rows.length > 0) && (
-            <table className="facts">
-              <tbody>
-                {model.summary.length > 0 && (
-                  <tr className="summary">
-                    <td colSpan={2}>
-                      <dl>
-                        {model.summary.map((fact) => (
-                          <div key={fact.label}>
-                            <dt>{fact.label}</dt>
-                            <dd>{fact.value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </td>
-                  </tr>
-                )}
-                {model.rows.map((fact) => (
-                  <tr key={fact.label}>
-                    <th scope="row">{fact.label}</th>
-                    <td>{fact.value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {edit && (
+            <div className="edit-row">
+              <PartButton part="game" has={Boolean(model.game)} change="Change playable build" add="Playable build" onPick={pickMedia} />
+              <PartButton part="video" has={Boolean(model.video)} change="Change trailer" add="Trailer" onPick={pickMedia} />
+              <PartButton part="cover" has={ws.exists(coverPath(slug))} change="Change cover" add="Cover" onPick={pickMedia} />
+            </div>
           )}
 
-          {model.description && (
+          {facts}
+          {edit && (
+            <div className="edit-row">
+              <PartButton part="facts" has={Boolean(facts)} change="All dates, team and tags" add="Dates, team and tags" onPick={edit.onPick} />
+            </div>
+          )}
+
+          {edit && (
+            <div className="description-box">
+              <span className="box-label">Description</span>
+              <p className="description">
+                <Typed label="Description" placeholder="What the game is, in a few sentences" {...edit.description} />
+              </p>
+              {edit.description.warning && <p className="edit-warning">{edit.description.warning}</p>}
+            </div>
+          )}
+          {!edit && model.description && (
             <p className="description">
               {model.description.map((paragraph, index) => (
                 <Fragment key={index}>
@@ -232,10 +338,11 @@ export function GameHeader({ model, slug, phone, css, source }: { model: HeaderM
 }
 
 /** The store widgets and links: what the site shows under the write-up. */
-export function GameFooter({ model, css }: { model: HeaderModel; css: string }) {
-  if (!model.storeEmbeds.length && !model.storeLinks.length && !model.private) return null;
+export function GameFooter({ model, css, onPick }: { model: HeaderModel; css: string; onPick?: Pick }) {
+  const empty = !model.storeEmbeds.length && !model.storeLinks.length && !model.private;
+  if (empty && !onPick) return null;
   return (
-    <ShadowPart css={css}>
+    <ShadowPart css={onPick ? `${css}\n${EDIT_CSS}` : css}>
       <div className="page after">
         <div className="game-page">
           {model.storeEmbeds.length > 0 && (
@@ -256,6 +363,11 @@ export function GameFooter({ model, css }: { model: HeaderModel; css: string }) 
               ))}
               {model.private && <li className="private">{model.private}</li>}
             </ul>
+          )}
+          {onPick && (
+            <div className="edit-row">
+              <PartButton part="links" has={!empty} change="Change store links" add="Store links" onPick={onPick} />
+            </div>
           )}
         </div>
       </div>

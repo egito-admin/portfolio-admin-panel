@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { attachParagraph, checkBody, contextAt, insertBlock, mediaTag, paragraphAfter, rewriteTag, sourceOffset, workTag, type Insertion } from '../src/content/body.ts';
 import { previewDocument } from '../src/content/preview.ts';
-import { getAttr, joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines, withAttr, type MediaBlock } from '../src/content/mdx.ts';
+import { fromLines, getAttr, joinBody, joinMdx, parseBody, readFields, setField, shownLines, splitBody, splitMdx, titleLines, toLines, withAttr, type MediaBlock } from '../src/content/mdx.ts';
 
 // The real game pages, when a checkout of the portfolio sits next to this repo. Opening
 // and saving one untouched has to give back the same file, and every page the site
@@ -254,5 +254,22 @@ describe('front matter', () => {
     expect(readFields(added).highlight).toBe('#a9e57b');
     expect(readFields(setField(added, 'highlight', '#f8d05c')).highlight).toBe('#f8d05c');
     expect(setField(added, 'highlight', '')).toBe(frontmatter);
+  });
+});
+
+describe('line-break fields as they are typed', () => {
+  it('turns lines into <br> and back', () => {
+    const file = 'One.<br>Two.<br><br>Three.';
+    expect(toLines(file)).toBe('One.\nTwo.\n\nThree.');
+    expect(fromLines(toLines(file))).toBe(file);
+  });
+
+  it('keeps the space or line break just typed at the end', () => {
+    for (const typed of ['A word ', 'A line\n', 'A paragraph\n\n']) expect(shownLines(typed, fromLines(typed))).toBe(typed);
+  });
+
+  it("shows the file's text once it changes somewhere else", () => {
+    expect(shownLines('Typed ', 'Reverted.<br>Text.')).toBe('Reverted.\nText.');
+    expect(shownLines('Typed', undefined)).toBe('');
   });
 });

@@ -40,12 +40,12 @@ describe('game page header', () => {
 
   it('builds the facts the way the site does: one summary row, then a row per category, no roles', () => {
     expect(model.summary).toEqual([
-      { label: 'Date', value: '2025 – 2026' },
-      { label: 'Team', value: '5' },
-      { label: 'Client', value: 'Ludomancer Studio' },
-      { label: 'Technology', value: 'Unity' },
+      { id: 'date', label: 'Date', value: '2025 – 2026' },
+      { id: 'team', label: 'Team', value: '5' },
+      { id: 'client', label: 'Client', value: 'Ludomancer Studio' },
+      { id: 'technology', label: 'Technology', value: 'Unity' },
     ]);
-    expect(model.rows).toEqual([{ label: 'Genres', value: 'Horror · Narrative' }]);
+    expect(model.rows).toEqual([{ id: 'genre', label: 'Genres', value: 'Horror · Narrative' }]);
   });
 
   it('keeps text as plain lines and paragraphs', () => {

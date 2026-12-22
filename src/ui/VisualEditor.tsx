@@ -246,6 +246,8 @@ export function VisualEditor({ value, onChange, slug, narrow, sections, css, abo
   const [picked, setPicked] = useState<{ kind: 'media' | 'work'; pos: number } | null>(null);
   /** Where to show the list of sections for Heading 1. */
   const [asking, setAsking] = useState<DOMRect | null>(null);
+  /** While the title or the description is being typed in, which take no formatting. */
+  const [plain, setPlain] = useState(false);
   const editorRef = useRef<Editor | null>(null);
   /** The editor's view exists only once the shadow root is there to hold it, a render after the editor. */
   const [mounted, setMounted] = useState(false);
@@ -315,10 +317,13 @@ export function VisualEditor({ value, onChange, slug, narrow, sections, css, abo
 
   return (
     <div className="visual-editor">
-      {editor && visual && <VisualToolbar editor={editor} slug={slug} narrow={narrow} onSection={() => host.current.askSection()} />}
+      {editor && visual && <VisualToolbar editor={editor} slug={slug} narrow={narrow} plain={plain} onSection={() => host.current.askSection()} />}
       <div className="visual-scroll">
         <div className="visual-page">
-          {above}
+          {/* Outside a shadow root an event's target is the root's host, so what has the focus is read from its path. */}
+          <div onFocus={(event) => setPlain(event.nativeEvent.composedPath()[0] instanceof HTMLTextAreaElement)} onBlur={() => setPlain(false)}>
+            {above}
+          </div>
           {visual ? (
             <ShadowPart css={`${css}\n${EDITING_CSS}`}>
               <div className="writeup">
@@ -388,7 +393,7 @@ function SectionPicker({ anchor, narrow, sections, onPick, onClose }: { anchor: 
   );
 }
 
-function VisualToolbar({ editor, slug, narrow, onSection }: { editor: Editor; slug: string; narrow: boolean; onSection: () => void }) {
+function VisualToolbar({ editor, slug, narrow, plain, onSection }: { editor: Editor; slug: string; narrow: boolean; plain: boolean; onSection: () => void }) {
   const [adding, setAdding] = useState<DOMRect | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   // Re-render as the selection moves, so the buttons show what's under it.
@@ -414,7 +419,7 @@ function VisualToolbar({ editor, slug, narrow, onSection }: { editor: Editor; sl
   );
 
   return (
-    <div className="toolbar visual-toolbar" role="toolbar" aria-label="Write-up formatting">
+    <div className="toolbar visual-toolbar" role="toolbar" aria-label="Write-up formatting" inert={plain}>
       {button(<b>B</b>, 'Bold (Ctrl+B). Shown in the highlight color.', editor.isActive('bold'), () => chain().toggleBold().run())}
       {button(<i>I</i>, 'Italic (Ctrl+I)', editor.isActive('italic'), () => chain().toggleItalic().run())}
       <select

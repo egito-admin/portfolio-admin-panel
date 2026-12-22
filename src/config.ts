@@ -6,6 +6,9 @@
 export const SUPABASE_URL = 'https://afoxmfmhwgrfhogeyvbh.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_yc_P_DGrjXtPmz3pmp1-fQ_2n6e9stN';
 
+/** The Google client people sign in with, the same one Supabase checks their tokens against. */
+export const GOOGLE_SIGN_IN_CLIENT_ID = '668394338828-06jf37run57oo7sqepbqu01ttp1kkb91.apps.googleusercontent.com';
+
 /** The portfolio repo, for showing committed pictures straight from GitHub. */
 export const REPO = 'Roger-Egito/roger-egito.github.io';
 

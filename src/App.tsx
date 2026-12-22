@@ -13,6 +13,7 @@ import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
 import { LiveComparePage } from './ui/LiveCompare.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
+import { GoogleButton } from './ui/GoogleButton.tsx';
 import { GamesPage, type GamesFocus } from './ui/GamesPage.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { cardRoute } from './content/cardRoute.ts';
@@ -39,7 +40,7 @@ const go = (path: string) => {
 };
 
 export function App() {
-  const { loading, session, role, error, signIn, signOut } = useAuth();
+  const { loading, session, role, error, signOut } = useAuth();
 
   if (loading) return <p className="empty">Loading…</p>;
   if (!session) {
@@ -47,9 +48,7 @@ export function App() {
       <div className="gate">
         <h1>Portfolio admin</h1>
         <p>Sign in to edit roger-egito.github.io.</p>
-        <button type="button" className="primary" onClick={signIn}>
-          Sign in with Google
-        </button>
+        <GoogleButton />
         {error && <p className="error">{error}</p>}
       </div>
     );

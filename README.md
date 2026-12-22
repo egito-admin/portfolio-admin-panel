@@ -6,7 +6,9 @@ to the portfolio's `draft` branch in one go.
 
 Sign-in is Google through the Supabase project shared with Wander, but portfolio roles live
 in their own table (`portfolio_members`, in [egito-backend](https://github.com/Roger-Egito/egito-backend)),
-so a Wander admin has no say here, and the other way round.
+so a Wander admin has no say here, and the other way round. The page shows Google's own
+button, so each address it runs at has to be in the Google client's Authorized JavaScript
+origins (for a local run, both `http://localhost` and `http://localhost:5173`).
 
 It lives at [egito-admin.github.io/portfolio-admin-panel](https://egito-admin.github.io/portfolio-admin-panel/),
 on purpose not under roger-egito.github.io. Browsers keep each origin's storage apart, so

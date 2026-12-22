@@ -7,6 +7,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { myRole } from './api.ts';
 import type { Role } from './content/paths.ts';
+import type { GoogleCredential } from './googleSignIn.ts';
 import { supabase } from './supabase.ts';
 
 interface AuthState {
@@ -14,7 +15,8 @@ interface AuthState {
   session: Session | null;
   role: Role | null;
   error: string | null;
-  signIn: () => Promise<void>;
+  /** Starts a session from Google's button. False if Supabase refused it, with the reason in `error`. */
+  signIn: (credential: GoogleCredential) => Promise<boolean>;
   signOut: () => Promise<void>;
   refreshRole: () => Promise<void>;
 }
@@ -22,21 +24,24 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [loading, setLoading] = useState(true);
+  const [starting, setStarting] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<Role | null>(null);
+  /** Whose role was last looked up. Until it's the signed-in person's, having no role means nothing yet. */
+  const [checked, setChecked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
-      if (!data.session) setLoading(false);
+      setStarting(false);
     });
     const { data } = supabase.auth.onAuthStateChange((_, next) => setSession(next));
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const userId = session?.user.id;
+  const userId = session?.user.id ?? null;
+  const loading = starting || checked !== userId;
 
   const refreshRole = useCallback(async () => {
     try {
@@ -45,21 +50,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
-      setLoading(false);
+      setChecked(userId);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (userId) refreshRole();
-    else setRole(null);
+    else {
+      setRole(null);
+      setChecked(null);
+    }
   }, [userId, refreshRole]);
 
-  const signIn = useCallback(async () => {
-    const { error: failure } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}` },
-    });
-    if (failure) setError(failure.message);
+  const signIn = useCallback(async ({ token, nonce }: GoogleCredential) => {
+    const { error: failure } = await supabase.auth.signInWithIdToken({ provider: 'google', token, nonce });
+    setError(failure?.message ?? null);
+    return !failure;
   }, []);
 
   const signOut = useCallback(async () => {

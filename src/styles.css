@@ -66,6 +66,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 
 .gate { max-width: 26rem; margin: 15vh auto; padding: 2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-align: center; }
 .gate .field { text-align: left; }
+/* Google draws the button in a light iframe, which a dark page would otherwise put on a white box. */
+.google-button { display: flex; justify-content: center; min-height: 44px; color-scheme: light; }
 .gate .row { justify-content: center; margin-top: 1rem; }
 
 /* The one bar (TopBar.tsx), after Decap CMS's: the pages as plain links with a line under

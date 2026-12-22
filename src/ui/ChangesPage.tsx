@@ -349,7 +349,7 @@ function FileLink({ href, path, label, tone }: { href: string; path: string; lab
   );
 }
 
-/** A card's files, each opening its comparison, with Discard. */
+/** A card's files, each opening its comparison. With more than one, each can be discarded on its own. */
 function FileList({ id, changes, busy, discard }: { id: string; changes: Change[]; busy: string | null; discard: (change: Change) => Promise<void> }) {
   return (
     <ul className="board-files">
@@ -357,9 +357,11 @@ function FileList({ id, changes, busy, discard }: { id: string; changes: Change[
         <li key={change.path}>
           <div className="board-file">
             <FileLink href={`#${cardPath({ id, file: change.path })}`} path={change.path} label={KIND[change.kind]} tone={change.kind} />
-            <button type="button" className="ghost small danger" disabled={busy !== null} onClick={() => discard(change)}>
-              Discard
-            </button>
+            {changes.length > 1 && (
+              <button type="button" className="ghost small danger" disabled={busy !== null} onClick={() => discard(change)}>
+                Discard file
+              </button>
+            )}
           </div>
         </li>
       ))}

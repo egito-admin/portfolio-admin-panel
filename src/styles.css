@@ -411,6 +411,7 @@ button.small { padding: 0.25em 0.7em; font-size: 0.85em; }
 button.ghost { border-color: transparent; background: none; color: var(--muted); }
 button.ghost:hover:not(:disabled) { border-color: transparent; background: rgb(255 255 255 / 0.07); color: var(--text); }
 button.ghost.danger { color: var(--danger); }
+.board-card .board-discard { margin-left: auto; }
 .board-send-back { margin-top: 0.5rem; }
 .board-send-back textarea { font-size: 0.9em; }
 

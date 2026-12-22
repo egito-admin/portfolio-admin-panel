@@ -22,6 +22,8 @@ import { LOCAL_SITE_URL, REPO } from './config.ts';
 import { GAMES_DIR, GAME_PAGE, HERO_PATH, ORDER_PATH, TAGS_PATH, folderOf, gameOf, pagePath } from './content/paths.ts';
 import { useAuth } from './auth.tsx';
 import { checkBody, type Problem } from './content/body.ts';
+import { gameOfCard, heroWithoutChanges, orderWithoutMoves, putBack } from './content/discard.ts';
+import type { Group } from './content/groups.ts';
 import type { Schema } from './content/schema.ts';
 import { loadSiteAssets } from './content/siteAssets.ts';
 import { readTags, withTags, writeTags, type Tags } from './content/tags.ts';
@@ -74,8 +76,12 @@ interface Workspace {
   approve: (paths: string[], approved: boolean) => Promise<void>;
   /** Gives saved changes back to their author, with an optional note. */
   sendBack: (paths: string[], note: string) => Promise<void>;
-  /** Throws away every saved change to one game: its page, cover, clip and pictures. */
+  /** Throws away every saved change to one game: its page, cover, clip and pictures. A deleted one comes back to the order and the hero. */
   revertGame: (slug: string) => Promise<void>;
+  /** Throws away one board card's changes. */
+  revertCard: (group: Group) => Promise<void>;
+  /** The game order or the hero's games as discarding their card would leave them, or null for any other card. */
+  listAfterRevert: (group: Group) => string[] | null;
   /** Deletes a game (its page, cover, clip and pictures) and takes it out of the order and the hero, as saved changes. */
   deleteGame: (slug: string) => Promise<void>;
   /** Saves the games' order, top first. */
@@ -103,6 +109,15 @@ interface Workspace {
 
 /** How long the panel keeps looking for a commit's build before it says the build may have failed. */
 export const BUILD_WAIT = 3 * 60 * 1000;
+
+const slugsIn = (text: string | undefined): string[] => {
+  try {
+    const list = JSON.parse(text ?? '[]') as unknown;
+    return Array.isArray(list) ? list.filter((slug): slug is string => typeof slug === 'string') : [];
+  } catch {
+    return [];
+  }
+};
 
 const WorkspaceContext = createContext<Workspace | null>(null);
 
@@ -297,17 +312,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** A list of slugs saved as JSON, like the order and the hero's games. */
-  const listOf = useCallback(
-    (path: string) => {
-      try {
-        const list = JSON.parse(textOf(path) ?? '[]') as unknown;
-        return Array.isArray(list) ? list.filter((slug): slug is string => typeof slug === 'string') : [];
-      } catch {
-        return [];
-      }
-    },
-    [textOf],
-  );
+  const listOf = useCallback((path: string) => slugsIn(textOf(path)), [textOf]);
+  const branchListOf = useCallback((path: string) => slugsIn(files.get(path)?.content), [files]);
 
   const order = useCallback(() => listOf(ORDER_PATH).filter((slug) => exists(pagePath(slug))), [listOf, exists]);
   const hero = useCallback(() => listOf(HERO_PATH), [listOf]);
@@ -358,15 +364,40 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const revertGame = useCallback(
     async (slug: string) => {
-      // A game that only exists as saved changes goes away with them, so it leaves the
-      // order list too, or the site would list a game with no page.
-      if (!files.has(pagePath(slug))) {
-        const list = JSON.parse(textOf(ORDER_PATH) ?? '[]') as string[];
-        if (list.includes(slug)) await saveOrder(list.filter((item) => item !== slug));
+      // A game that only exists as saved changes goes away with them, so it leaves both
+      // lists too. One being deleted comes back, so it goes back in the ones it was in.
+      const isNew = !files.has(pagePath(slug));
+      const deleted = byPath.get(pagePath(slug))?.kind === 'delete';
+      if (isNew || deleted) {
+        for (const [path, save] of [[ORDER_PATH, saveOrder], [HERO_PATH, saveHero]] as const) {
+          const list = listOf(path);
+          const next = isNew ? list.filter((item) => item !== slug) : putBack(list, branchListOf(path), slug);
+          if (next.join() !== list.join()) await save(next);
+        }
       }
       for (const change of changes.filter((item) => gameOf(item.path) === slug)) await discard(change);
     },
-    [files, textOf, saveOrder, changes, discard],
+    [files, byPath, listOf, branchListOf, saveOrder, saveHero, changes, discard],
+  );
+
+  const listAfterRevert = useCallback(
+    (group: Group) => {
+      if (group.id === `file:${ORDER_PATH}`) return orderWithoutMoves(listOf(ORDER_PATH), branchListOf(ORDER_PATH));
+      if (group.id === `file:${HERO_PATH}`) return heroWithoutChanges(branchListOf(HERO_PATH), (slug) => exists(pagePath(slug)));
+      return null;
+    },
+    [listOf, branchListOf, exists],
+  );
+
+  const revertCard = useCallback(
+    async (group: Group) => {
+      const slug = gameOfCard(group);
+      const list = listAfterRevert(group);
+      if (slug) await revertGame(slug);
+      else if (list) await (group.id === `file:${ORDER_PATH}` ? saveOrder : saveHero)(list);
+      else for (const change of group.changes) await discard(change);
+    },
+    [revertGame, listAfterRevert, saveOrder, saveHero, discard],
   );
 
   const deleteGame = useCallback(
@@ -395,8 +426,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
-    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
+    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

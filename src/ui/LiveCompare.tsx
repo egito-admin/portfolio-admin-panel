@@ -74,7 +74,7 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
         missing={["This game is new, so the site doesn't have it yet.", 'Going live deletes the game.']}
       />
     );
-  } else if (settings) main = <SettingsCompare paths={[id.slice(5)]} before={sides[0]} after={sides[1]} labels={SIDES} />;
+  } else if (settings) main = <SettingsCompare paths={version.files.map((entry) => entry.path)} before={sides[0]} after={sides[1]} labels={SIDES} />;
   else {
     main = (
       <div className="compare-files">

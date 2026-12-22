@@ -8,6 +8,9 @@
  * - A page that names a new file from another folder, like the shared media, goes with
  *   that folder's changes, for the same reason. withRequired adds them.
  * - The shared media go together, on their own card.
+ * - The tags and their logos go together, for the same reason.
+ * - A game and the tags go together when one can't be built without the other's changes: the
+ *   game uses a new tag, or a deleted tag was taken off it. withRequired adds them.
  * - The CV list and the CV files go together, for the same reason.
  * - A game that's new or deleted goes together with the game list (order.json), since the
  *   build checks that the list and the pages match. withRequired adds whichever side is
@@ -15,7 +18,8 @@
  */
 import type { Change } from '../api.ts';
 import { named } from './media.ts';
-import { BANNER_PATH, CVS_PATH, GAME_PAGE, gameOf, HERO_PATH, isPanelPath, isShared, ORDER_PATH, SITE_PATH, THEME_PATH } from './paths.ts';
+import { BANNER_PATH, CVS_PATH, GAME_PAGE, gameOf, HERO_PATH, isPanelPath, isShared, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from './paths.ts';
+import { tagProblems, type Tags } from './tags.ts';
 
 export interface Group {
   id: string;
@@ -26,6 +30,7 @@ export interface Group {
 const SITE_LABELS: Record<string, string> = {
   [THEME_PATH]: 'Colors',
   [SITE_PATH]: 'Site info',
+  [TAGS_PATH]: 'Tags',
   [BANNER_PATH]: 'Header background',
   [ORDER_PATH]: 'Game order',
   [HERO_PATH]: 'Hero games',
@@ -36,19 +41,20 @@ const groupOf = (path: string) => {
   if (game) return `game:${game}`;
   if (isShared(path)) return 'shared';
   if (path === CVS_PATH || /^public\/[^/]+\.pdf$/.test(path)) return 'cvs';
+  if (isTagPath(path)) return `file:${TAGS_PATH}`;
   if (!isPanelPath(path)) return 'code';
   return `file:${path}`;
 };
 
-const labelOf = (id: string, path: string, titleOf: (slug: string) => string) =>
-  id.startsWith('game:') ? titleOf(id.slice(5)) : id === 'cvs' ? 'CVs' : id === 'shared' ? 'Shared media' : id === 'code' ? 'Code' : SITE_LABELS[path] ?? path;
+const labelOf = (id: string, titleOf: (slug: string) => string) =>
+  id.startsWith('game:') ? titleOf(id.slice(5)) : id === 'cvs' ? 'CVs' : id === 'shared' ? 'Shared media' : id === 'code' ? 'Code' : SITE_LABELS[id.slice(5)] ?? id.slice(5);
 
 /** Items in groups: games by title, then the site's own files, then code, each sorted. */
 function grouped<T>(items: T[], pathOf: (item: T) => string, titleOf: (slug: string) => string): { id: string; label: string; items: T[] }[] {
   const groups = new Map<string, { id: string; label: string; items: T[] }>();
   for (const item of [...items].sort((a, b) => pathOf(a).localeCompare(pathOf(b)))) {
     const id = groupOf(pathOf(item));
-    if (!groups.has(id)) groups.set(id, { id, label: labelOf(id, pathOf(item), titleOf), items: [] });
+    if (!groups.has(id)) groups.set(id, { id, label: labelOf(id, titleOf), items: [] });
     groups.get(id)!.items.push(item);
   }
   const all = [...groups.values()];
@@ -72,13 +78,22 @@ export function groupPaths(paths: string[], titleOf: (slug: string) => string): 
 
 const ORDER_GROUP = `file:${ORDER_PATH}`;
 const HERO_GROUP = `file:${HERO_PATH}`;
+const TAGS_GROUP = `file:${TAGS_PATH}`;
+
+/** The tags and the pages, as the branch has them and with every saved change. */
+export interface TagSides {
+  before: Tags;
+  after: Tags;
+  /** A page on the branch: undefined when it isn't there. */
+  branchText: (path: string) => string | undefined;
+}
 
 /**
  * The chosen groups plus the ones they can't go without, and for each one added, why.
  * `listChanges` are the games the saved game list adds or drops compared to the branch,
- * and `heroChanges` the same for the hero's games.
+ * and `heroChanges` the same for the hero's games. `tags` is left out when the tags didn't change.
  */
-export function withRequired(chosen: Set<string>, groups: Group[], listChanges: string[], heroChanges: string[] = []): { ids: Set<string>; forced: Map<string, string> } {
+export function withRequired(chosen: Set<string>, groups: Group[], listChanges: string[], heroChanges: string[] = [], tags?: TagSides): { ids: Set<string>; forced: Map<string, string> } {
   const ids = new Set(chosen);
   const forced = new Map<string, string>();
   const has = (id: string) => groups.some((group) => group.id === id);
@@ -88,8 +103,34 @@ export function withRequired(chosen: Set<string>, groups: Group[], listChanges: 
     const names = new Set(group.changes.filter((change) => change.kind === 'text' && GAME_PAGE.test(change.path)).flatMap((change) => named(change.content ?? '')));
     return groups.filter((other) => other !== group && other.changes.some((change) => change.kind === 'file' && change.baseSha === null && names.has(change.path)));
   };
+  // The games whose saved page only builds with the saved tags, and the ones whose page on
+  // the branch doesn't build with them, which need their own saved change to go along.
+  const usesNewTag: string[] = [];
+  const losesTag: string[] = [];
+  for (const group of tags && has(TAGS_GROUP) ? groups.filter((candidate) => candidate.id.startsWith('game:')) : []) {
+    const path = pagePath(group.id.slice(5));
+    const page = group.changes.find((change) => change.path === path);
+    if (!page) continue;
+    const fewer = (a: string[], b: string[]) => a.length < b.length;
+    const saved = page.kind === 'text' ? (page.content ?? '') : null;
+    const committed = tags!.branchText(path);
+    if (saved !== null && fewer(tagProblems(saved, tags!.after), tagProblems(saved, tags!.before))) usesNewTag.push(group.id);
+    if (committed !== undefined && fewer(saved === null ? [] : tagProblems(saved, tags!.after), tagProblems(committed, tags!.after))) losesTag.push(group.id);
+  }
   for (let changed = true; changed; ) {
     changed = false;
+    const newTag = usesNewTag.find((id) => ids.has(id));
+    if (newTag && !ids.has(TAGS_GROUP)) {
+      ids.add(TAGS_GROUP);
+      forced.set(TAGS_GROUP, `${groups.find((group) => group.id === newTag)!.label} uses a tag changed in it.`);
+      changed = true;
+    }
+    for (const id of ids.has(TAGS_GROUP) ? losesTag : []) {
+      if (ids.has(id)) continue;
+      ids.add(id);
+      forced.set(id, 'The tags in this commit drop or change a tag this game has on the site.');
+      changed = true;
+    }
     for (const group of groups.filter((candidate) => ids.has(candidate.id))) {
       for (const needed of newFilesFor(group)) {
         if (ids.has(needed.id)) continue;

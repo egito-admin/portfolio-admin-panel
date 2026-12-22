@@ -104,11 +104,15 @@ export function GameEditor({ slug }: { slug: string }) {
   // discarding this game's changes would schedule the edited text to be saved again.
   const save = useRef(saveText);
   save.current = saveText;
+  /** The edit the timer below hasn't saved yet. */
+  const waiting = useRef<string | null>(null);
   useEffect(() => {
     if (!dirty.current || loadedSlug !== slug) return;
     setSaving('saving');
+    waiting.current = text;
     let latest = true;
     const timer = setTimeout(() => {
+      waiting.current = null;
       if (!dirty.current) return; // reverted while it waited
       save.current(path, text).then(
         () => {
@@ -131,6 +135,14 @@ export function GameEditor({ slug }: { slug: string }) {
       setSaving('saved');
     };
   }, [text, path, loadedSlug, slug]);
+
+  // Opening another page right after an edit saves it now, since its timer goes with this one.
+  useEffect(
+    () => () => {
+      if (waiting.current !== null && dirty.current) save.current(path, waiting.current).catch(() => {});
+    },
+    [path],
+  );
 
   // Saving is quiet: the label only says so when a save takes long enough to notice.
   // Leaving the page before a waiting edit is saved asks first, so quiet never means lost.
@@ -264,7 +276,7 @@ export function GameEditor({ slug }: { slug: string }) {
   // The rest of the game's page around the write-up, from the fields as they are now.
   const pageModel = headerModel(fields, schema, themeVariableMap(textOf(THEME_PATH))['--color-bg']);
   const pickHeaderPart = (part: HeaderPart, element: HTMLElement, fact?: string) => setHeaderPart({ part, element, fact });
-  const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} />;
+  const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} body={body} />;
 
   return (
     <>
@@ -410,7 +422,7 @@ export function GameEditor({ slug }: { slug: string }) {
         </Popover>
       )}
 
-      {visual && headerPart && <HeaderSettings {...headerPart} narrow={narrow} onClose={closeHeaderPart} slug={slug} fields={fields} set={setFieldValue} schema={schema} />}
+      {visual && headerPart && <HeaderSettings {...headerPart} narrow={narrow} onClose={closeHeaderPart} slug={slug} fields={fields} set={setFieldValue} schema={schema} body={body} />}
 
       {narrow && menuOpen && (
         <Popover title={plainTitle} anchor={null} sheet onClose={() => setMenuOpen(false)}>

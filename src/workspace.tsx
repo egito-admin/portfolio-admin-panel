@@ -19,11 +19,12 @@ import {
   type Content,
 } from './api.ts';
 import { LOCAL_SITE_URL, REPO } from './config.ts';
-import { GAMES_DIR, HERO_PATH, ORDER_PATH, folderOf, gameOf, pagePath } from './content/paths.ts';
+import { GAMES_DIR, GAME_PAGE, HERO_PATH, ORDER_PATH, TAGS_PATH, folderOf, gameOf, pagePath } from './content/paths.ts';
 import { useAuth } from './auth.tsx';
 import { checkBody, type Problem } from './content/body.ts';
 import type { Schema } from './content/schema.ts';
 import { loadSiteAssets } from './content/siteAssets.ts';
+import { readTags, withTags, writeTags, type Tags } from './content/tags.ts';
 
 /**
  * One version of the site's files to draw from: what's saved (the workspace itself), what
@@ -40,7 +41,13 @@ interface Workspace {
   error: string | null;
   content: Content | null;
   changes: Change[];
+  /** What the site says about its content, with the saved tags in place of the built ones. */
   schema: Schema | null;
+  /** The site's tags with saved changes applied. Null when the branch keeps them in its code. */
+  tags: Tags | null;
+  saveTags: (tags: Tags) => Promise<void>;
+  /** Every game's page by its address, with saved changes applied. */
+  pages: ReadonlyMap<string, string>;
   schemaError: string | null;
   /** The site's built write-up stylesheet, for the preview. */
   articleCss: string | null;
@@ -106,7 +113,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
-  const [schema, setSchema] = useState<Schema | null>(null);
+  const [builtSchema, setSchema] = useState<Schema | null>(null);
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [articleCss, setArticleCss] = useState<string | null>(null);
   /** The draft commit still building, and when the panel first saw it. */
@@ -177,6 +184,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [byPath, files],
   );
+
+  const tagsText = textOf(TAGS_PATH);
+  const tags = useMemo(() => readTags(tagsText), [tagsText]);
+  const schema = useMemo(() => (builtSchema && tags ? withTags(builtSchema, tags) : builtSchema), [builtSchema, tags]);
+  const pages = useMemo(() => {
+    const paths = new Set([...files.keys(), ...byPath.keys()].filter((path) => GAME_PAGE.test(path)));
+    return new Map([...paths].flatMap((path) => (textOf(path) === undefined ? [] : [[gameOf(path)!, textOf(path)!]])));
+  }, [files, byPath, textOf]);
 
   const exists = useCallback(
     (path: string) => {
@@ -338,6 +353,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const branchText = useCallback((path: string) => files.get(path)?.content, [files]);
 
   const saveOrder = useCallback((list: string[]) => saveText(ORDER_PATH, `${JSON.stringify(list, null, 2)}\n`), [saveText]);
+  const saveTags = useCallback((next: Tags) => saveText(TAGS_PATH, writeTags(next)), [saveText]);
   const saveHero = useCallback((list: string[]) => saveText(HERO_PATH, `${JSON.stringify(list, null, 2)}\n`), [saveText]);
 
   const revertGame = useCallback(
@@ -379,8 +395,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
-    [loading, error, content, changes, schema, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
+    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

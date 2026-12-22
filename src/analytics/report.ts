@@ -34,7 +34,11 @@ import {
   type Dimension, type Filters, type Metric, type VisitRow, type VisitorRow,
 } from './explore.ts';
 import { heatmapChart, legend, rankList, stackedColumns, visitStrip } from './charts.ts';
-import { faArrowUpRightFromSquare, faCheck, faCopy, faXmark } from '@fortawesome/free-solid-svg-icons';
+// One by one, so the whole set stays in the file only the icon picker loads (content/fontAwesome.ts).
+import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { offsetLabel, offsetOf, otherClock, vpnHints } from './zones.ts';
 import { clockTime, day, duration, el, hideTip, icon, key, localMoment, kindNames, moment, number, percent, segmented, shortDay, tip, type Child } from './dom.ts';
 import { table, type SortState } from './table.ts';

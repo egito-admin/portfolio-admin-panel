@@ -12,7 +12,7 @@
  * the YAML parser reports. Every field nobody touched keeps its exact formatting, line
  * breaks and quotes included.
  */
-import { isMap, isScalar, parseDocument, stringify } from 'yaml';
+import { isMap, isScalar, parse, parseDocument, stringify } from 'yaml';
 
 // ── front matter ─────────────────────────────────────────────────────────────────────
 
@@ -38,10 +38,16 @@ export function readFields(frontmatter: string): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
+/**
+ * Whether a list's item reads back as the same text without quotes. A tag like "2048" or
+ * "1e5" would come back as a number, and one like "2024-05-01" as a date.
+ */
+const plainInList = (item: string) => /^[a-z0-9 &/.+#-]+$/i.test(item) && /[a-z]/i.test(item) && !/^(yes|no)$/i.test(item) && parse(`[${item}]`)?.[0] === item;
+
 /** One field as YAML, on one line. Lists are written inline, the way the games write tags. */
 function fieldYaml(key: string, value: unknown): string {
   if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-    const items = value.map((item) => (/^[a-z0-9 &/.+#-]+$/i.test(item) && !/^(true|false|null|yes|no|~)$/i.test(item) ? item : JSON.stringify(item)));
+    const items = value.map((item) => (plainInList(item) ? item : JSON.stringify(item)));
     return `${key}: [${items.join(', ')}]\n`;
   }
   return stringify({ [key]: value }, { lineWidth: 0, defaultStringType: 'QUOTE_DOUBLE', defaultKeyType: 'PLAIN' });

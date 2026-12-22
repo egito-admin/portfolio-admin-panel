@@ -3,15 +3,18 @@
  * in Visual each group opens next to the part of the page it changes (HeaderSettings).
  */
 import { useEffect, useState, type ComponentProps } from 'react';
+import { useAuth } from '../auth.tsx';
 import { MAX_CLIP_BYTES } from '../config.ts';
 import { toWebp } from '../content/images.ts';
 import { fromLines, hasOtherMarkup, shownLines, toLines } from '../content/mdx.ts';
-import { coverPath, hoverClipPath } from '../content/paths.ts';
+import { atLeast, coverPath, hoverClipPath } from '../content/paths.ts';
 import type { Schema } from '../content/schema.ts';
+import { missingSections, newTagProblem, putTag, tagIdFrom, tagNamed } from '../content/tags.ts';
 import { useWorkspace } from '../workspace.tsx';
 import type { HeaderPart } from './GameHeader.tsx';
 import { HighlightField } from './HighlightField.tsx';
 import { Popover } from './Popover.tsx';
+import { CategorySelect, missingText } from './TagSettings.tsx';
 
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
 export const MARKUP_WARNING = "Only line breaks work here. Any other HTML (a tag in < >) stops the site's build, so the page can't be committed until it's gone.";
@@ -22,7 +25,7 @@ interface FieldsProps {
 }
 
 /** Everything about a game besides its write-up. */
-export function Details({ slug, fields, set, schema }: FieldsProps & { slug: string; schema: Schema | null }) {
+export function Details({ slug, fields, set, schema, body }: FieldsProps & { slug: string; schema: Schema | null; body: string }) {
   const summaryLimit = schema?.limits.summary ?? 170;
   const summary = str(fields.summary);
   return (
@@ -39,7 +42,7 @@ export function Details({ slug, fields, set, schema }: FieldsProps & { slug: str
         warning={summary.length > summaryLimit ? `Over ${summaryLimit} characters: the site won't build until it's shorter.` : undefined}
       />
       <LinesText label="Description" name="description" fields={fields} set={set} multiline help="Shown above the write-up. Leave an empty line between paragraphs." />
-      <FactsFields fields={fields} set={set} schema={schema} />
+      <FactsFields fields={fields} set={set} schema={schema} body={body} />
       <CoverFields slug={slug} fields={fields} set={set} />
       <HighlightField value={str(fields.highlight)} onChange={(value) => set('highlight', value)} />
       <VideoField fields={fields} set={set} />
@@ -54,7 +57,7 @@ export function Details({ slug, fields, set, schema }: FieldsProps & { slug: str
 const PART_TITLE: Record<HeaderPart, string> = { facts: 'Dates, team and tags', cover: 'Cover', video: 'Trailer', game: 'Playable build', links: 'Store links' };
 
 /** The settings of the part of the page that was clicked in Visual, next to it. */
-export function HeaderSettings({ part, element, fact, narrow, onClose, slug, fields, set, schema }: FieldsProps & { part: HeaderPart; element: HTMLElement; fact?: string; narrow: boolean; onClose: () => void; slug: string; schema: Schema | null }) {
+export function HeaderSettings({ part, element, fact, narrow, onClose, slug, fields, set, schema, body }: FieldsProps & { part: HeaderPart; element: HTMLElement; fact?: string; narrow: boolean; onClose: () => void; slug: string; schema: Schema | null; body: string }) {
   const [anchor, setAnchor] = useState(() => element.getBoundingClientRect());
   useEffect(() => {
     // A fact whose last tag was taken off is gone from the page, and its settings stay where they were.
@@ -65,7 +68,7 @@ export function HeaderSettings({ part, element, fact, narrow, onClose, slug, fie
   const title = fact === 'date' ? 'Dates' : fact === 'team' ? 'Team' : (schema?.categories.find((category) => category.id === fact)?.plural ?? PART_TITLE[part]);
   return (
     <Popover title={title} anchor={narrow ? null : anchor} sheet={narrow} onClose={onClose}>
-      {part === 'facts' && <FactsFields only={fact} fields={fields} set={set} schema={schema} />}
+      {part === 'facts' && <FactsFields only={fact} fields={fields} set={set} schema={schema} body={body} />}
       {part === 'cover' && <CoverFields slug={slug} fields={fields} set={set} />}
       {part === 'video' && <VideoField fields={fields} set={set} />}
       {part === 'game' && <BuildFields fields={fields} set={set} />}
@@ -75,7 +78,7 @@ export function HeaderSettings({ part, element, fact, narrow, onClose, slug, fie
 }
 
 /** The facts table's fields, or only one fact's (its id in gameHeader.ts). */
-function FactsFields({ only, fields, set, schema }: FieldsProps & { only?: string; schema: Schema | null }) {
+function FactsFields({ only, fields, set, schema, body }: FieldsProps & { only?: string; schema: Schema | null; body: string }) {
   const setDate = (key: string) => (value: string) => set(key, /^\d{4}$/.test(value) ? Number(value) : value);
   const dates = !only || only === 'date';
   const team = !only || only === 'team';
@@ -88,7 +91,7 @@ function FactsFields({ only, fields, set, schema }: FieldsProps & { only?: strin
           {team && <Text label="Team" value={str(fields.team)} onChange={(value) => set('team', value)} help='Like "4" or "Solo"' />}
         </div>
       )}
-      {only !== 'date' && only !== 'team' && <Tags only={only} fields={fields} set={set} schema={schema} />}
+      {only !== 'date' && only !== 'team' && <Tags only={only} fields={fields} set={set} schema={schema} body={body} />}
     </>
   );
 }
@@ -156,7 +159,9 @@ function Text({ label, value, onChange, help, multiline, warning }: { label: str
 }
 
 /** The tags by category, or only one category's. */
-function Tags({ only, fields, set, schema }: FieldsProps & { only?: string; schema: Schema | null }) {
+function Tags({ only, fields, set, schema, body }: FieldsProps & { only?: string; schema: Schema | null; body: string }) {
+  const { role } = useAuth();
+  const { tags: siteTags } = useWorkspace();
   const [filter, setFilter] = useState('');
   const chosen = Array.isArray(fields.tags) ? (fields.tags as string[]) : [];
   const sole = Array.isArray(fields.sole) ? (fields.sole as string[]) : [];
@@ -167,15 +172,32 @@ function Tags({ only, fields, set, schema }: FieldsProps & { only?: string; sche
     if (!next.includes(id) && sole.includes(id)) set('sole', sole.filter((tag) => tag !== id));
   };
   const roles = schema.tags.filter((tag) => tag.category === 'role' && chosen.includes(tag.id));
+  const missing = missingSections(chosen, body, schema);
   const unknown = chosen.filter((id) => !schema.tags.some((tag) => tag.id === id));
   return (
     <div className="tags">
-      {!only && (
-        <div className="field">
-          <span>Tags</span>
-          <input placeholder="Filter tags" value={filter} onChange={(event) => setFilter(event.target.value)} />
-        </div>
+      <div className="field">
+        {!only && <span>Tags</span>}
+        <input placeholder="Filter tags" aria-label="Filter tags" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        {siteTags && atLeast(role, 'admin') && (
+          <small>
+            <a href="#/tags">Edit tags</a> to rename, merge or delete them.
+          </small>
+        )}
+      </div>
+      {siteTags && atLeast(role, 'admin') && filter.trim() && !tagNamed(siteTags, filter) && (
+        <CreateTag
+          key={filter}
+          name={filter.trim()}
+          category={only}
+          schema={schema}
+          onCreated={(id) => {
+            set('tags', [...chosen, id]);
+            setFilter('');
+          }}
+        />
       )}
+      {missing.length > 0 && <p className="warning">{missingText(missing)} The site won't build until it's there.</p>}
       {unknown.length > 0 && <p className="warning">Not tags on the site: {unknown.join(', ')}. The site won't build until they're removed or added to its tags.</p>}
       {schema.categories.filter((category) => !only || category.id === only).map((category) => {
         const tags = schema.tags.filter((tag) => tag.category === category.id && (chosen.includes(tag.id) || tag.label.toLowerCase().includes(filter.toLowerCase())));
@@ -205,6 +227,32 @@ function Tags({ only, fields, set, schema }: FieldsProps & { only?: string; sche
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Makes a tag out of what was searched for, and puts it on the game. */
+function CreateTag({ name, category: only, schema, onCreated }: { name: string; category?: string; schema: Schema; onCreated: (id: string) => void }) {
+  const { tags, saveTags } = useWorkspace();
+  const [category, setCategory] = useState(only ?? 'genre');
+  const [error, setError] = useState<string | null>(null);
+  const problem = newTagProblem(tags!, name, schema.reservedTagIds ?? []);
+  if (problem) return <p className="warning">{problem}</p>;
+  const create = () => {
+    const id = tagIdFrom(name);
+    saveTags(putTag(tags!, id, { category, label: name })).then(() => onCreated(id), (failure: Error) => setError(failure.message));
+  };
+  return (
+    <div className="tag-new">
+      <button type="button" className="small" onClick={create}>
+        Create "{name}"
+      </button>
+      {!only && (
+        <>
+          in <CategorySelect schema={schema} value={category} onChange={setCategory} label="Category of the new tag" />
+        </>
+      )}
+      {error && <small className="warning">{error}</small>}
     </div>
   );
 }

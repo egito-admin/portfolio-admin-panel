@@ -17,6 +17,8 @@ export const ORDER_PATH = `${GAMES_DIR}/order.json`;
 export const HERO_PATH = `${GAMES_DIR}/hero.json`;
 export const THEME_PATH = 'src/config/theme.json';
 export const SITE_PATH = 'src/config/site.json';
+export const TAGS_PATH = 'src/config/tags.json';
+export const TAG_LOGOS_DIR = 'src/assets/tags';
 export const CVS_PATH = 'src/config/cvs.json';
 export const BANNER_PATH = 'src/assets/banner.webp';
 
@@ -47,11 +49,15 @@ export const folderOf = (path: string) => (isShared(path) ? SHARED : gameOf(path
  */
 export const roleFor = (path: string): Role => (path === ORDER_PATH || path === HERO_PATH || folderOf(path) ? 'editor' : 'admin');
 
+const TAG_LOGO = /^src\/assets\/tags\/[a-z0-9]+(?:-[a-z0-9]+)*\.webp$/;
+/** The tags, or a tag's logo. */
+export const isTagPath = (path: string) => path === TAGS_PATH || TAG_LOGO.test(path);
+
 const CV_FILE = /^public\/[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*\.pdf$/;
 
-/** True for a path the panel edits: a game's files, the shared media, the game order, the settings, the CVs. Everything else is code. */
+/** True for a path the panel edits: a game's files, the shared media, the game order, the settings, the tags, the CVs. Everything else is code. */
 export const isPanelPath = (path: string) =>
-  path === ORDER_PATH || path === HERO_PATH || folderOf(path) !== null || [THEME_PATH, SITE_PATH, CVS_PATH, BANNER_PATH].includes(path) || CV_FILE.test(path);
+  path === ORDER_PATH || path === HERO_PATH || folderOf(path) !== null || [THEME_PATH, SITE_PATH, CVS_PATH, BANNER_PATH].includes(path) || isTagPath(path) || CV_FILE.test(path);
 
 /** A media path as written in a <Media> tag: relative to src/content/games/. */
 export const inGames = (path: string) => path.slice(GAMES_DIR.length + 1);

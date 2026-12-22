@@ -7,7 +7,8 @@
  * in the bar, so looking and deciding happen in one place.
  *
  * A game is drawn as its page, header included. The colors and site info are drawn as two
- * copies of the mock, with a list of what changed, and the hero's games as their covers.
+ * copies of the mock, with a list of what changed, the hero's games as their covers, and
+ * the tags as a list of the ones that changed.
  * Anything else (CVs, code) shows its diffs. Opened from one of the card's files, the
  * screen starts at that file wherever a diff is what shows it.
  * The history (History.tsx) draws its versions with the same pieces: GameCompare,
@@ -21,9 +22,10 @@ import { headerModel } from '../content/gameHeader.ts';
 import { groupChanges, kindOf, listDifference, type Group } from '../content/groups.ts';
 import { pageTitle, parseBody, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { mockState, type MockState } from '../content/mockState.ts';
-import { BANNER_PATH, coverPath, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
+import { BANNER_PATH, coverPath, GAME_PAGE, GAMES_DIR, HERO_PATH, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, themeVariableMap, themeVariables } from '../content/preview.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
+import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange } from '../content/tags.ts';
 import type { Change } from '../api.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
@@ -32,6 +34,7 @@ import { markPages, MARK_CSS } from './compareMarks.ts';
 import { DiffView, MediaPair } from './DiffView.tsx';
 import { GameFooter, GameHeader, useShadowCss } from './GameHeader.tsx';
 import { Preview, type PreviewHandle, type PreviewMode } from './Preview.tsx';
+import { TagIcon } from './TagIcon.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 const BOARD_SIDES: [string, string] = ['On the site', 'With this change'];
@@ -177,7 +180,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
               missing={["This game is new, so the site doesn't have it yet.", 'This change deletes the game.']}
             />
           ) : settings ? (
-            <SettingsCompare paths={[path]} before={ws.branch} after={after} labels={BOARD_SIDES} />
+            <SettingsCompare paths={group.changes.map((change) => change.path)} before={ws.branch} after={after} labels={BOARD_SIDES} />
           ) : (
             <FilesCompare group={group} />
           )}
@@ -201,7 +204,7 @@ export function Column({ which, label, children }: { which: 'gone' | 'new'; labe
 }
 
 /** The settings that can be drawn. The other ones (the CVs) show their diffs. */
-export const isSettingsView = (path: string) => path === HERO_PATH || path === THEME_PATH || path === SITE_PATH || path === ORDER_PATH || path === BANNER_PATH;
+export const isSettingsView = (path: string) => path === HERO_PATH || path === THEME_PATH || path === SITE_PATH || path === ORDER_PATH || path === BANNER_PATH || isTagPath(path);
 
 export interface Drawn {
   blocks: ReturnType<typeof parseBody>;
@@ -246,6 +249,12 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
   const ws = useWorkspace();
   const before = useMemo(() => drawnFrom(beforeSource, slug), [beforeSource, slug]);
   const after = useMemo(() => drawnFrom(afterSource, slug), [afterSource, slug]);
+  // Each side names its tags as that version does, and still knows the ones only the other side has.
+  const [beforeSchema, afterSchema] = useMemo(() => {
+    const [first, second] = [readTags(beforeSource.textOf(TAGS_PATH)), readTags(afterSource.textOf(TAGS_PATH))];
+    if (!ws.schema) return [null, null];
+    return [withTags(ws.schema, { ...second, ...ws.tags, ...first }), withTags(ws.schema, { ...first, ...ws.tags, ...second })].map((schema) => (schema.tags.length ? schema : ws.schema));
+  }, [beforeSource, afterSource, ws.schema, ws.tags]);
   const outlined = highlight ? changedMedia(before?.media ?? [], after?.media ?? [], replaced) : { before: [], after: [] };
   const goneCss = `${MARK_CSS}\n${outlineCss(outlined.before, GONE_COLOR)}`;
   const newCss = `${MARK_CSS}\n${outlineCss(outlined.after, NEW_COLOR)}`;
@@ -310,7 +319,7 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
         extraCss={css}
         onDrawn={() => setDrawn((counts) => ({ ...counts, [which]: counts[which] + 1 }))}
         around={(width) => {
-          const model = headerModel(version.fields, ws.schema, version.background);
+          const model = headerModel(version.fields, which === 'left' ? beforeSchema : afterSchema, version.background);
           return { above: <GameHeader model={model} slug={slug} phone={width === 'phone'} css={shadow} source={source} />, below: <GameFooter model={model} css={shadow} /> };
         }}
       />
@@ -395,12 +404,14 @@ interface SettingsCompareProps {
   highlight?: boolean;
 }
 
-/** The settings a version changed: the hero's games as covers, the rest on the mock. */
+/** The settings a version changed: the hero's games as covers, the tags as a list, the rest on the mock. */
 export function SettingsCompare({ paths, ...sides }: SettingsCompareProps) {
-  const mocked = paths.filter((path) => path !== HERO_PATH);
+  const mocked = paths.filter((path) => path !== HERO_PATH && !isTagPath(path));
+  const tagPaths = paths.filter(isTagPath);
   return (
     <>
       {paths.includes(HERO_PATH) && <HeroCompare {...sides} />}
+      {tagPaths.length > 0 && <TagsCompare paths={tagPaths} {...sides} />}
       {mocked.length > 0 && <MockCompare paths={mocked} {...sides} />}
     </>
   );
@@ -436,6 +447,50 @@ function HeroCompare({ before, after, labels, highlight = true }: Omit<SettingsC
         </Column>
       </div>
     </>
+  );
+}
+
+/** The tags added, changed and removed, each as it was and as it is. */
+function TagsCompare({ paths, before, after, labels }: SettingsCompareProps) {
+  const { schema } = useWorkspace();
+  const [first, second] = [readTags(before.textOf(TAGS_PATH)), readTags(after.textOf(TAGS_PATH))];
+  if (!first || !second) {
+    return <p className="compare-hint">{first || second ? `"${labels[first ? 1 : 0]}" keeps its tags in the site's code (src/config/tags.ts), not in tags.json, so there's nothing to compare here.` : "Both sides keep their tags in the site's code (src/config/tags.ts)."}</p>;
+  }
+  // A logo uploaded again under the same name changes no tag's text.
+  const redrawn = Object.keys(second).filter((id) => second[id].icon && paths.includes(logoPath(second[id].icon!)));
+  const changes = tagChanges(first, second);
+  const all: TagChange[] = [...changes, ...redrawn.filter((id) => !changes.some((change) => change.id === id)).map((id) => ({ id, before: first[id], after: second[id] }))];
+  const categoryOf = (tag: Tag) => schema?.categories.find((category) => category.id === tag.category)?.plural ?? tag.category;
+  const side = (tag: Tag | undefined, other: Tag | undefined, source: Source, which: 'gone' | 'new') => {
+    if (!tag) return <span className={`compare-value ${which}`}><em>{which === 'gone' ? 'not a tag yet' : 'deleted'}</em></span>;
+    const mark = (text: string, changed: boolean) => (changed ? <mark>{text}</mark> : text);
+    return (
+      <span className={`compare-value ${which}`}>
+        {tag.icon && <TagIcon icon={tag.icon} source={source} />} {mark(tag.label, tag.label !== other?.label)} in {mark(categoryOf(tag), tag.category !== other?.category)}
+        {tag.soleLabel && <> · {mark(`Sole ${tag.soleLabel}`, tag.soleLabel !== other?.soleLabel)}</>}
+        {tag.icon && <> · {mark(tag.icon, tag.icon !== other?.icon)}</>}
+        {tag.note && <small> {mark(tag.note, tag.note !== other?.note)}</small>}
+      </span>
+    );
+  };
+  return (
+    <div className="compare-summary">
+      <section className="compare-changes">
+        <h3>{all.length === 0 ? 'No tag changed' : `${all.length} tag${all.length === 1 ? '' : 's'} changed`}</h3>
+        <dl>
+          {all.map((change) => (
+            <div key={change.id}>
+              <dt>{!change.before ? 'Added' : !change.after ? 'Deleted' : 'Edited'}</dt>
+              <dd className="text">
+                {side(change.before, change.after, before, 'gone')}
+                {side(change.after, change.before, after, 'new')}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </div>
   );
 }
 

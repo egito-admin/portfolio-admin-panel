@@ -18,8 +18,9 @@ import { useAuth } from '../auth.tsx';
 import { cardPath } from '../content/cardRoute.ts';
 import { groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
-import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath } from '../content/paths.ts';
+import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, TAGS_PATH } from '../content/paths.ts';
 import { canPublish, columnOf, sendBackOf, type Column } from '../content/review.ts';
+import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../content/tags.ts';
 import { ago } from '../content/time.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
@@ -81,27 +82,51 @@ export function ChangesPage() {
   const liveKinds = new Map(status?.files.map((file) => [file.path, file.status]));
 
   // What the next publish takes: the approved cards left ticked, plus any card they can't go
-  // without (a new or deleted game, the game order and the hero's games), which has to be approved too.
+  // without (a new or deleted game, the game order, the hero's games and the tags), which has to be approved too.
   const approved = inColumn('approved');
+  const siteTags = readTags(ws.branchText(TAGS_PATH));
   const listChanges = listDifference(ws.branchText(ORDER_PATH), ws.textOf(ORDER_PATH));
   const heroChanges = listDifference(ws.branchText(HERO_PATH), ws.textOf(HERO_PATH));
-  const { ids, forced } = withRequired(new Set(approved.map((group) => group.id).filter((id) => !held.has(id))), groups, listChanges, heroChanges);
+  const { ids, forced } = withRequired(new Set(approved.map((group) => group.id).filter((id) => !held.has(id))), groups, listChanges, heroChanges, ws.changeOf(TAGS_PATH) && siteTags && ws.tags ? { before: siteTags, after: ws.tags, branchText: ws.branchText } : undefined);
   const publishingGroups = groups.filter((group) => ids.has(group.id));
   const notApproved = publishingGroups.filter((group) => columnOf(group.changes) !== 'approved');
   const outgoing = publishingGroups.flatMap((group) => group.changes);
   const publishLabel = publishingGroups.length === 1 ? publishingGroups[0].label : `${publishingGroups.length} cards`;
 
-  // Pages whose tags would stop the site from building. Publishing waits until they're
-  // fixed, rather than sending a draft that's sure to fail its checks.
-  const broken = outgoing.flatMap((change) => {
-    if (change.kind !== 'text' || !GAME_PAGE.test(change.path)) return [];
-    const page = splitMdx(change.content ?? '');
-    const errors = ws.checkWriteUp(splitBody(page.body).text).filter((problem) => problem.severity === 'error');
-    const fields = readFields(page.frontmatter);
-    const markup = LINE_BREAK_FIELDS.filter((field) => hasOtherMarkup(fields[field])).length;
-    const count = errors.length + markup;
-    return count ? [{ path: change.path, slug: gameOf(change.path)!, count }] : [];
+  // The site as this publish leaves it: the pages it takes as saved, the others as they are on the branch.
+  const outgoingPaths = new Map(outgoing.map((change) => [change.path, change]));
+  const nextTags = outgoingPaths.has(TAGS_PATH) ? ws.tags : siteTags;
+  const branchPages = (ws.content?.files ?? []).filter((file) => GAME_PAGE.test(file.path)).map((file) => file.path);
+  const nextPages = new Map(
+    [...new Set([...branchPages, ...outgoingPaths.keys()])].filter((path) => GAME_PAGE.test(path)).flatMap((path) => {
+      const change = outgoingPaths.get(path);
+      const text = change ? (change.kind === 'text' ? (change.content ?? '') : undefined) : ws.branchText(path);
+      return text === undefined ? [] : [[path, text] as const];
+    }),
+  );
+
+  // Pages that would stop the site from building. Publishing waits until they're fixed,
+  // rather than sending a draft that's sure to fail its checks. A page that isn't going out
+  // can still break: one left with a tag this publish deletes.
+  const broken = [...nextPages].flatMap(([path, text]) => {
+    const slug = gameOf(path)!;
+    const reasons: string[] = [];
+    const gone = nextTags ? tagProblems(text, nextTags) : [];
+    const unknown = gone.filter((id) => !Object.hasOwn(nextTags!, id));
+    const notSole = gone.filter((id) => Object.hasOwn(nextTags!, id));
+    if (unknown.length) reasons.push(`it still has ${unknown.join(', ')}, which won't be ${unknown.length === 1 ? 'a tag' : 'tags'} on the site`);
+    if (notSole.length) reasons.push(`it marks ${notSole.join(', ')} as Sole, which only works for its own roles`);
+    if (outgoingPaths.has(path)) {
+      const page = splitMdx(text);
+      const errors = ws.checkWriteUp(splitBody(page.body).text).filter((problem) => problem.severity === 'error').length;
+      const fields = readFields(page.frontmatter);
+      if (errors) reasons.push(`${errors} problem${errors === 1 ? '' : 's'} in its write-up`);
+      if (LINE_BREAK_FIELDS.some((field) => hasOtherMarkup(fields[field]))) reasons.push('HTML in its title or descriptions');
+      for (const { role, section } of ws.schema ? pageMissingSections(text, ws.schema) : []) reasons.push(`its tags put it on /${role}/, and it has no "${section}" section`);
+    }
+    return reasons.length ? [{ path, slug, reasons }] : [];
   });
+  const emptied = outgoing.length && ws.schema ? emptyRolePages([...nextPages.values()], ws.schema) : [];
 
   const goLive = () =>
     step('live', async () => {
@@ -183,19 +208,20 @@ export function ChangesPage() {
                       Approve {notApproved.map((group) => group.label).join(', ')} too. {[...new Set(notApproved.map((group) => forced.get(group.id)))].join(' ')}
                     </p>
                   )}
+                  {emptied.length > 0 && <p className="board-callout bad">No game would be left on {emptied.map((role) => `/${role}/`).join(' or ')}, which stops the site from building. Give one of its tags back to a game.</p>}
                   {broken.length > 0 && (
                     <div className="board-callout bad">
-                      <p>These pages would stop the site from building. Fix their tags, or the HTML in their title or descriptions:</p>
+                      <p>These pages would stop the site from building:</p>
                       <ul>
                         {broken.map((page) => (
                           <li key={page.path}>
-                            <a href={`#/games/${page.slug}`}>{page.slug}</a>: {page.count} problem{page.count === 1 ? '' : 's'}
+                            <a href={`#/games/${page.slug}`}>{titleOf(page.slug)}</a>: {page.reasons.join(', and ')}.
                           </li>
                         ))}
                       </ul>
                     </div>
                   )}
-                  <button type="button" className="primary board-wide" disabled={busy !== null || publishing !== null || outgoing.length === 0 || notApproved.length > 0 || broken.length > 0} onClick={publish}>
+                  <button type="button" className="primary board-wide" disabled={busy !== null || publishing !== null || outgoing.length === 0 || notApproved.length > 0 || broken.length > 0 || emptied.length > 0} onClick={publish}>
                     {busy === 'publish' ? 'Publishing…' : `Publish ${publishLabel}`}
                   </button>
                 </div>

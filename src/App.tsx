@@ -23,6 +23,7 @@ import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
 import { PeoplePage } from './ui/PeoplePage.tsx';
 import { SitePage } from './ui/SitePage.tsx';
+import { TagsPage } from './ui/TagsPage.tsx';
 import { useWorkspace, WorkspaceProvider } from './workspace.tsx';
 
 const useHash = () => {
@@ -129,6 +130,7 @@ function Shell() {
   else if (ws.error && !ws.content) page = <p className="error">{ws.error}</p>;
   else if (game) page = <GameEditor key={game} slug={game} />;
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
+  else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
   else if (hash === '/media') page = <MediaPage />;
   else if (hash === '/analytics' && atLeast(role, 'admin')) page = <AnalyticsPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;

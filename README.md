@@ -67,14 +67,55 @@ Nothing here touches `main` or the live site.
 
 ## What each role sees
 
-| Role | Games | Site (colors, info, CVs, background) | People |
-| --- | --- | --- | --- |
-| Owner | Yes | Yes | Manages admins, moderators, editors |
-| Admin | Yes | Yes | Manages moderators, editors |
-| Moderator | Yes | No | Manages editors |
-| Editor | Yes | No | No |
+| Role | Games | Site (colors, info, CVs, background) | CV library | People |
+| --- | --- | --- | --- | --- |
+| Owner | Yes | Yes | Yes | Manages admins, moderators, editors |
+| Admin | Yes | Yes | Yes | Manages moderators, editors |
+| Moderator | Yes | No | No | Manages editors |
+| Editor | Yes | No | No | No |
 
 The database enforces all of it. The panel only hides what would be refused.
+
+## The CV library
+
+Every CV is a [Typst](https://typst.app) text in the database, with a shared layout it
+imports as `layout.typ`. The CVs page lists, copies, tags, archives, uploads and downloads
+them. CVs go in folders, which can hold other folders, and deleting a folder moves what's in
+it to the folder it was in. CVs and folders move by dragging, and a right-click on one opens
+its menu (`src/ui/Menu.tsx`). A CV's category is the kind of job it's for, with an icon that
+stands for it in the list (`src/ui/CvList.tsx`, `src/ui/CvCategories.tsx`). Layouts have
+their own list. A CV opens in an editor with the finished page beside its text, and everyone
+who has it open types in the same text at once. The button beside the back arrow opens the CVs
+in their folders, to go to another one or compare it with the open one (`src/ui/CvSidebar.tsx`).
+The lines between the list, the text and the page can be dragged (`src/ui/Divider.tsx`), and the
+page is drawn whole unless a zoom is picked.
+
+- **Drawing:** Typst itself runs in the browser, in a worker (`src/cv/typst.worker.ts`,
+  through [typst.ts](https://github.com/Myriad-Dreamin/typst.ts)). It loads only when a CV
+  is open. The first time downloads about 11 MB, and the browser keeps it after that. The
+  three `@myriaddreamin` packages share one exact version, `0.8.0-rc4`, which runs Typst
+  0.15.1. Use the same Typst to build a CV on a computer, or its lines can break elsewhere.
+- **Editing together:** `src/cv/live.ts` sends each edit to the database (`cv_push`), which
+  puts them in one order, and redoes the edits it hadn't seen yet on top of everyone else's
+  (`cv_pull`). Nothing is ever written over. Edits, comments and cursors are announced on a
+  private Realtime channel per CV (`src/cv/channel.ts`). Without it, saving still works and the
+  editor asks for news every few seconds.
+- **Files and packages:** a CV can use its own pictures, fonts, data and `.typ` files, kept in
+  private storage, and community packages, which come straight from `packages.typst.org`. A new
+  CV can start from one of the community's CV templates.
+- **History:** in the panel's own history drawer and comparison screen (`src/ui/CvHistory.tsx`, on
+  the pieces in `src/ui/History.tsx`). Every version keeps who typed in it, and is drawn with the
+  layout and the files it had then. A new one starts after 30 minutes, or when someone names it.
+- **Comparing two CVs:** `src/ui/CvCompare.tsx` draws both and marks the wording only one of them
+  has. A phrase of three words or more that's in both isn't marked, wherever it is
+  (`phraseChanges` in `src/content/compare.ts`). Layouts are compared by their text.
+- **Checks:** `src/cv/checks.ts` holds plain functions with nothing of the panel in them. The words
+  they look for are in the database, since this code is public, and are edited with "Words to
+  avoid" on the CVs page or in a CV's Checks tab.
+- **Leaving the panel:** "Put on the site" saves the PDF as a change like any other upload.
+  "Mark as sent" freezes the CV with its layout, files and packages, and keeps the PDF.
+- **Fonts:** Latin Modern, in `src/cv/fonts` with its license. A template that needs another font
+  has to get it uploaded in the CV's Files.
 
 ## How a page is edited
 

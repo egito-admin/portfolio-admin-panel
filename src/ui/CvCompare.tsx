@@ -1,0 +1,171 @@
+/**
+ * Two CVs beside each other, or two versions of one (CvHistory.tsx): their pages with the
+ * words only one of them has marked, and their text. A layout has no page of its own, so
+ * for layouts it's the text alone.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { phraseChanges } from '../content/compare.ts';
+import { cvComparePath } from '../content/history.ts';
+import { presentSource, type CvDocument } from '../cv/api.ts';
+import type { Source } from '../cv/files.ts';
+import { useDrawing } from '../cv/useDrawing.ts';
+import { useLibrary } from '../cv/useLibrary.ts';
+import { Column } from './Compare.tsx';
+import { markPages, unitOfLines, unitPerLine } from './compareMarks.ts';
+import { CvPage } from './CvPage.tsx';
+import { CvSidebarButton } from './CvSidebar.tsx';
+import { TextDiff } from './DiffView.tsx';
+import { DiffLegend, useHistory } from './History.tsx';
+
+export interface Side {
+  /** Changes when what it's drawn from does. */
+  key: string;
+  label: string;
+  /** Where its heading leads, if anywhere. */
+  href?: string;
+  content: string;
+  load: () => Promise<Source>;
+}
+
+/** A CV as it is now. */
+export function sideNow(document: CvDocument, label: string, documents: CvDocument[]): Side {
+  const layout = documents.find((item) => item.id === document.layoutId);
+  return { key: `${document.id} ${document.version} ${layout?.id} ${layout?.version}`, label, content: document.content, load: () => presentSource(document, layout) };
+}
+
+interface Props {
+  kind: CvDocument['kind'];
+  name: string;
+  /** After the name, what it's compared with. */
+  title: string;
+  /** Null when there was nothing before. */
+  left: Side | null;
+  right: Side;
+  labels: [string, string];
+  hint: string;
+  /** Two CVs rather than two versions of one: what only moved isn't marked. */
+  apart?: boolean;
+  controls: ReactNode;
+  children?: ReactNode;
+}
+
+export function CvSides({ kind, name, title, left, right, labels, hint, apart, controls, children }: Props) {
+  const { highlight } = useHistory();
+  const [code, setCode] = useState(false);
+  const [pages, setPages] = useState<{ gone?: HTMLElement; new?: HTMLElement }>({});
+  useEffect(() => {
+    if (!highlight || !pages.gone || !pages.new) return;
+    return (apart ? markPages([pages.gone], [pages.new], unitPerLine, phraseChanges) : markPages([pages.gone], [pages.new], unitOfLines)).clear;
+  }, [highlight, apart, pages]);
+  const drawn = (side: 'gone' | 'new') => (page: HTMLElement) => setPages((now) => ({ ...now, [side]: page }));
+  const heading = (side: Side | null, label: string) => (side?.href ? <a href={side.href}>{label}</a> : label);
+  const diff = left?.content === right.content ? <p className="hint">The text is the same on both sides.</p> : <TextDiff before={left?.content ?? ''} after={right.content} isNew={!left} />;
+
+  return (
+    <div className="compare">
+      <header className="compare-bar">
+        <CvSidebarButton />
+        <strong className="compare-title">
+          {name}
+          <small> {title}</small>
+        </strong>
+        <span className="compare-spacer" />
+        {kind === 'cv' && (
+          <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
+            Code
+          </button>
+        )}
+        {controls}
+      </header>
+      {children}
+      <div className="compare-body">
+        {code && kind === 'cv' && (
+          <aside className="compare-code" aria-label="Code">
+            <DiffLegend labels={labels} />
+            {diff}
+          </aside>
+        )}
+        <div className="compare-main">
+          {kind === 'cv' ? (
+            <>
+              <p className="compare-hint">{hint}</p>
+              <div className="compare-columns">
+                <Column which="gone" label={heading(left, labels[0])}>
+                  {left ? <Drawn key={left.key} side={left} onDrawn={drawn('gone')} /> : <p className="compare-empty">This is its first version.</p>}
+                </Column>
+                <Column which="new" label={heading(right, labels[1])}>
+                  <Drawn key={right.key} side={right} onDrawn={drawn('new')} />
+                </Column>
+              </div>
+            </>
+          ) : (
+            <div className="compare-files">
+              <DiffLegend labels={labels} />
+              {diff}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Drawn({ side, onDrawn }: { side: Side; onDrawn: (page: HTMLElement) => void }) {
+  const [source, setSource] = useState<Source | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  // It's made again for another key, so what it's drawn from is read once.
+  const load = useRef(side.load);
+  useEffect(() => {
+    let here = true;
+    load.current().then(
+      (next) => here && setSource(next),
+      (problem: Error) => here && setFailure(problem.message),
+    );
+    return () => {
+      here = false;
+    };
+  }, []);
+  const { svg, error, problems } = useDrawing(source);
+  return (
+    <div className="preview">
+      <div className="preview-box">{svg ? <CvPage svg={svg} title={side.label} onDrawn={onDrawn} /> : <p className="empty">{failure ?? error ?? problems[0]?.message ?? 'Drawing…'}</p>}</div>
+    </div>
+  );
+}
+
+/** What the marks mean between two CVs. */
+export const PAIR_HINT = "Red is wording that only the first one has, and green only the second one. What's in both isn't marked, even in another place.";
+
+/** Two CVs, or two layouts, as they are now. It follows the edits of anyone who has one open. */
+export function CvPairPage({ id, other }: { id: string; other: string }) {
+  const { documents, error, follow } = useLibrary();
+  const find = (which: string | null | undefined) => documents?.find((item) => item.id === which);
+  const [one, two] = [find(id), find(other)];
+  const watched = [...new Set([id, other, one?.layoutId, two?.layoutId].filter(Boolean))].join(' ');
+  useEffect(() => {
+    const stops = watched.split(' ').map(follow);
+    return () => stops.forEach((stop) => stop());
+  }, [watched, follow]);
+
+  if (!documents) return error ? <p className="error">{error}</p> : <p className="hint compare-loading">Loading…</p>;
+  if (!one || !two) return <p className="empty">One of these CVs doesn't exist anymore.</p>;
+  const side = (cv: CvDocument): Side => ({ ...sideNow(cv, cv.name, documents), href: `#/cvs/${cv.id}` });
+  return (
+    <CvSides
+      // A layout has no page, so a CV beside one is compared by its text too.
+      kind={one.kind === 'cv' && two.kind === 'cv' ? 'cv' : 'layout'}
+      name={one.name}
+      title={`compared with ${two.name}`}
+      left={side(one)}
+      right={side(two)}
+      labels={[one.name, two.name]}
+      apart
+      hint={PAIR_HINT}
+      controls={
+        <a className="compare-edit" href={`#${cvComparePath(other, id)}`}>
+          Swap sides
+        </a>
+      }
+    />
+  );
+}

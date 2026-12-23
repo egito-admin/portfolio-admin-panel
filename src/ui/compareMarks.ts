@@ -18,7 +18,9 @@ export const MARK_CSS = `
 /** A block of text as it reads on the page: a paragraph, a heading, a list item, a table cell. */
 interface Unit {
   nodes: Text[];
+  /** The nodes' text, with `gap` between each two. */
   text: string;
+  gap: string;
 }
 
 const SKIP = 'style, script, noscript, template';
@@ -44,13 +46,25 @@ function unitsIn(part: ParentNode): Unit[] {
     if (!parent || !text.data.trim() || parent.closest(SKIP) || !parent.checkVisibility()) continue;
     const block = blockOf(text);
     if (!block) continue;
-    const unit = units.get(block) ?? { nodes: [], text: '' };
+    const unit = units.get(block) ?? { nodes: [], text: '', gap: '' };
     unit.nodes.push(text);
     unit.text += text.data;
     units.set(block, unit);
   }
   return [...units.values()];
 }
+
+/**
+ * A drawn CV's text, as one block: its lines are only where the words happened to fit, so a
+ * word that moved to the next line didn't change.
+ */
+export function unitOfLines(page: ParentNode): Unit[] {
+  const nodes = [...page.querySelectorAll('.tsel')].flatMap((line) => (line.firstChild?.nodeType === Node.TEXT_NODE ? [line.firstChild as Text] : []));
+  return nodes.length ? [{ nodes, text: nodes.map((node) => node.data).join(' '), gap: ' ' }] : [];
+}
+
+/** The same lines, each on its own, for two different CVs (phraseChanges). */
+export const unitPerLine = (page: ParentNode): Unit[] => unitOfLines(page).flatMap(({ nodes }) => nodes.map((node) => ({ nodes: [node], text: node.data, gap: '' })));
 
 /** The ranges for a unit's spans, one per text node they touch, so none runs across another block. */
 function rangesFor(unit: Unit, spans: Span[]): Range[] {
@@ -66,7 +80,7 @@ function rangesFor(unit: Unit, spans: Span[]): Range[] {
         range.setEnd(node, to - at);
         ranges.push(range);
       }
-      at += node.data.length;
+      at += node.data.length + unit.gap.length;
     }
   }
   return ranges;
@@ -77,10 +91,10 @@ function rangesFor(unit: Unit, spans: Span[]): Range[] {
  * after side. Each document keeps its own highlights (the write-up's frame has its own),
  * so the ranges are sorted by window. Returns whether anything was marked, and a way to clear.
  */
-export function markPages(before: ParentNode[], after: ParentNode[]): { marked: boolean; clear: () => void } {
-  const a = before.flatMap(unitsIn);
-  const b = after.flatMap(unitsIn);
-  const changes = textChanges(
+export function markPages(before: ParentNode[], after: ParentNode[], read = unitsIn, changesOf = textChanges): { marked: boolean; clear: () => void } {
+  const a = before.flatMap(read);
+  const b = after.flatMap(read);
+  const changes = changesOf(
     a.map((unit) => unit.text),
     b.map((unit) => unit.text),
   );

@@ -4,6 +4,7 @@
  * files from anyone else, and this page isn't shown to them.
  */
 import { useEffect, useRef, useState } from 'react';
+import { cvLabel, cvVersions, putCv } from '../content/cvs.ts';
 import { toWebp } from '../content/images.ts';
 import { BANNER_PATH, CVS_PATH, SITE_PATH, THEME_PATH } from '../content/paths.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -188,19 +189,15 @@ function Cvs() {
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   if (!cvs) return null;
-  const versions = ws.schema?.cvVersions ?? Object.keys(cvs);
-  const label = (version: string) => (version === 'general' ? 'General' : ws.schema?.roles.find((role) => role.id === version)?.label ?? version);
+  const versions = cvVersions(ws.schema, cvs);
 
   const onFile = async (version: string, file: File | undefined) => {
     if (!file) return;
     setProblem(null);
     if (file.type !== 'application/pdf') return setProblem('CVs have to be PDF.');
-    // Keeps the file name a version already has, so its address stays the same.
-    const name = cvs[version]?.replace(/^\//, '') ?? (version === 'general' ? 'Roger_Egito_CV.pdf' : `Roger_Egito_CV_${label(version)}.pdf`);
     setBusy(version);
     try {
-      await ws.upload(`public/${name}`, file, 'application/pdf');
-      if (cvs[version] !== `/${name}`) await save({ ...cvs, [version]: `/${name}` });
+      await putCv(ws, version, file);
     } catch (failure) {
       setProblem((failure as Error).message);
     } finally {
@@ -211,13 +208,15 @@ function Cvs() {
   return (
     <details className="panel" data-field="cvs">
       <summary>CVs</summary>
-      <p className="hint">A role page serves its own CV, and falls back to the general one when it has none.</p>
+      <p className="hint">
+        A role page serves its own CV, and falls back to the general one when it has none. To write one, open <a href="#/cvs">CVs</a>.
+      </p>
       {(error || problem) && <p className="error">{error ?? problem}</p>}
       <ul className="plain-list">
         {versions.map((version) => (
           <li key={version}>
             <span>
-              <strong>{label(version)}</strong> <small>{cvs[version] ?? 'none, uses the general CV'}</small>
+              <strong>{cvLabel(ws.schema, version)}</strong> <small>{cvs[version] ?? 'none, uses the general CV'}</small>
             </span>
             <span className="row">
               <label className="upload">

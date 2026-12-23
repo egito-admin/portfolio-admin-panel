@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Version } from '../src/api.ts';
-import { filesOf, firstPart, historyPath, historyRoute, versionSide } from '../src/content/history.ts';
+import { filesOf, firstPart, historyPath, historyRoute, versionSide, cvComparePath, cvCompareRoute, cvHistoryPath, cvHistoryRoute } from '../src/content/history.ts';
 
 const sha = 'a'.repeat(40);
 const parent = 'b'.repeat(40);
@@ -70,4 +70,13 @@ describe('a side of a version', () => {
     expect(await after.urlOf('src/content/games/destrua/boot.webp')).toBeNull();
     expect(await after.urlOf('src/content/games/destrua.webp')).toBe('rest:src/content/games/destrua.webp');
   });
+});
+
+it("a CV's comparison has its own address, and nothing else reads as one", () => {
+  const id = '3d05667d-2e30-4d44-9a37-103700c17d84';
+  for (const which of [id, 'original']) expect(cvHistoryRoute(cvHistoryPath(id, which))).toEqual({ id, which });
+  expect(cvCompareRoute(cvComparePath(id, id.replace('3', '4')))).toEqual({ id, other: id.replace('3', '4') });
+  for (const other of [`/cvs/${id}`, cvHistoryPath(id, id), `/cvs/${id}/compare/x`]) expect(cvCompareRoute(other)).toBeNull();
+  expect(cvHistoryRoute(cvComparePath(id, id))).toBeNull();
+  for (const other of [`/cvs/${id}`, `/cvs/${id}/history`, `/cvs/${id}/history/x`, `/history/${id}/code`]) expect(cvHistoryRoute(other)).toBeNull();
 });

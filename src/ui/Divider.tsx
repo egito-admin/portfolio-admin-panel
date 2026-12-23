@@ -1,0 +1,72 @@
+/**
+ * The line between two parts of a page, dragged left or right to resize them. The arrow keys
+ * move it too, and a double click puts it back. The size is a CSS variable on an element
+ * around both parts. A drag sets it there directly, so the page doesn't draw itself again on
+ * each move, and only where it ends is reported.
+ */
+import { useRef, type PointerEvent } from 'react';
+
+interface Props {
+  label: string;
+  className?: string;
+  /** The element that holds the variable, by its selector. */
+  within: string;
+  variable: string;
+  value: number;
+  /** What a double click puts back. */
+  initial: number;
+  limits: [least: number, most: number];
+  /** How far an arrow key moves it. */
+  step: number;
+  /** The size that puts the line at `x`, in that element. */
+  sizeAt: (x: number, around: HTMLElement) => number;
+  css: (value: number) => string;
+  onChange: (value: number) => void;
+}
+
+export function Divider({ label, className = '', within, variable, value, initial, limits: [least, most], step, sizeAt, css, onChange }: Props) {
+  /** How far from the middle of the line it was grabbed, so it doesn't jump, and where it is now. */
+  const drag = useRef<{ off: number; value: number } | null>(null);
+  const keep = (next: number) => Math.min(most, Math.max(least, next));
+
+  const move = (event: PointerEvent<HTMLElement>) => {
+    if (!drag.current) return;
+    const around = event.currentTarget.closest<HTMLElement>(within)!;
+    drag.current.value = keep(sizeAt(event.clientX - drag.current.off, around));
+    around.style.setProperty(variable, css(drag.current.value));
+  };
+  const drop = () => {
+    if (drag.current && drag.current.value !== value) onChange(drag.current.value);
+    drag.current = null;
+  };
+
+  return (
+    <div
+      className={`divider ${className}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuenow={Math.round((100 * (value - least)) / (most - least))}
+      title="Drag to resize. Double-click to put it back."
+      tabIndex={0}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        // Or the drag would select text.
+        event.preventDefault();
+        const { left, width } = event.currentTarget.getBoundingClientRect();
+        drag.current = { off: event.clientX - (left + width / 2), value };
+        // The moves keep coming here over the page's frame too.
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={move}
+      onLostPointerCapture={drop}
+      onDoubleClick={() => onChange(initial)}
+      onKeyDown={(event) => {
+        const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (!way) return;
+        event.preventDefault();
+        onChange(keep(value + way * step));
+      }}
+    />
+  );
+}

@@ -11,7 +11,8 @@
  * review and publishing like any edit.
  *
  * In a game's editor the icon opens only that game's commits, and a commit opens its
- * comparison straight away.
+ * comparison straight away. A CV's versions aren't commits, so they have a drawer and a
+ * comparison of their own (CvHistory.tsx), made of the pieces here.
  */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { loadHistory, loadVersion, type Against, type History, type HistoryEntry, type Version, type VersionFile } from '../api.ts';
@@ -29,10 +30,12 @@ import type { PreviewMode } from './Preview.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 interface HistoryState {
-  /** Whether the drawer is open, and for which game (null for the whole site). */
+  /** Whether the drawer is open, and for which game or CV (null for the whole site). */
   open: boolean;
   slug: string | null;
+  cv: string | null;
   show: (slug: string | null) => void;
+  showCv: (id: string) => void;
   hide: () => void;
   /** The commits the drawer listed last, so a comparison can name its commit. */
   entries: HistoryEntry[];
@@ -45,11 +48,11 @@ interface HistoryState {
 const HistoryContext = createContext<HistoryState | null>(null);
 
 export function HistoryProvider({ children }: { children: ReactNode }) {
-  const [drawer, setDrawer] = useState<{ open: boolean; slug: string | null }>({ open: false, slug: null });
+  const [drawer, setDrawer] = useState<{ open: boolean; slug: string | null; cv: string | null }>({ open: false, slug: null, cv: null });
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [highlight, setHighlight] = useState(true);
   const state = useMemo<HistoryState>(
-    () => ({ ...drawer, show: (slug) => setDrawer({ open: true, slug }), hide: () => setDrawer((now) => ({ ...now, open: false })), entries, setEntries, highlight, setHighlight }),
+    () => ({ ...drawer, show: (slug) => setDrawer({ open: true, slug, cv: null }), showCv: (cv) => setDrawer({ open: true, slug: null, cv }), hide: () => setDrawer((now) => ({ ...now, open: false })), entries, setEntries, highlight, setHighlight }),
     [drawer, entries, highlight],
   );
   return <HistoryContext.Provider value={state}>{children}</HistoryContext.Provider>;
@@ -70,18 +73,19 @@ function HistoryIcon() {
   );
 }
 
-/** The bar's history button: the whole site's commits, or one game's in its editor. */
-export function HistoryButton({ slug = null }: { slug?: string | null }) {
+/** The bar's history button: the whole site's commits, or one game's or one CV's in its editor. */
+export function HistoryButton({ slug = null, cv = null }: { slug?: string | null; cv?: string | null }) {
   const history = useHistory();
-  const on = history.open && history.slug === slug;
+  const on = history.open && history.slug === slug && history.cv === cv;
+  const label = slug ? "This game's version history" : cv ? 'Its version history' : 'Version history';
   return (
     <button
       type="button"
       className={`icon-button${on ? ' on' : ''}`}
       aria-pressed={on}
-      aria-label={slug ? "This game's version history" : 'Version history'}
-      title={slug ? "This game's version history" : 'Version history'}
-      onClick={() => (on ? history.hide() : history.show(slug))}
+      aria-label={label}
+      title={label}
+      onClick={() => (on ? history.hide() : cv ? history.showCv(cv) : history.show(slug))}
     >
       <HistoryIcon />
     </button>
@@ -96,7 +100,67 @@ function authorColor(name: string) {
   return AUTHOR_COLORS[hash % AUTHOR_COLORS.length];
 }
 
-/** The drawer on the right: the commits by month, each opening to what it changed. */
+/** The drawer itself, on the right of the page. */
+export function HistoryPanel({ title, children }: { title: string; children: ReactNode }) {
+  const history = useHistory();
+  return (
+    <aside className="history-drawer" aria-label="Version history">
+      <header>
+        <strong>{title}</strong>
+        <button type="button" className="close" aria-label="Close the history" onClick={history.hide}>
+          ✕
+        </button>
+      </header>
+      {children}
+      <label className="history-highlight">
+        <input type="checkbox" checked={history.highlight} onChange={(event) => history.setHighlight(event.target.checked)} />
+        Highlight changes
+      </label>
+    </aside>
+  );
+}
+
+/** Versions under their months' headings, newest first. `children` draws one, as a list item. */
+export function HistoryMonths<T extends { date: string }>({ entries, children }: { entries: T[]; children: (entry: T) => ReactNode }) {
+  return byMonth(entries).map((group) => (
+    <section key={group.month} className="history-month">
+      <h3>{group.month}</h3>
+      <ol className="history-entries">{group.entries.map(children)}</ol>
+    </section>
+  ));
+}
+
+/** What the drawer says about a version: when, what, and who. */
+export function HistoryText({ date, current, message, authors }: { date: string; current: boolean; message?: string; authors: string[] }) {
+  return (
+    <>
+      <strong>{versionTime(date)}</strong>
+      {current && <em>Current version</em>}
+      {message && <span className="history-message">{message}</span>}
+      {authors.map((author) => (
+        <span key={author} className="history-author">
+          <span className="history-dot" style={{ background: authorColor(author) }} />
+          {author}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** Which two versions a comparison shows, as buttons in its bar. */
+export function CompareModes<Mode extends string>({ label, modes, value, onChange }: { label: string; modes: { value: Mode; label: string }[]; value: Mode; onChange: (mode: Mode) => void }) {
+  return (
+    <div className="preview-modes compare-modes" role="radiogroup" aria-label={label}>
+      {modes.map((option) => (
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} className={value === option.value ? 'on' : ''} onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The site's drawer: the commits by month, each opening to what it changed. */
 export function HistoryDrawer({ hash }: { hash: string }) {
   const ws = useWorkspace();
   const history = useHistory();
@@ -129,13 +193,7 @@ export function HistoryDrawer({ hash }: { hash: string }) {
   const olderUrl = list && `https://github.com/${REPO}/commits/${list.branch}${slug ? `/${pagePath(slug)}` : ''}`;
 
   return (
-    <aside className="history-drawer" aria-label="Version history">
-      <header>
-        <strong>{slug ? `History of ${titleOf(slug)}` : 'Version history'}</strong>
-        <button type="button" className="close" aria-label="Close the history" onClick={history.hide}>
-          ✕
-        </button>
-      </header>
+    <HistoryPanel title={slug ? `History of ${titleOf(slug)}` : 'Version history'}>
       {slug && (
         <button type="button" className="small ghost" onClick={() => history.show(null)}>
           Every change to the site
@@ -148,71 +206,52 @@ export function HistoryDrawer({ hash }: { hash: string }) {
       ) : list.entries.length === 0 ? (
         <p className="hint">No commits yet.</p>
       ) : (
-        byMonth(list.entries).map((group) => (
-          <section key={group.month} className="history-month">
-            <h3>{group.month}</h3>
-            <ol className="history-entries">
-              {group.entries.map((entry) => {
-                const open = expanded === entry.sha;
-                const current = hash.startsWith(`/history/${entry.sha}/`);
-                const first = slug ? ({ kind: 'game', slug } as const) : firstPart(entry.touched);
-                const body = (
-                  <>
-                    <strong>{versionTime(entry.date)}</strong>
-                    {entry === list.entries[0] && <em>Current version</em>}
-                    <span className="history-message">{entry.message.split('\n')[0]}</span>
-                    <span className="history-author">
-                      <span className="history-dot" style={{ background: authorColor(entry.author) }} />
-                      {entry.author}
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={entry.sha} className={current ? 'current' : ''}>
-                    <div className="history-row">
-                      {!slug && entry.touched ? (
-                        <button type="button" className={`history-chevron${open ? ' open' : ''}`} aria-expanded={open} aria-label="What this version changed" onClick={() => setExpanded(open ? null : entry.sha)}>
-                          ›
-                        </button>
-                      ) : (
-                        <span className="history-chevron" />
-                      )}
-                      {first ? (
-                        // Opens the version's first part, and lists the rest under it, like Docs' named versions.
-                        <a className="history-entry" href={`#${historyPath(entry.sha, first)}`} title={entry.message} onClick={() => !slug && setExpanded(entry.sha)}>
-                          {body}
-                        </a>
-                      ) : (
-                        <div className="history-entry">{body}</div>
-                      )}
-                    </div>
-                    {open && entry.touched && (
-                      <ul className="history-parts">
-                        {entry.touched.settings && <li>{link(entry.sha, { kind: 'settings' }, 'Site settings')}</li>}
-                        {entry.touched.games.length > 0 && (
-                          <li>
-                            <span>Game posts</span>
-                            <ul>
-                              {entry.touched.games.map((game) => (
-                                <li key={game}>{link(entry.sha, { kind: 'game', slug: game }, titleOf(game))}</li>
-                              ))}
-                            </ul>
-                          </li>
-                        )}
-                        {entry.touched.code && <li>{link(entry.sha, { kind: 'code' }, 'Code')}</li>}
-                      </ul>
+        <HistoryMonths entries={list.entries}>
+          {(entry) => {
+            const open = expanded === entry.sha;
+            const current = hash.startsWith(`/history/${entry.sha}/`);
+            const first = slug ? ({ kind: 'game', slug } as const) : firstPart(entry.touched);
+            const body = <HistoryText date={entry.date} current={entry === list.entries[0]} message={entry.message.split('\n')[0]} authors={[entry.author]} />;
+            return (
+              <li key={entry.sha} className={current ? 'current' : ''}>
+                <div className="history-row">
+                  {!slug && entry.touched ? (
+                    <button type="button" className={`history-chevron${open ? ' open' : ''}`} aria-expanded={open} aria-label="What this version changed" onClick={() => setExpanded(open ? null : entry.sha)}>
+                      ›
+                    </button>
+                  ) : (
+                    <span className="history-chevron" />
+                  )}
+                  {first ? (
+                    // Opens the version's first part, and lists the rest under it, like Docs' named versions.
+                    <a className="history-entry" href={`#${historyPath(entry.sha, first)}`} title={entry.message} onClick={() => !slug && setExpanded(entry.sha)}>
+                      {body}
+                    </a>
+                  ) : (
+                    <div className="history-entry">{body}</div>
+                  )}
+                </div>
+                {open && entry.touched && (
+                  <ul className="history-parts">
+                    {entry.touched.settings && <li>{link(entry.sha, { kind: 'settings' }, 'Site settings')}</li>}
+                    {entry.touched.games.length > 0 && (
+                      <li>
+                        <span>Game posts</span>
+                        <ul>
+                          {entry.touched.games.map((game) => (
+                            <li key={game}>{link(entry.sha, { kind: 'game', slug: game }, titleOf(game))}</li>
+                          ))}
+                        </ul>
+                      </li>
                     )}
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        ))
+                    {entry.touched.code && <li>{link(entry.sha, { kind: 'code' }, 'Code')}</li>}
+                  </ul>
+                )}
+              </li>
+            );
+          }}
+        </HistoryMonths>
       )}
-      <label className="history-highlight">
-        <input type="checkbox" checked={history.highlight} onChange={(event) => history.setHighlight(event.target.checked)} />
-        Highlight changes
-      </label>
       {list?.more && olderUrl && (
         <p className="hint">
           Only the latest {list.entries.length} are listed.{' '}
@@ -222,7 +261,7 @@ export function HistoryDrawer({ hash }: { hash: string }) {
           .
         </p>
       )}
-    </aside>
+    </HistoryPanel>
   );
 }
 
@@ -287,6 +326,11 @@ export function DiffLegend({ labels }: { labels: [string, string] }) {
 const MODES: { value: Against; label: string }[] = [
   { value: 'head', label: 'Compared with now' },
   { value: 'parent', label: "Only this commit's changes" },
+];
+
+const WIDTHS: { value: PreviewMode; label: string }[] = [
+  { value: 'desktop', label: 'Desktop' },
+  { value: 'phone', label: 'Phone' },
 ];
 
 /** One commit's part (site settings, a game post, or the code), compared then and now, or before and after. */
@@ -381,21 +425,9 @@ export function HistoryComparePage({ sha, part }: { sha: string; part: Part }) {
           <small> in “{message}”</small>
         </strong>
         <span className="compare-spacer" />
-        <div className="preview-modes compare-modes" role="radiogroup" aria-label="Compare">
-          {MODES.map((option) => (
-            <button key={option.value} type="button" role="radio" aria-checked={against === option.value} className={against === option.value ? 'on' : ''} onClick={() => setAgainst(option.value)}>
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <CompareModes label="Compare" modes={MODES} value={against} onChange={setAgainst} />
         {part.kind === 'game' && (
-          <div className="preview-modes compare-modes" role="radiogroup" aria-label="Page width">
-            {(['desktop', 'phone'] as const).map((option) => (
-              <button key={option} type="button" role="radio" aria-checked={mode === option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
-                {option === 'desktop' ? 'Desktop' : 'Phone'}
-              </button>
-            ))}
-          </div>
+          <CompareModes label="Page width" modes={WIDTHS} value={mode} onChange={setMode} />
         )}
         {part.kind !== 'code' && (
           <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>

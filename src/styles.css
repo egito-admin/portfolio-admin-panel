@@ -90,6 +90,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .topbar nav a:hover { color: var(--text); }
 .topbar nav a.active { border-bottom-color: var(--accent); color: var(--text); }
 .bar-actions { display: flex; gap: 0.4rem; align-items: center; }
+.bar-actions button { white-space: nowrap; }
 .bar-actions:empty { display: none; }
 .bar-actions button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .help-button { width: 2rem; padding: 0.3em 0; border-radius: 999px; color: var(--muted); }
@@ -108,8 +109,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 
 /* A game's editor has its own bar in place of that one (GameEditor.tsx). */
 .editor-topbar .back-button { flex: none; width: 2.1rem; height: 2.1rem; padding: 0; border: 0; background: none; font-size: 1.2rem; }
-.editor-topbar .editing { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.editor-topbar .editing small { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.06em; }
+.editor-topbar .editing { display: flex; flex: 0 1000 auto; flex-direction: column; min-width: 0; line-height: 1.2; }
+.editor-topbar .editing small { overflow: hidden; font-size: 0.75em; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.06em; }
 .editor-topbar .editing strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor-main-area { padding: 0; }
 .editor:not(.narrow) { padding: 1rem 1.25rem; }
@@ -267,6 +268,11 @@ main { padding: 1.25rem; }
   border: 1px solid #2c3445; border-radius: 10px; background: #171a20;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
 }
+/* The actions on something in a list, at the mouse (Menu.tsx). */
+.context-menu { position: fixed; z-index: 30; min-width: 13rem; max-height: calc(100dvh - 16px); overflow: auto; padding: 0.3rem; border: 1px solid #2c3445; border-radius: 10px; background: #171a20; box-shadow: 0 10px 30px rgb(0 0 0 / 0.55); outline: none; }
+.context-menu button { display: block; width: 100%; padding: 0.45em 0.8em; border: 0; border-radius: 6px; background: none; text-align: left; }
+.context-menu button:hover, .context-menu button:focus-visible { background: rgb(255 255 255 / 0.08); outline: none; }
+.context-menu hr { margin: 0.3rem 0.4rem; border: 0; border-top: 1px solid var(--line); }
 .popover.sheet { left: 0; right: 0; bottom: 0; max-height: 75dvh; border-radius: 14px 14px 0 0; padding-bottom: calc(0.8rem + env(safe-area-inset-bottom)); }
 .popover > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.3rem; }
 .popover > header strong { color: var(--muted); font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -623,3 +629,205 @@ main:has(> .analytics) { padding: 0; }
 .editor.narrow .visual-toolbar { position: static; padding: 0 0 0.4rem; }
 .editor.narrow .visual-scroll { flex: 1; min-height: 0; overflow: auto; }
 .editor.narrow .visual-page { border-radius: 6px; }
+
+/* The CV library (CvsPage.tsx) and its forms. */
+.modal.wide { width: min(72rem, 100%); }
+.modal .field textarea { width: 100%; }
+.check-field { display: flex; gap: 0.5rem; align-items: center; margin: 0.75rem 0; cursor: pointer; }
+.check-field input { flex: none; width: auto; min-height: 0; }
+.cv-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.cv-tools input[type='search'] { flex: 1 1 14rem; width: auto; }
+.cv-kinds { margin: 0.4rem 0 0; }
+.cv-kinds button { padding: 0.45rem 1.2rem; font-weight: 600; }
+.cv-kinds button.on small { color: inherit; }
+.cv-put-away { display: flex; gap: 0.4rem; margin-left: auto; }
+.cv-folder-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
+.cv-folder-bar nav { margin-right: auto; overflow-wrap: anywhere; }
+.cvs-page .drop { border-style: dashed; border-color: var(--accent); }
+.cvs-page .drop.over { border-style: solid; background: rgb(120 169 255 / 0.3); }
+.cv-tags { margin-top: 0.6rem; }
+.cvs-page .chip { display: inline-flex; gap: 0.4em; align-items: center; padding: 0.3em 0.75em; }
+/* The table (CvList.tsx). A whole row opens its CV: the link in it covers the row. */
+.cv-table { width: 100%; margin-top: 0.9rem; border-spacing: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.cv-table th { padding: 0.35rem 0.2rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.85em; font-weight: 600; text-align: left; white-space: nowrap; }
+.cv-table th button { padding: 0.25em 0.5em; color: inherit; font-weight: inherit; }
+.cv-table th[aria-sort] button { color: var(--text); }
+.cv-table th:first-child { padding-left: 0.5rem; }
+.cv-table td { padding: 0.65rem 0.7rem; border-bottom: 1px solid var(--line); font-size: 0.92em; }
+.cv-table tbody tr { position: relative; }
+.cv-table tbody tr:last-child td { border-bottom: 0; }
+.cv-table tbody tr:hover { background: rgb(255 255 255 / 0.04); }
+.cv-table tr[draggable='true'] { cursor: grab; }
+.cv-table tr.dragging { opacity: 0.4; }
+.cv-table tr.drop { outline: 1px dashed var(--accent); outline-offset: -2px; }
+.cv-table tr.drop.over { outline-style: solid; }
+.cv-table td small { display: block; color: var(--muted); }
+.cv-table td:is([data-label='Category'], [data-label='Edited'], [data-label='Created']) { white-space: nowrap; }
+.cv-table .none, .cv-wide { color: var(--muted); }
+.cv-table .cv-name { min-width: 14rem; font-size: 1em; }
+.cv-name > div { display: flex; gap: 0.75rem; align-items: center; }
+.cv-icon { flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--accent); }
+.cv-icon .tag-glyph { width: 1.15rem; height: 1.15rem; }
+.cv-icon.folder { border-color: transparent; background: none; }
+.cv-icon.on { border-color: var(--accent); }
+.cv-open { padding: 0; border: 0; background: none; color: var(--text); font-weight: 600; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+.cv-open:hover:not(:disabled) { background: none; }
+.cv-open::after { content: ''; position: absolute; inset: 0; }
+.cv-open:focus-visible { outline: 0; }
+.cv-open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cv-more { width: 1%; }
+.cv-more .icon-button { position: relative; z-index: 1; }
+.cv-sort { display: none; gap: 0.5rem; align-items: center; margin-top: 0.9rem; color: var(--muted); }
+.cv-sort select { width: auto; }
+/* With no room for columns, each CV is a card with its name on top and the rest labeled below. */
+.cvs-page { container-type: inline-size; }
+@container (max-width: 46rem) {
+  .cv-sort { display: flex; }
+  .cv-table thead { display: none; }
+  .cv-table, .cv-table tbody { display: block; border: 0; background: none; }
+  .cv-table tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.6rem 0.8rem; margin: 0.5rem 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .cv-table tbody td { padding: 0; border: 0; }
+  .cv-table .cv-name { grid-column: 1 / -1; min-width: 0; padding-right: 2.6rem; }
+  .cv-table td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.85em; }
+  .cv-table .cv-wide { grid-column: 1 / -1; }
+  .cv-table .cv-more { position: absolute; top: 0.8rem; right: 0.7rem; width: auto; }
+}
+/* The list of CVs beside an open one (CvSidebar.tsx), on the left like the history on the right. */
+:root { --cvs-width: min(17rem, 88vw); }
+.cv-sidebar-button { flex: none; }
+.cv-sidebar { position: fixed; top: var(--bar-height); bottom: 0; left: 0; z-index: 20; display: flex; flex-direction: column; gap: 0.6rem; width: var(--cvs-width); overflow: auto; padding: 0.5rem 0.7rem 1rem; border-right: 1px solid var(--line); background: var(--panel); }
+.cv-sidebar > * { flex: none; }
+.cv-sidebar > header { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.2rem 0; }
+.cv-sidebar .close { padding: 0.1em 0.5em; border: 0; background: none; color: var(--muted); }
+.cv-sidebar .mode-switch button { flex: 1; }
+.cv-sidebar .hint { margin: 0; }
+.cv-side-list, .cv-side-list ul { margin: 0; padding: 0; list-style: none; }
+.cv-side-list ul { padding-left: 1rem; }
+.cv-side-row { display: flex; gap: 0.5rem; align-items: center; width: 100%; padding: 0.35rem 0.5rem; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 0.92em; text-align: left; text-decoration: none; }
+.cv-side-row > span:not([class]) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cv-side-row .tag-glyph { color: var(--accent); }
+.cv-side-row:is(a, button):hover:not(:disabled) { background: rgb(255 255 255 / 0.06); color: var(--text); }
+.cv-side-row.on { background: rgb(120 169 255 / 0.18); }
+.cv-side-folder { gap: 0.4rem; padding-left: 0.1rem; color: var(--muted); font-weight: 600; }
+.cv-side-folder .history-chevron { display: grid; place-items: center; width: 1rem; height: 1rem; margin: 0; }
+.cv-side-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 999px; background: var(--tone); }
+.cv-side-dot.gone { --tone: #ff6b6b; }
+.cv-side-dot.new { --tone: #42be65; }
+.compare-side > h2 a { color: inherit; }
+@media (min-width: 900px) {
+  .shell.cvs-open :is(.cv-editor, .compare), .shell.cvs-open > :is(.banner-warning, .notice-bar) { margin-left: var(--cvs-width); }
+}
+/* With the history open too there isn't room for both beside the page, so this one goes over it. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .shell.cvs-open.history-open :is(.cv-editor, .compare) { margin-left: 0; }
+}
+.cv-categories { display: grid; gap: 0.5rem; margin: 0.8rem 0; padding: 0; list-style: none; }
+.cv-categories .row { display: flex; gap: 0.5rem; align-items: center; }
+.cv-categories .row input { flex: 1; min-width: 0; }
+.cv-categories .icon-picker { margin-top: 0.5rem; }
+.editor-topbar .editing small span + span { margin-left: 1.6em; }
+.cv-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.25rem; }
+.cv-badge { padding: 0.05em 0.6em; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 0.8em; }
+.cv-badge.site { background: rgb(66 190 101 / 0.16); color: var(--ok); }
+.cv-badge.behind { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.cv-badge.sent { background: rgb(120 169 255 / 0.18); color: #a6c8ff; }
+
+/* The CV editor (CvEditor.tsx), on the game editor's own layout. */
+.cv-back { display: grid; place-items: center; color: var(--text); text-decoration: none; }
+.cv-notices { grid-column: 1 / -1; display: grid; gap: 0.4rem; margin-bottom: 0.6rem; }
+.cv-notices .notice-bar { border-radius: var(--radius); }
+.cv-notices .error { margin: 0; }
+.save-state button { margin-left: 0.5rem; }
+.cv-page-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.4rem; font-size: 0.9em; }
+.cv-page-bar select { width: auto; }
+.cv-zoom { display: flex; gap: 0.3rem; margin-left: auto; }
+.cv-zoom button { padding: 0.15em 0.6em; font-size: 0.9em; }
+.cv-zoom button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.cv-box { container-type: size; overflow: auto; }
+.cv-page { --shape: 210 / 297; position: relative; aspect-ratio: var(--shape); background: #fff; }
+.cv-page.whole { width: min(100cqw, 100cqh * var(--shape)); margin: 0 auto; }
+.cv-page iframe { display: block; width: 100%; height: 100%; border: 0; }
+.cv-page-break { position: absolute; right: 0; left: 0; padding: 0.1rem 0.6rem; border-top: 2px dashed var(--danger); color: #b00020; font-size: 0.8rem; font-weight: 600; pointer-events: none; }
+.cv-side-panel { overflow: auto; }
+.cv-checks { margin: 0; padding: 0; list-style: none; }
+.cv-checks li { display: flex; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.cv-checks p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.9em; }
+.cv-check-mark { flex: none; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: rgb(66 190 101 / 0.18); color: var(--ok); font-size: 0.85em; font-weight: 700; }
+.cv-checks .warn .cv-check-mark { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.cv-checks .block .cv-check-mark { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+.note-form { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0.2rem 0 0.7rem; }
+.note-form textarea, .note-form input { flex: 1; width: auto; }
+.cv-note { margin: 0.5rem 0; padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--raised); }
+.cv-note.done { opacity: 0.6; }
+.cv-note p { margin: 0.2rem 0 0.3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-note small { color: var(--muted); }
+.cv-answer { margin: 0.4rem 0 0.4rem 0.6rem; padding-left: 0.6rem; border-left: 2px solid var(--line); }
+.cv-editor.narrow .cv-notices { margin: 0; }
+.cv-editor.narrow .editor-tabs { gap: 0.3rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cv-editor.narrow .editor-tabs button { flex: 1 0 auto; padding: 0 0.6rem; font-size: 0.85rem; white-space: nowrap; }
+/* On a computer, one half can have the whole width. The text stays loaded, so nothing typed or undone is lost. */
+/* Exactly as tall as the window, so the whole page can be seen and only the text and the page scroll. */
+.cv-editor:not(.narrow) { grid-template: auto minmax(0, 1fr) / minmax(0, calc(var(--split) - 0.625rem)) 1.25rem minmax(0, 1fr); gap: 0; height: max(26rem, calc(100dvh - var(--bar-height))); }
+.cv-editor:not(.narrow) > :is(.editor-main, .divider, .editor-preview) { grid-row: 2; align-self: stretch; }
+.cv-editor :is(.editor-main, .editor-preview, .body-editor) { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cv-editor :is(.body-editor, .code-editor, .cv-box, .cv-side-panel) { flex: 1; min-height: 0; height: auto; }
+.cv-editor .editor-preview, .cv-editor .body-editor .toolbar { position: static; }
+.cv-editor .body-editor .toolbar { padding-top: 0; }
+.cv-editor .problems { flex: none; max-height: 22%; overflow: auto; }
+/* The line between two parts (Divider.tsx). It's easier to grab than to see. */
+.divider { display: grid; justify-content: center; cursor: col-resize; touch-action: none; }
+.divider::before { content: ''; width: 1px; background: var(--line); }
+.divider:is(:hover, :active, :focus-visible)::before { width: 3px; border-radius: 3px; background: var(--accent); }
+.divider:focus-visible { outline: 0; }
+.cv-sidebar-divider { position: fixed; top: var(--bar-height); bottom: 0; left: calc(var(--cvs-width) - 0.4rem); z-index: 21; width: 0.75rem; }
+.cv-editor.show-text-only, .cv-editor.show-page-only { grid-template-columns: minmax(0, 1fr); }
+.cv-editor:is(.show-text-only, .show-page-only) .divider { display: none; }
+.cv-editor.show-text-only .editor-preview, .cv-editor.show-page-only .editor-main { display: none; }
+.cv-peers { display: flex; gap: 0.3rem; }
+.cv-peers button { width: 2rem; height: 2rem; padding: 0; border-width: 2px; border-radius: 999px; font-weight: 700; }
+.cv-look .row { display: flex; gap: 0.6rem; align-items: center; margin: 0.6rem 0; }
+.cv-look .check-field { margin: 0.4rem 0; }
+.cv-outline { max-height: 50vh; margin: 0.5rem 0 0; padding: 0; overflow: auto; list-style: none; }
+.cv-outline button { width: 100%; text-align: left; }
+.cv-fix { margin-left: 0.4rem; border-color: var(--accent); color: var(--text); }
+.cv-files { margin: 0.5rem 0; padding: 0; list-style: none; }
+.cv-files li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.cv-files .row { flex-wrap: wrap; }
+.cv-file-text { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 14px; }
+.cv-quote { display: block; width: 100%; margin: 0 0 0.4rem; padding: 0.1rem 0 0.1rem 0.6rem; border: 0; border-left: 3px solid var(--warn); border-radius: 0; background: none; color: var(--muted); font-size: 0.9em; text-align: left; overflow-wrap: anywhere; }
+.cv-note.active { outline: 2px solid var(--warn); }
+.cv-comment { background: rgb(255 213 77 / 0.16); border-bottom: 1px solid rgb(255 213 77 / 0.7); }
+.cv-comment.active { background: rgb(255 213 77 / 0.36); }
+.cm-tooltip.cv-comment-offer { border: 0; background: none; }
+.cv-comment-offer button { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); opacity: 0.45; animation: cv-offer 0.15s; }
+.cv-comment-offer button:is(:hover, :focus-visible) { background: var(--raised); opacity: 1; }
+.cv-comment-offer svg { width: 0.95rem; height: 0.95rem; }
+@keyframes cv-offer { from { opacity: 0; } }
+/* A margin for that symbol, so it's never over the words. */
+.cv-text .cm-content { padding-right: 1.9rem; }
+.cv-comment-sign { padding: 0 0.15rem; color: #ffd54d; cursor: pointer; }
+/* Someone else's cursor (cv/cursors.ts): a line, a tip that says whose, and their name while they move. */
+.cv-caret { position: relative; border-left: 2px solid var(--who); margin: 0 -1px; }
+.cv-caret::before { content: ''; position: absolute; top: -3px; left: -4px; width: 6px; height: 6px; border-radius: 50%; background: var(--who); }
+.cv-caret > span { position: absolute; z-index: 5; bottom: 100%; left: -2px; padding: 0 0.4em; border-radius: 4px 4px 4px 0; background: var(--who); color: #111; font: 600 11px/1.5 system-ui, sans-serif; white-space: nowrap; pointer-events: none; animation: cv-name 3s forwards; }
+.cm-line:first-child .cv-caret > span { top: 100%; bottom: auto; border-radius: 0 4px 4px 4px; }
+@keyframes cv-name { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.cv-help { max-width: 24rem; padding: 0.4rem 0.6rem; }
+.cv-help p { margin: 0 0 0.2rem; }
+.cv-help small { color: var(--muted); }
+.cv-text .cm-panels { border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.cv-text .cm-search { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; padding: 0.4rem 2rem 0.4rem 0.5rem; font-size: 0.9rem; }
+.cv-text .cm-search br { flex-basis: 100%; }
+.cv-text .cm-search input.cm-textfield { flex: 1 1 8rem; width: auto; margin: 0; padding: 0.3em 0.5em; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--text); font: inherit; }
+.cv-text .cm-search button { margin: 0; padding: 0.25em 0.65em; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; }
+.cv-text .cm-search label { display: flex; gap: 0.25rem; align-items: center; margin: 0 0.2rem; font-size: 1em; }
+.cv-text .cm-search label input { width: auto; margin: 0; }
+.cv-text .cm-search button[name='close'] { padding: 0 0.4rem; border: 0; background: none; font-size: 1.2rem; }
+.cv-text .cm-searchMatch { background: rgb(255 159 90 / 0.3); }
+.cv-text .cm-searchMatch-selected { background: rgb(255 159 90 / 0.65); }
+.cv-window { margin: 0; padding: 1rem; }
+.cv-window .cv-box { height: calc(100vh - 2rem); }
+.cv-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.5rem; max-height: 40vh; margin: 0.5rem 0; padding: 0; overflow: auto; list-style: none; }
+.cv-templates button { width: 100%; padding: 0.3rem; font-size: 0.8em; overflow-wrap: anywhere; }
+.cv-templates button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.cv-templates img { display: block; width: 100%; aspect-ratio: 210 / 297; margin-bottom: 0.3rem; border-radius: 3px; object-fit: cover; object-position: top; background: #fff; }

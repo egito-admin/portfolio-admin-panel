@@ -90,6 +90,34 @@ export function lineDiff(beforeText: string, afterText: string): Row[] {
   return rows;
 }
 
+/**
+ * The edits that turn one text into another, each as small as its lines allow, so whatever
+ * points at the text around them (cursors, comments) stays where it was.
+ */
+export function editsBetween(before: string, after: string): { from: number; to: number; insert: string }[] {
+  // Each line with its own line break, so the pieces join back into the text.
+  const a = before.split(/(?<=\n)/);
+  const b = after.split(/(?<=\n)/);
+  const edits: { from: number; to: number; insert: string }[] = [];
+  let [i, j, at] = [0, 0, 0];
+  for (const [keptA, keptB] of [...common(a, b), [a.length, b.length]] as [number, number][]) {
+    const removed = a.slice(i, keptA).join('');
+    const added = b.slice(j, keptB).join('');
+    let start = 0;
+    while (start < removed.length && removed[start] === added[start]) start++;
+    // Two emoji can share their first half, and half a character isn't text.
+    if (/[\ud800-\udbff]/.test(removed[start - 1] ?? '')) start--;
+    let end = 0;
+    while (end < Math.min(removed.length, added.length) - start && removed.at(-1 - end) === added.at(-1 - end)) end++;
+    if (/[\udc00-\udfff]/.test(removed.at(-end) ?? '') && end > 0) end--;
+    if (removed !== added) edits.push({ from: at + start, to: at + removed.length - end, insert: added.slice(start, added.length - end) });
+    at += removed.length + (a[keptA]?.length ?? 0);
+    i = keptA + 1;
+    j = keptB + 1;
+  }
+  return edits;
+}
+
 export type Shown = Row | { kind: 'gap'; count: number; from: number };
 
 /**

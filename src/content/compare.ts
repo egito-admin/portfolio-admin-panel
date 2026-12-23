@@ -66,6 +66,65 @@ export function textChanges(before: string[], after: string[]): { before: Span[]
   return result;
 }
 
+/** Words shared in a row that count as the same phrase. One or two, like "in Unity", turn up in any two CVs. */
+const PHRASE = 3;
+/** Bullets and dividers only decorate a line. */
+const PIECES = /[\p{L}\p{N}]+|[^\s\p{L}\p{N}•◦‣|]/gu;
+
+/**
+ * For each line of two different texts, the stretches the other doesn't have anywhere. Two
+ * CVs put the same project in different places, so shared phrases are matched wherever they
+ * are, the longest first, until none has enough words left ("greedy string tiling"). Lines
+ * can break inside a phrase, and a short line that's whole in both is shared too.
+ */
+export function phraseChanges(before: string[], after: string[]): { before: Span[][]; after: Span[][] } {
+  const read = (lines: string[]) => lines.flatMap((text, line) => [...text.matchAll(PIECES)].map((match) => ({ text: match[0], line, at: match.index, isWord: /[\p{L}\p{N}]/u.test(match[0]), shared: false })));
+  const [a, b] = [read(before), read(after)];
+
+  for (;;) {
+    let most = PHRASE;
+    let found: { i: number; j: number; length: number }[] = [];
+    // How long the phrase that starts at each place in `b` and at the current one in `a` is. Going
+    // forward in `b`, the place after still has what the last turn of `a` left there.
+    const lengths = new Uint32Array(b.length + 1);
+    const words = new Uint32Array(b.length + 1);
+    for (let i = a.length - 1; i >= 0; i--) {
+      const { text, shared, isWord } = a[i];
+      for (let j = 0; j < b.length; j++) {
+        if (shared || b[j].shared || text !== b[j].text) {
+          lengths[j] = words[j] = 0;
+          continue;
+        }
+        lengths[j] = lengths[j + 1] + 1;
+        words[j] = words[j + 1] + (isWord ? 1 : 0);
+        if (words[j] > most) [most, found] = [words[j], []];
+        if (words[j] === most) found.push({ i, j, length: lengths[j] });
+      }
+    }
+    if (!found.length) break;
+    // The longer of two that differ only in punctuation goes first, and one that overlaps it waits for the next round.
+    for (const { i, j, length } of found.sort((one, two) => two.length - one.length)) {
+      const pieces = [...a.slice(i, i + length), ...b.slice(j, j + length)];
+      if (pieces.every((piece) => !piece.shared)) pieces.forEach((piece) => (piece.shared = true));
+    }
+  }
+
+  const spans = (lines: string[], pieces: typeof a, others: string[]) => {
+    const whole = new Set(others.map(squash));
+    const result = lines.map((): Span[] => []);
+    pieces.forEach((piece, index) => {
+      if (piece.shared || whole.has(squash(lines[piece.line]))) return;
+      const line = result[piece.line];
+      const end = piece.at + piece.text.length;
+      const last = pieces[index - 1];
+      if (line.length && last && !last.shared) line[line.length - 1][1] = end;
+      else line.push([piece.at, end]);
+    });
+    return result;
+  };
+  return { before: spans(before, a, after), after: spans(after, b, before) };
+}
+
 /** A game's fields the page itself doesn't show, by the labels the editor gives them. */
 const UNSHOWN: [field: string, label: string][] = [
   ['roles', 'What I did'],

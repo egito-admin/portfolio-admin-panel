@@ -19,6 +19,9 @@ export function ago(iso: string, now = Date.now()): string {
   return relative.format(-Math.floor(seconds / size), unit);
 }
 
+/** The day something was made, always with its year: "Dec 23, 2026". */
+export const madeOn = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
 /**
  * Times for the version history, like Google Docs': each version named by its date and
  * time ("December 1, 1:18 AM", with the year when it isn't this one), under a heading for

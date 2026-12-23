@@ -12,12 +12,17 @@ import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
 import { LiveComparePage } from './ui/LiveCompare.tsx';
+import { CvPairPage } from './ui/CvCompare.tsx';
+import { CvEditor } from './ui/CvEditor.tsx';
+import { CvsPage } from './ui/CvsPage.tsx';
 import { GameEditor } from './ui/GameEditor.tsx';
 import { GoogleButton } from './ui/GoogleButton.tsx';
 import { GamesPage, type GamesFocus } from './ui/GamesPage.tsx';
+import { CvComparePage, CvHistoryDrawer } from './ui/CvHistory.tsx';
+import { CvSidebar, CvSidebarProvider, useCvSidebar, useSidebarWidth } from './ui/CvSidebar.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { cardRoute } from './content/cardRoute.ts';
-import { historyRoute } from './content/history.ts';
+import { cvCompareRoute, cvHistoryRoute, historyRoute } from './content/history.ts';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
@@ -59,7 +64,9 @@ export function App() {
   return (
     <WorkspaceProvider>
       <HistoryProvider>
-        <Shell />
+        <CvSidebarProvider>
+          <Shell />
+        </CvSidebarProvider>
       </HistoryProvider>
     </WorkspaceProvider>
   );
@@ -119,6 +126,9 @@ function Shell() {
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
+  const cv = atLeast(role, 'admin') ? /^\/cvs\/([0-9a-f-]{36})$/.exec(hash)?.[1] : undefined;
+  const compared = atLeast(role, 'admin') ? cvHistoryRoute(hash) : null;
+  const pair = atLeast(role, 'admin') ? cvCompareRoute(hash) : null;
   const version = historyRoute(hash);
   const history = useHistory();
   const card = cardRoute(hash);
@@ -129,6 +139,10 @@ function Shell() {
   if (ws.loading && !ws.content) page = <p className="empty">Reading the site…</p>;
   else if (ws.error && !ws.content) page = <p className="error">{ws.error}</p>;
   else if (game) page = <GameEditor key={game} slug={game} />;
+  else if (cv) page = <CvEditor id={cv} />;
+  else if (compared) page = <CvComparePage key={hash} {...compared} />;
+  else if (pair) page = <CvPairPage {...pair} />;
+  else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
   else if (hash === '/media') page = <MediaPage />;
@@ -148,20 +162,27 @@ function Shell() {
   );
 
   // The history drawer sits on the right of every page, the editor's included.
-  const drawer = history.open && ws.content && <HistoryDrawer hash={hash} />;
-  const shell = `shell${drawer ? ' history-open' : ''}`;
+  const drawer = history.open && ws.content && (history.cv ? <CvHistoryDrawer key={history.cv} id={history.cv} hash={hash} /> : <HistoryDrawer hash={hash} />);
+  // And the list of CVs on the left of an open CV and of a comparison.
+  const cvs = useCvSidebar();
+  const sidebarWidth = useSidebarWidth();
+  const openCv = cv ?? compared?.id ?? pair?.id;
+  const sidebar = openCv !== undefined && cvs.open && ws.content && <CvSidebar id={openCv} other={pair?.other ?? null} />;
+  const shell = `shell${drawer ? ' history-open' : ''}${sidebar ? ' cvs-open' : ''}`;
 
-  // A game's editor brings its own bar (EditorBar), in place of the site-wide one.
-  if (game && ws.content) {
+  // An editor brings its own bar, in place of the site-wide one.
+  if ((game || cv) && ws.content) {
     return (
-      <div className={shell}>
+      <div className={shell} style={sidebarWidth}>
+        {sidebar}
         <main className="editor-main-area">{page}</main>
         {drawer}
       </div>
     );
   }
   return (
-    <div className={shell}>
+    <div className={shell} style={sidebarWidth}>
+      {sidebar}
       <TopBar hash={hash}>
         {notices}
         <main>{page}</main>

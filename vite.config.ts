@@ -22,6 +22,9 @@ export default defineConfig(({ command, isPreview }) => ({
   // that part of the URL is case-sensitive. Locally it runs at the root.
   base: command === 'build' || isPreview ? (process.env.BASE_PATH ?? '/portfolio-admin-panel/') : '/',
   plugins: [react(), spaFallback()],
+  // The CV editor's Typst worker (src/cv/typst.worker.ts) loads its WebAssembly files itself.
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['@myriaddreamin/typst.ts', '@myriaddreamin/typst-ts-web-compiler', '@myriaddreamin/typst-ts-renderer'] },
   // 5173 is the address Supabase sign-in and the portfolio function already accept from
   // a local run (Wander uses it too, so the two don't run at the same time).
   server: { port: 5173, strictPort: true },

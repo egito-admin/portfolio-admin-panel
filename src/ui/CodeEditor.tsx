@@ -1,6 +1,6 @@
 /**
- * The write-up's text, in CodeMirror: Markdown with its tags highlighted, the panel's own
- * undo history, problems underlined in the text, and the calls the rest of the editor
+ * A write-up's or a CV's text, in CodeMirror: Markdown with its tags highlighted unless
+ * it's given another language, the panel's own undo history, problems underlined in the text, and the calls the rest of the editor
  * needs to move the cursor and change text from outside (the toolbar, the popovers, a
  * click in the preview).
  *
@@ -12,8 +12,8 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
-import { EditorSelection, EditorState } from '@codemirror/state';
-import { drawSelection, EditorView, keymap, lineNumbers, type KeyBinding } from '@codemirror/view';
+import { EditorSelection, EditorState, type Extension } from '@codemirror/state';
+import { drawSelection, EditorView, keymap, lineNumbers, type Command, type KeyBinding } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import type { Problem } from '../content/body.ts';
@@ -27,9 +27,14 @@ export interface CodeEditorHandle {
   setText: (next: string) => void;
   /** Puts the cursor at a position, in the middle of the box, and focuses it. */
   goTo: (position: number) => void;
+  /** Selects a range in the middle of the box, without taking the focus. */
+  select: (from: number, to: number) => void;
   /** Where a 1-based line starts. */
   lineStart: (line: number) => number;
   focus: () => void;
+  /** Runs one of CodeMirror's own commands, like opening the search. */
+  run: (command: Command) => void;
+  view: () => EditorView | null;
 }
 
 interface Props {
@@ -41,7 +46,19 @@ interface Props {
   onPointer?: (line: number, position: number) => void;
   /** Extra keys, like Ctrl+B for bold. */
   keys?: KeyBinding[];
+  /** The language's colors and helpers. Markdown unless given. */
+  language?: Extension;
+  label?: string;
+  readOnly?: boolean;
+  /**
+   * The text also changes from inside, by what others type (cv/live.ts), so `value` is only
+   * what it starts with.
+   */
+  live?: boolean;
 }
+
+const NO_KEYS: KeyBinding[] = [];
+const MARKDOWN = markdown();
 
 /** Colors on the panel's dark background. Tags stand out from text, and Markdown marks fade. */
 const highlight = HighlightStyle.define([
@@ -57,6 +74,8 @@ const highlight = HighlightStyle.define([
   { tag: tags.attributeName, color: '#d4a6ff' },
   { tag: tags.attributeValue, color: '#9ccc8a' },
   { tag: tags.string, color: '#9ccc8a' },
+  { tag: tags.keyword, color: '#d4a6ff' },
+  { tag: tags.comment, color: '#7a7a7a', fontStyle: 'italic' },
 ]);
 
 const theme = EditorView.theme(
@@ -80,7 +99,7 @@ const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
       return { from: line.from, to: line.to, severity: problem.severity, message: problem.message };
     });
 
-export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = [] }: Props) {
+export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = NO_KEYS, language = MARKDOWN, label = 'Write-up', readOnly = false, live = false }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The latest callbacks, read by the editor's listeners, which are set up once.
@@ -97,11 +116,12 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = [
           history(),
           drawSelection(),
           EditorView.lineWrapping,
-          markdown(),
+          language,
+          EditorState.readOnly.of(readOnly),
           syntaxHighlighting(highlight),
           theme,
           keymap.of([...keys, ...defaultKeymap, ...historyKeymap]),
-          EditorView.contentAttributes.of({ 'aria-label': 'Write-up', spellcheck: 'true', autocapitalize: 'sentences' }),
+          EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocapitalize: 'sentences' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
             if (update.selectionSet && update.transactions.some((transaction) => transaction.isUserEvent('select.pointer'))) {
@@ -136,8 +156,8 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = [
 
   // A value from outside that isn't what the editor holds, like a page opened again.
   useEffect(() => {
-    setText(value);
-  }, [value]);
+    if (!live) setText(value);
+  }, [value, live]);
 
   useEffect(() => {
     const editor = view.current;
@@ -163,11 +183,16 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = [
       editor.dispatch({ selection: EditorSelection.cursor(at), effects: EditorView.scrollIntoView(at, { y: 'center' }) });
       editor.focus();
     },
+    select: (from, to) => {
+      view.current!.dispatch({ selection: EditorSelection.range(from, to), effects: EditorView.scrollIntoView(from, { y: 'center' }) });
+    },
     lineStart: (line) => {
       const doc = view.current!.state.doc;
       return doc.line(Math.max(1, Math.min(line, doc.lines))).from;
     },
     focus: () => view.current?.focus(),
+    run: (command) => void (view.current && command(view.current)),
+    view: () => view.current,
   }));
 
   return <div ref={holder} className="code-editor" />;

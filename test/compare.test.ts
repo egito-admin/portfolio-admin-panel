@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedMedia, orderChanges, outlineCss, settingsChanges, textChanges, unshownChanges, type Span } from '../src/content/compare.ts';
+import { changedMedia, orderChanges, outlineCss, phraseChanges, settingsChanges, textChanges, unshownChanges, type Span } from '../src/content/compare.ts';
 
 /** The marked text of each unit, to read the results at a glance. */
 const marked = (units: string[], spans: Span[][]) => units.map((text, index) => spans[index].map(([start, end]) => text.slice(start, end)));
@@ -77,5 +77,30 @@ describe('settings and the game order', () => {
 
   it('tells added, removed and moved games apart', () => {
     expect(orderChanges(['a', 'b', 'c', 'd'], ['b', 'a', 'c', 'e'])).toEqual({ added: ['e'], removed: ['d'], moved: ['a'] });
+  });
+});
+
+describe('phraseChanges', () => {
+  const marked = (lines: string[], spans: Span[][]) => lines.map((line, index) => spans[index].map(([from, to]) => line.slice(from, to)));
+
+  it("doesn't mark what only moved, wherever its lines break", () => {
+    const before = ['Red Game', 'Built the combat and the', 'enemy AI.', 'Blue Game', 'Wrote every line of dialogue.'];
+    const after = ['Blue Game', 'Wrote every line', 'of dialogue.', 'Red Game', 'Built the combat and the enemy AI.'];
+    const result = phraseChanges(before, after);
+    expect([...result.before, ...result.after].flat()).toEqual([]);
+  });
+
+  it('marks an edited word alone, and a different sentence whole, with the little words both have', () => {
+    const before = ['In it I designed five bosses for a space game.', 'Led a team in Unity on a tight schedule.'];
+    const after = ['In it I designed six bosses for a space game.', 'Wrote a story in Ink about old friends.'];
+    const result = phraseChanges(before, after);
+    expect(marked(before, result.before)).toEqual([['five'], ['Led a team in Unity on a tight schedule.']]);
+    expect(marked(after, result.after)).toEqual([['six'], ['Wrote a story in Ink about old friends.']]);
+  });
+
+  it('tells C# from C++, and leaves bullets alone', () => {
+    const result = phraseChanges(['• Tools: Unity and C#'], ['◦ Tools: Unity and C++']);
+    expect(marked(['• Tools: Unity and C#'], result.before)).toEqual([['#']]);
+    expect(marked(['◦ Tools: Unity and C++'], result.after)).toEqual([['++']]);
   });
 });

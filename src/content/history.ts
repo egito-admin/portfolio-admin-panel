@@ -23,6 +23,26 @@ export function historyRoute(hash: string): { sha: string; part: Part } | null {
 
 export const historyPath = (sha: string, part: Part) => `/history/${sha}/${part.kind === 'game' ? `game/${part.slug}` : part.kind}`;
 
+const CV_ROUTE = /^\/cvs\/([0-9a-f-]{36})\/history\/([0-9a-f-]{36}|original)$/;
+
+/** The comparison of a CV's version, or of a copy with the CV it came from. */
+export function cvHistoryRoute(hash: string): { id: string; which: string } | null {
+  const match = CV_ROUTE.exec(hash);
+  return match && { id: match[1], which: match[2] };
+}
+
+export const cvHistoryPath = (id: string, which: string) => `/cvs/${id}/history/${which}`;
+
+const PAIR_ROUTE = /^\/cvs\/([0-9a-f-]{36})\/compare\/([0-9a-f-]{36})$/;
+
+/** The comparison of two CVs, the first on the left. */
+export function cvCompareRoute(hash: string): { id: string; other: string } | null {
+  const match = PAIR_ROUTE.exec(hash);
+  return match && { id: match[1], other: match[2] };
+}
+
+export const cvComparePath = (id: string, other: string) => `/cvs/${id}/compare/${other}`;
+
 export function inPart(path: string, part: Part): boolean {
   if (part.kind === 'game') return gameOf(path) === part.slug;
   if (part.kind === 'settings') return isPanelPath(path) && !gameOf(path);

@@ -9,12 +9,14 @@
  * picture itself (GameEditor). Mistakes in the tags are underlined in the text and listed
  * under it, and a click on one goes to its line.
  */
+import { openSearchPanel } from '@codemirror/search';
 import { useMemo, useRef, useState, type RefObject } from 'react';
-import { insertBlock, mediaTag, workTag, type Problem } from '../content/body.ts';
+import { insertBlock, mediaTag, outlineOf, workTag, type Problem } from '../content/body.ts';
 import type { Attr } from '../content/mdx.ts';
-import { CodeEditor, type CodeEditorHandle } from './CodeEditor.tsx';
+import { CodeEditor, MARKDOWN, type CodeEditorHandle } from './CodeEditor.tsx';
 import { attrOf, MediaFields } from './MediaFields.tsx';
 import { Popover } from './Popover.tsx';
+import { GoTo, SEARCH, useTextLook, type TextLook } from './textLook.tsx';
 
 interface Props {
   slug: string;
@@ -28,12 +30,16 @@ interface Props {
   onPointer?: (line: number, position: number) => void;
   /** On a phone, popovers are sheets along the bottom of the screen. */
   narrow: boolean;
+  look: TextLook;
 }
 
-export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow }: Props) {
+export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow, look }: Props) {
   const [adding, setAdding] = useState<{ anchor: DOMRect; start: number; end: number } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const code = () => editor.current!;
+  const looks = useTextLook(editor, look);
+  // Made once, like the editor itself.
+  const [language] = useState(() => [MARKDOWN, SEARCH, looks]);
   const underlined = useMemo(() => [...problems, ...words], [problems, words]);
 
   const wrap = (mark: string, fallback: string) => {
@@ -117,6 +123,13 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
         >
           + Picture or clip
         </button>
+        <span className="toolbar-gap" />
+        <span className="toolbar-group">
+          <GoTo parts={() => outlineOf(value, (id) => sections.find((section) => section.id === id)?.label ?? id)} onPick={(part) => code().goTo(code().lineStart(part.line))} />
+          <button type="button" title="Find and replace (Ctrl+F)" onClick={() => code().run(openSearchPanel)}>
+            Find
+          </button>
+        </span>
       </div>
 
       {adding && (
@@ -138,6 +151,8 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
         value={value}
         onChange={onChange}
         problems={underlined}
+        language={language}
+        label="Write-up"
         onPointer={onPointer}
         keys={[
           { key: 'Mod-b', run: () => wrap('**', 'bold text') },

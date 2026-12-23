@@ -1,7 +1,6 @@
 /**
- * A write-up's or a CV's text, in CodeMirror: Markdown with its tags highlighted unless
- * it's given another language, the panel's own undo history, problems underlined in the text, and the calls the rest of the editor
- * needs to move the cursor and change text from outside (the toolbar, the popovers, a
+ * A write-up's or a CV's text, in CodeMirror: the language it's given, the panel's own undo
+ * history, problems underlined in the text, and the calls the rest of the editor needs to move the cursor and change text from outside (the toolbar, the popovers, a
  * click in the preview).
  *
  * The editor keeps its own copy of the text. Every change is reported through onChange,
@@ -48,9 +47,9 @@ interface Props {
   onPointer?: (line: number, position: number) => void;
   /** Extra keys, like Ctrl+B for bold. */
   keys?: KeyBinding[];
-  /** The language, its colors and helpers, and whether long lines wrap. Markdown, wrapped, unless given. */
-  language?: Extension;
-  label?: string;
+  /** The language, its colors and helpers, and how the text looks (textLook.tsx). */
+  language: Extension;
+  label: string;
   readOnly?: boolean;
   /**
    * The text also changes from inside, by what others type (cv/live.ts), so `value` is only
@@ -78,7 +77,7 @@ const highlight = HighlightStyle.define([
   { tag: tags.keyword, color: '#d4a6ff' },
   { tag: tags.comment, color: '#7a7a7a', fontStyle: 'italic' },
 ]);
-const MARKDOWN = [markdown(), syntaxHighlighting(highlight), EditorView.lineWrapping];
+export const MARKDOWN: Extension = [markdown(), syntaxHighlighting(highlight)];
 
 const theme = EditorView.theme(
   {
@@ -101,7 +100,7 @@ const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
       return { from: line.from, to: line.to, severity: problem.severity, message: problem.message };
     });
 
-export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = NO_KEYS, language = MARKDOWN, label = 'Write-up', readOnly = false, live = false }: Props) {
+export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = NO_KEYS, language, label, readOnly = false, live = false }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The latest callbacks, read by the editor's listeners, which are set up once.
@@ -121,7 +120,7 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = N
           EditorState.readOnly.of(readOnly),
           theme,
           keymap.of([...keys, ...defaultKeymap, ...historyKeymap]),
-          EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocapitalize: 'sentences' }),
+          EditorView.contentAttributes.of({ 'aria-label': label, autocapitalize: 'sentences' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
             if (update.selectionSet && update.transactions.some((transaction) => transaction.isUserEvent('select.pointer'))) {

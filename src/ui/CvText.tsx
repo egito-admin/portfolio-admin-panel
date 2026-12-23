@@ -1,9 +1,9 @@
 /** The CV's text box: the toolbar with its blocks, the search, and the code editor with everyone's cursors and comments. */
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
-import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { openSearchPanel } from '@codemirror/search';
+import type { Extension } from '@codemirror/state';
+import { keymap } from '@codemirror/view';
+import { useRef, useState, type RefObject } from 'react';
 import { comments } from '../cv/comments.ts';
 import { cursors } from '../cv/cursors.ts';
 import type { Fix } from '../cv/fixes.ts';
@@ -11,16 +11,7 @@ import { typstEditing, type Explain, type Named } from '../cv/language.ts';
 import { BLOCKS, blocksFor, blockText, outlineOf, placeBlock, placeBullet } from '../cv/source.ts';
 import type { SourceProblem } from '../cv/typst.ts';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor.tsx';
-import { Popover } from './Popover.tsx';
-import { useNarrow } from './useNarrow.ts';
-
-export interface TextLook {
-  /** In pixels. */
-  size: number;
-  spelling: boolean;
-  /** Whether a long line goes on in the next row, or out of sight to the right. */
-  wrap: boolean;
-}
+import { GoTo, SEARCH, useTextLook, type TextLook } from './textLook.tsx';
 
 interface Props {
   editor: RefObject<CodeEditorHandle | null>;
@@ -48,30 +39,14 @@ interface Props {
   isLayout: boolean;
 }
 
-const textLook = ({ size, spelling, wrap }: TextLook) => [wrap ? EditorView.lineWrapping : [], EditorView.theme({ '&': { fontSize: `${size}px` } }), EditorView.contentAttributes.of({ spellcheck: String(spelling) })];
-
-const SEARCH = [
-  search({ top: true }),
-  keymap.of([...closeBracketsKeymap, ...searchKeymap]),
-  closeBrackets(),
-  EditorState.allowMultipleSelections.of(true),
-  EditorState.phrases.of({ next: '\u2193', previous: '\u2191', all: 'Select all', 'match case': 'Match case', regexp: 'Pattern', 'by word': 'Whole word', replace: 'Replace', 'replace all': 'Replace all', Replace: 'Replace with' }),
-];
-
 export function CvText({ editor, value, onChange, live, problems, fixes, names, explain, look, onPointer, onComment, onSelect, onOpenComment, readOnly, isLayout }: Props) {
-  const [parts, setParts] = useState<DOMRect | null>(null);
-  const narrow = useNarrow();
   const code = () => editor.current!;
   const latest = useRef({ names, explain, onComment, onSelect, onOpenComment });
   latest.current = { names, explain, onComment, onSelect, onOpenComment };
 
+  const looks = useTextLook(editor, look);
   // Made once, like the editor itself.
-  const [looks] = useState(() => new Compartment());
-  const [extensions] = useState(() => [live, cursors, comments((id) => latest.current.onOpenComment(id), () => latest.current.onComment(), () => latest.current.onSelect()), typstEditing(() => latest.current.names, { define: (name) => latest.current.explain.define(name), styles: (...place) => latest.current.explain.styles(...place) }), SEARCH, looks.of(textLook(look))]);
-  const { size, spelling, wrap } = look;
-  useEffect(() => {
-    editor.current?.view()?.dispatch({ effects: looks.reconfigure(textLook({ size, spelling, wrap })) });
-  }, [editor, looks, size, spelling, wrap]);
+  const [extensions] = useState(() => [live, cursors, comments((id) => latest.current.onOpenComment(id), () => latest.current.onComment(), () => latest.current.onSelect()), typstEditing(() => latest.current.names, { define: (name) => latest.current.explain.define(name), styles: (...place) => latest.current.explain.styles(...place) }), keymap.of(closeBracketsKeymap), closeBrackets(), SEARCH, looks]);
 
   const bold = () => {
     const { start, end } = code().selection();
@@ -101,9 +76,7 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
   const blocks = blocksFor(names.map((item) => item.name));
   const tools = (
     <>
-      <button type="button" title="Go to a part of the text" onClick={(event) => setParts(event.currentTarget.getBoundingClientRect())}>
-        Go to
-      </button>
+      <GoTo parts={() => outlineOf(value, isLayout)} onPick={(part) => code().goTo(code().lineStart(part.line))} />
       <button type="button" title="Find and replace (Ctrl+F)" onClick={() => code().run(openSearchPanel)}>
         Find
       </button>
@@ -153,19 +126,6 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
         <div className="toolbar" role="toolbar" aria-label="CV text">
           {tools}
         </div>
-      )}
-      {parts && (
-        <Popover title="Go to" anchor={parts} sheet={narrow} onClose={() => setParts(null)}>
-          <ul className="cv-outline">
-            {outlineOf(value, isLayout).map((item) => (
-              <li key={item.line} style={{ paddingLeft: `${(item.level - 1) * 1.1}rem` }}>
-                <button type="button" className="ghost" onClick={() => (setParts(null), code().goTo(code().lineStart(item.line)))}>
-                  {item.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Popover>
       )}
       <CodeEditor
         ref={editor}

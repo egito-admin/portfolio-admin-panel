@@ -4,7 +4,7 @@
  * around both parts. A drag sets it there directly, so the page doesn't draw itself again on
  * each move, and only where it ends is reported.
  */
-import { useRef, type PointerEvent } from 'react';
+import { useRef, type CSSProperties, type PointerEvent } from 'react';
 
 interface Props {
   label: string;
@@ -67,6 +67,31 @@ export function Divider({ label, className = '', within, variable, value, initia
         event.preventDefault();
         onChange(keep(value + way * step));
       }}
+    />
+  );
+}
+
+/** How much of an editor's width the text takes, as its --split variable. */
+export const splitOf = (share: number) => ({ '--split': `${share * 100}%` }) as CSSProperties;
+
+/** The line between an editor's text and the page it makes. */
+export function SplitDivider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  return (
+    <Divider
+      label={label}
+      within=".editor"
+      variable="--split"
+      value={value}
+      initial={0.5}
+      limits={[0.2, 0.8]}
+      step={0.02}
+      sizeAt={(x, around) => {
+        const { left, width } = around.getBoundingClientRect();
+        const edge = parseFloat(getComputedStyle(around).paddingLeft);
+        return (x - left - edge) / (width - 2 * edge);
+      }}
+      css={(share) => `${share * 100}%`}
+      onChange={onChange}
     />
   );
 }

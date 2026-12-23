@@ -32,14 +32,18 @@ import { Details, HeaderSettings, useLines } from './GameFields.tsx';
 import { GameFooter, GameHeader, useShadowCss, type HeaderPart } from './GameHeader.tsx';
 import { validHighlight } from './HighlightField.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { SplitDivider, splitOf } from './Divider.tsx';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { attrOf, MediaFields, setAttr } from './MediaFields.tsx';
 import { navTabs } from './navTabs.ts';
 import { Popover } from './Popover.tsx';
 import { Preview, type PreviewHandle } from './Preview.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
+import { SidebarButton, useSidebar } from './Sidebar.tsx';
+import { LOOK, LookFields } from './textLook.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
+import { useStored } from './useStored.ts';
 import { useWords } from './useWords.ts';
 import type { VisualHandle } from './VisualEditor.tsx';
 import { WordNotice } from './WordNotice.tsx';
@@ -91,6 +95,10 @@ export function GameEditor({ slug }: { slug: string }) {
     setViewState(next);
   };
   const visual = view === 'visual';
+  /** How much of the width the text takes in Code, beside the preview. */
+  const [split, setSplit] = useStored('writeup-split', 0.5);
+  const [look, setLook] = useStored('writeup-look', LOOK);
+  const [lookAnchor, setLookAnchor] = useState<DOMRect | null>(null);
   /** The tag being edited in the popover, by its 1-based line. */
   const [popover, setPopover] = useState<{ kind: 'media' | 'work'; line: number } | null>(null);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -257,6 +265,13 @@ export function GameEditor({ slug }: { slug: string }) {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const history = useHistory();
+  const sidebar = useSidebar('games');
+  // Left open on another game, the history drawer goes on to this one.
+  const elsewhereInHistory = history.open && history.slug !== null && history.slug !== slug;
+  const { show: showHistory } = history;
+  useEffect(() => {
+    if (elsewhereInHistory) showHistory(slug);
+  }, [elsewhereInHistory, showHistory, slug]);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmDialog, confirm] = useConfirm();
 
@@ -389,6 +404,7 @@ export function GameEditor({ slug }: { slug: string }) {
         <button type="button" className="back-button" aria-label="Back" title="Back" onClick={() => (window.history.length > 1 ? window.history.back() : (window.location.hash = '/games'))}>
           ←
         </button>
+        <SidebarButton list="games" />
         <div className="editing">
           <small>Editing</small>
           <strong>{plainTitle}</strong>
@@ -397,6 +413,9 @@ export function GameEditor({ slug }: { slug: string }) {
           {saveLabel}
         </span>
         <span className="bar-end">
+          <button type="button" aria-haspopup="dialog" title={visual ? 'Spelling. Code has the text size and long lines too.' : 'Text size, spelling and long lines'} onClick={(event) => setLookAnchor(event.currentTarget.getBoundingClientRect())}>
+            Editor settings
+          </button>
           {revertButton}
           {branchText(path) !== undefined && (
             <a className="bar-link" href={`${SITE_ORIGIN}/games/${slug}/`} target="_blank" rel="noreferrer">
@@ -409,7 +428,7 @@ export function GameEditor({ slug }: { slug: string }) {
       </header>
     )}
     {!narrow && <CatchUpNotice />}
-    <div className={narrow ? `editor narrow show-${view}` : visual ? 'editor visual' : 'editor'}>
+    <div className={narrow ? `editor narrow show-${view}` : visual ? 'editor visual' : 'editor'} style={splitOf(split)}>
       {confirmDialog}
       {metNotice}
       {narrow ? (
@@ -479,18 +498,20 @@ export function GameEditor({ slug }: { slug: string }) {
                 onChange={setBodyValue}
                 slug={slug}
                 narrow={narrow}
+                spelling={look.spelling}
                 sections={sections}
                 css={`${shadowCss}${validHighlight(fields.highlight) ? `\n.long-form { --color-highlight: ${validHighlight(fields.highlight)}; }` : ''}`}
-                above={<GameHeader model={pageModel} slug={slug} phone={narrow} css={shadowCss} edit={{ title, description, onPick: pickHeaderPart }} />}
+                above={<GameHeader model={pageModel} slug={slug} phone={narrow} css={shadowCss} edit={{ title, description, spelling: look.spelling, onPick: pickHeaderPart }} />}
                 below={<GameFooter model={pageModel} css={shadowCss} onPick={pickHeaderPart} />}
                 onOpenCode={() => setView('write')}
               />
             </Suspense>
           </>
         ) : (
-          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} />
+          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} look={look} />
         )}
       </div>
+      {!narrow && !visual && <SplitDivider label="Between the text and the preview" value={split} onChange={setSplit} />}
       {!visual && (
       <aside className="editor-preview">
         {problems.some((problem) => problem.severity === 'error') && <p className="preview-warning">The write-up has tag problems (listed under it), so parts of this preview may be off.</p>}
@@ -540,15 +561,28 @@ export function GameEditor({ slug }: { slug: string }) {
 
       {visual && headerPart && <HeaderSettings {...headerPart} narrow={narrow} onClose={closeHeaderPart} slug={slug} fields={fields} set={setFieldValue} schema={schema} body={body} />}
 
+      {lookAnchor && (
+        <Popover title="Editor settings" anchor={lookAnchor} onClose={() => setLookAnchor(null)}>
+          <div className="text-look">
+            <LookFields look={look} onChange={setLook} code={!visual} />
+          </div>
+        </Popover>
+      )}
       {narrow && menuOpen && (
         <Popover title={plainTitle} anchor={null} sheet onClose={() => setMenuOpen(false)}>
           <p className={`save-state ${saving}`}>{saveLabel}</p>
+          <div className="text-look">
+            <LookFields look={look} onChange={setLook} code={!visual} />
+          </div>
           <div className="menu-list">
             <button type="button" onClick={() => (setMenuOpen(false), setDetailsOpen(true))}>
               Game details
             </button>
             <button type="button" onClick={() => (setMenuOpen(false), history.show(slug))}>
               History
+            </button>
+            <button type="button" onClick={() => (setMenuOpen(false), sidebar.setOpen(true))}>
+              Switch to another game
             </button>
             {revertButton}
           </div>

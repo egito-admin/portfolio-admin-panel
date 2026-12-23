@@ -7,7 +7,7 @@
  * It opens any CV by its id and knows nothing about where the CV came from, so a CV made
  * for a job opens here like any other.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cvPath } from '../content/history.ts';
 import { addNote, changeCv, keptPdf, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
@@ -27,7 +27,7 @@ import { useFiles } from '../cv/useFiles.ts';
 import { useFixes } from '../cv/useFixes.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useLive, type Peer } from '../cv/useLive.ts';
-import { useStored } from '../cv/useStored.ts';
+import { useStored } from './useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { activeLayouts, CvDetails } from './CvDetails.tsx';
@@ -35,12 +35,13 @@ import { CvFiles } from './CvFiles.tsx';
 import { Person } from './Person.tsx';
 import { CvNotes, UNWRITTEN, useNotes, type Written } from './CvNotes.tsx';
 import { CvPage, type CvPageHandle } from './CvPage.tsx';
-import { CvSidebarButton, useCvSidebar } from './CvSidebar.tsx';
 import { MarkSent, PutOnSite } from './CvSend.tsx';
-import { CvText, type TextLook } from './CvText.tsx';
-import { Divider } from './Divider.tsx';
+import { CvText } from './CvText.tsx';
+import { SplitDivider, splitOf } from './Divider.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
 import { Popover } from './Popover.tsx';
+import { SidebarButton, useSidebar } from './Sidebar.tsx';
+import { LOOK, LookFields } from './textLook.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
@@ -48,14 +49,11 @@ import { WordsToAvoid } from './WordsToAvoid.tsx';
 type View = 'text' | 'page' | 'checks' | 'comments' | 'files';
 /** The whole CV in its box, or that many times the box's width. */
 const ZOOMS = ['fit', 1, 1.5, 2] as const;
-const SIZES = [12, 13, 14, 16, 18, 20];
 /** What a computer's screen shows. A phone shows one tab at a time. */
 const SHOWS = { both: 'Text and page', text: 'Only the text', page: 'Only the page' } as const;
 
 /** What the help calls the pieces of a text. */
 const ELEMENTS: Record<string, string> = { heading: 'Heading', list: 'Bullet points', enum: 'Numbered list', terms: 'List of terms', strong: 'Bold', emph: 'Italics', link: 'Link', text: 'Text', par: 'Paragraph' };
-
-const percent = (share: number) => `${share * 100}%`;
 
 type Library = ReturnType<typeof useLibrary>;
 
@@ -117,7 +115,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   }, [cv.frozenAt, sent, missing, isLayout, doc.text, otherText, own.files, others.files]);
   const drawing = useDrawing(source);
   const history = useHistory();
-  const sidebar = useCvSidebar();
+  const sidebar = useSidebar('cvs');
   // Left open on another CV, the history drawer goes on to this one.
   const elsewhereInHistory = history.open && history.cv !== null && history.cv !== cv.id;
   const { showCv } = history;
@@ -128,15 +126,15 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const narrow = useNarrow();
   const [view, setView] = useState<View>('page');
   const side = view === 'text' ? 'page' : view;
-  const [zoom, setZoom] = useStored<(typeof ZOOMS)[number]>('zoom', 'fit');
+  const [zoom, setZoom] = useStored<(typeof ZOOMS)[number]>('cv-zoom', 'fit');
   const [form, setForm] = useState<'details' | 'site' | 'sent' | 'words' | null>(null);
   const [menu, setMenu] = useState<{ kind: 'all' | 'look' | 'download'; anchor: DOMRect | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [show, setShow] = useStored<keyof typeof SHOWS>('show', 'both');
+  const [show, setShow] = useStored<keyof typeof SHOWS>('cv-show', 'both');
   /** How much of the width the text takes. */
-  const [split, setSplit] = useStored('split', 0.5);
-  const [look, setLook] = useStored<TextLook>('look', { size: 14, spelling: true, wrap: true });
+  const [split, setSplit] = useStored('cv-split', 0.5);
+  const [look, setLook] = useStored('cv-look', LOOK);
 
   // The page in its own window, for a second screen.
   const [away, setAway] = useState<Window | null>(null);
@@ -383,25 +381,8 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     setForm(next);
   };
   const lookChoices: ReactNode = (
-    <div className="cv-look">
-      <div className="row">
-        Text size
-        <button type="button" aria-label="Smaller text" disabled={look.size <= SIZES[0]!} onClick={() => setLook({ ...look, size: SIZES.findLast((size) => size < look.size)! })}>
-          −
-        </button>
-        {look.size}
-        <button type="button" aria-label="Bigger text" disabled={look.size >= SIZES.at(-1)!} onClick={() => setLook({ ...look, size: SIZES.find((size) => size > look.size)! })}>
-          +
-        </button>
-      </div>
-      <label className="check-field">
-        <input type="checkbox" checked={look.spelling} onChange={(event) => setLook({ ...look, spelling: event.target.checked })} />
-        Check the spelling
-      </label>
-      <label className="check-field">
-        <input type="checkbox" checked={look.wrap} onChange={(event) => setLook({ ...look, wrap: event.target.checked })} />
-        Wrap long lines
-      </label>
+    <div className="text-look">
+      <LookFields look={look} onChange={setLook} />
       {!narrow &&
         (Object.keys(SHOWS) as (keyof typeof SHOWS)[]).map((id) => (
           <label key={id} className="check-field">
@@ -545,7 +526,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           <a className="back-button cv-back" aria-label="Back to the CVs" title="Back to the CVs" href="#/cvs">
             ←
           </a>
-          <CvSidebarButton />
+          <SidebarButton list="cvs" />
           <div className="editing">
             <small>
               {isLayout ? (
@@ -573,7 +554,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           </span>
         </header>
       )}
-      <div className={narrow ? `editor cv-editor narrow show-${view === 'text' ? 'write' : 'preview'}` : `editor cv-editor show-${show}-only`} style={{ '--split': percent(split) } as CSSProperties}>
+      <div className={narrow ? `editor cv-editor narrow show-${view === 'text' ? 'write' : 'preview'}` : `editor cv-editor show-${show}-only`} style={splitOf(split)}>
         {narrow && (
           <div className="editor-bar">
             <button type="button" className="menu-button" aria-label="Menu" aria-expanded={menu !== null} onClick={() => setMenu({ kind: 'all', anchor: null })}>
@@ -608,22 +589,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} explain={{ define, styles }} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLayout={isLayout} />
         </div>
         {!narrow && (
-          <Divider
-            label="Between the text and the page"
-            within=".cv-editor"
-            variable="--split"
-            value={split}
-            initial={0.5}
-            limits={[0.2, 0.8]}
-            step={0.02}
-            sizeAt={(x, around) => {
-              const { left, width } = around.getBoundingClientRect();
-              const edge = parseFloat(getComputedStyle(around).paddingLeft);
-              return (x - left - edge) / (width - 2 * edge);
-            }}
-            css={percent}
-            onChange={setSplit}
-          />
+          <SplitDivider label="Between the text and the page" value={split} onChange={setSplit} />
         )}
         <aside className="editor-preview">
           {!narrow && (

@@ -14,17 +14,22 @@
  * the blocks that changed.
  */
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { TextSelection } from '@tiptap/pm/state';
 import { Extension, InputRule, textblockTypeInputRule, type NodeViewRenderer } from '@tiptap/core';
 import prosemirrorCss from 'prosemirror-view/style/prosemirror.css?raw';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import type { Attr } from '../content/mdx.ts';
 import { GAMES_DIR } from '../content/paths.ts';
 import { fromVisual, Media, startSection, toVisual, updateDoc, visualExtensions, Work } from '../content/visual.ts';
+import { FoundMarks, partsOf, type Place } from '../content/visualFind.ts';
 import { MarkWords, markWords, wordPlaces, type MarkedWord } from '../content/visualWords.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { FindBar } from './FindBar.tsx';
 import { ShadowPart } from './GameHeader.tsx';
 import { attrOf, MediaFields } from './MediaFields.tsx';
 import { Popover } from './Popover.tsx';
+import { GoTo } from './textLook.tsx';
 
 /** What the blocks' views need from the editor around them, read when they need it. */
 interface Host {
@@ -33,6 +38,8 @@ interface Host {
   pick: (kind: 'media' | 'work', pos: number) => void;
   /** Heading 1: asks which section to start at the cursor. */
   askSection: () => void;
+  /** Opens the search, for what's selected if that's on one line. */
+  find: () => void;
 }
 
 /**
@@ -223,8 +230,17 @@ ${prosemirrorCss}
 .ProseMirror .media-block.avoid { text-decoration: none; background: none; }
 .ProseMirror .media-block.avoid > figure { outline: 2px solid #f1c21b; outline-offset: 4px; }
 .ProseMirror .media-block.avoid.private > figure { outline-color: #ff6b6b; }
+.ProseMirror .found { background: rgb(255 159 90 / 0.3); }
+.ProseMirror .found.on { background: rgb(255 159 90 / 0.65); }
 .ProseMirror-gapcursor:after { border-top-color: currentColor; }
 `;
+
+/** Ctrl+F in the write-up opens the panel's search, as it does in Code. */
+const findKey = (host: { current: Host }) =>
+  Extension.create({
+    name: 'findKey',
+    addKeyboardShortcuts: () => ({ 'Mod-f': () => (host.current.find(), true) }),
+  });
 
 export interface VisualHandle {
   /** Selects one of a word's places, or opens the settings of the picture it's in. `nth` starts over past the last one. */
@@ -239,6 +255,8 @@ interface Props {
   onChange: (value: string) => void;
   slug: string;
   narrow: boolean;
+  /** Whether the browser checks the spelling. */
+  spelling: boolean;
   sections: { id: string; label: string }[];
   /** The stylesheet for the write-up's shadow root (useShadowCss), with the game's colors. */
   css: string;
@@ -249,7 +267,13 @@ interface Props {
   onOpenCode: () => void;
 }
 
-export function VisualEditor({ ref, words, value, onChange, slug, narrow, sections, css, above, below, onOpenCode }: Props) {
+/** Brings a part of the write-up to the middle of the screen. */
+function reveal(editor: Editor, pos: number, block: boolean) {
+  const dom = block ? editor.view.nodeDOM(pos) : editor.view.domAtPos(pos).node;
+  (dom instanceof Element ? dom : dom?.parentElement)?.scrollIntoView({ block: 'center' });
+}
+
+export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelling, sections, css, above, below, onOpenCode }: Props) {
   const { urlOf } = useWorkspace();
   const visual = useMemo(() => toVisual(value), [value]);
   /** The text this editor last wrote, to tell its own changes from ones made elsewhere (a revert, a restored version). */
@@ -262,11 +286,13 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, sectio
   const [asking, setAsking] = useState<DOMRect | null>(null);
   /** While the title or the description is being typed in, which take no formatting. */
   const [plain, setPlain] = useState(false);
+  /** What the search was opened with, or null while it's closed. */
+  const [finding, setFinding] = useState<{ words: string; count: number } | null>(null);
   const editorRef = useRef<Editor | null>(null);
   /** The editor's view exists only once the shadow root is there to hold it, a render after the editor. */
   const [mounted, setMounted] = useState(false);
 
-  const host = useRef<Host>({ urlOf, label: (id) => id, pick: () => {}, askSection: () => {} });
+  const host = useRef<Host>({ urlOf, label: (id) => id, pick: () => {}, askSection: () => {}, find: () => {} });
   host.current = {
     urlOf,
     label: (id) => sections.find((section) => section.id === id)?.label ?? id,
@@ -277,6 +303,13 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, sectio
       const at = current.view.coordsAtPos(current.state.selection.from);
       setAsking(new DOMRect(at.left, at.top, 0, at.bottom - at.top));
     },
+    find: () => {
+      const { doc, selection } = editorRef.current!.state;
+      const { $from, $to, from, to } = selection;
+      const words = $from.sameParent($to) ? doc.textBetween(from, to) : '';
+      // At once, so what's typed right after Ctrl+F goes in the search and not in the text.
+      flushSync(() => setFinding((now) => ({ words, count: (now?.count ?? 0) + 1 })));
+    },
   };
 
   const extensions = useMemo(
@@ -285,7 +318,7 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, sectio
         if (extension === Media) return Media.extend({ addNodeView: () => mediaView(host) });
         if (extension === Work) return Work.extend({ addNodeView: () => workView(host) });
         return extension;
-      }).concat(docsHeadings(host), MarkWords),
+      }).concat(docsHeadings(host), MarkWords, FoundMarks, findKey(host)),
     [],
   );
 
@@ -298,7 +331,7 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, sectio
     // The heading extension's own rules follow the file's levels (### for a heading), so
     // docsHeadings has its own instead.
     enableInputRules: ['bold', 'italic', 'bulletList', 'docsHeadings'],
-    editorProps: { attributes: { 'aria-label': 'Write-up' } },
+    editorProps: { attributes: { 'aria-label': 'Write-up', spellcheck: String(spelling) } },
     onCreate: () => setMounted(true),
     onUpdate: ({ editor: current }) => {
       const next = fromVisual(current.state.doc, tail.current);
@@ -331,8 +364,7 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, sectio
       if (!places.length) return;
       const { from, to, block } = places[nth % places.length];
       if (!block) editor.chain().setTextSelection({ from, to }).focus(null, { scrollIntoView: false }).run();
-      const dom = block ? editor.view.nodeDOM(from) : editor.view.domAtPos(from).node;
-      (dom instanceof Element ? dom : dom?.parentElement)?.scrollIntoView({ block: 'center' });
+      reveal(editor, from, block);
       if (block && editor.state.doc.nodeAt(from)?.type.name === 'media') setPicked({ kind: 'media', pos: from });
     },
   }), [editor, mounted]);
@@ -349,9 +381,17 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, sectio
     });
   }, [editor, mounted, sections]);
 
+  /** Selects what was found, which leaves the cursor in the search. */
+  const showFound = ({ from, to }: Place) => {
+    editor!.commands.setTextSelection({ from, to });
+    reveal(editor!, from, false);
+  };
+
   return (
     <div className="visual-editor">
-      {editor && visual && <VisualToolbar editor={editor} slug={slug} narrow={narrow} plain={plain} onSection={() => host.current.askSection()} />}
+      {editor && visual && <VisualToolbar editor={editor} slug={slug} narrow={narrow} plain={plain} onSection={() => host.current.askSection()} onFind={() => host.current.find()} sectionName={(id) => host.current.label(id)}>
+        {finding && <FindBar editor={editor} asked={finding} onShow={showFound} onClose={() => (setFinding(null), editor.commands.focus(null, { scrollIntoView: false }))} />}
+      </VisualToolbar>}
       <div className="visual-scroll">
         <div className="visual-page">
           {/* Outside a shadow root an event's target is the root's host, so what has the focus is read from its path. */}
@@ -427,7 +467,19 @@ function SectionPicker({ anchor, narrow, sections, onPick, onClose }: { anchor: 
   );
 }
 
-function VisualToolbar({ editor, slug, narrow, plain, onSection }: { editor: Editor; slug: string; narrow: boolean; plain: boolean; onSection: () => void }) {
+interface ToolbarProps {
+  editor: Editor;
+  slug: string;
+  narrow: boolean;
+  plain: boolean;
+  onSection: () => void;
+  onFind: () => void;
+  sectionName: (id: string) => string;
+  /** The search, while it's open. */
+  children: ReactNode;
+}
+
+function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, sectionName, children }: ToolbarProps) {
   const [adding, setAdding] = useState<DOMRect | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   // Re-render as the selection moves, so the buttons show what's under it.
@@ -479,6 +531,21 @@ function VisualToolbar({ editor, slug, narrow, plain, onSection }: { editor: Edi
       <button ref={addButton} type="button" className={adding ? 'on' : ''} title="Adds a picture or clip after the paragraph you're in" onClick={() => setAdding(addButton.current!.getBoundingClientRect())}>
         + Picture or clip
       </button>
+      <span className="toolbar-gap" />
+      <span className="toolbar-group">
+        <GoTo
+          parts={() => partsOf(editor.state.doc, sectionName)}
+          onPick={({ pos }) => {
+            // Into the heading, or a section's first line.
+            editor.chain().setTextSelection(TextSelection.near(editor.state.doc.resolve(pos + 1)).from).focus(null, { scrollIntoView: false }).run();
+            reveal(editor, pos, true);
+          }}
+        />
+        <button type="button" title="Find and replace (Ctrl+F)" onClick={onFind}>
+          Find
+        </button>
+      </span>
+      {children}
       {adding && (
         <NewPicture
           slug={slug}

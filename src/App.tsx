@@ -20,7 +20,9 @@ import { GameEditor } from './ui/GameEditor.tsx';
 import { GoogleButton } from './ui/GoogleButton.tsx';
 import { GamesPage, type GamesFocus } from './ui/GamesPage.tsx';
 import { CvComparePage, CvHistoryDrawer } from './ui/CvHistory.tsx';
-import { CvSidebar, CvSidebarProvider, useCvSidebar, useSidebarWidth } from './ui/CvSidebar.tsx';
+import { CvSidebar } from './ui/CvSidebar.tsx';
+import { GameSidebar } from './ui/GameSidebar.tsx';
+import { SidebarProvider, useSidebar, useSidebarWidth } from './ui/Sidebar.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { cardRoute } from './content/cardRoute.ts';
 import { cvCompareRoute, cvHistoryRoute, cvRoute, historyRoute } from './content/history.ts';
@@ -66,9 +68,9 @@ export function App() {
   return (
     <WorkspaceProvider>
       <HistoryProvider>
-        <CvSidebarProvider>
+        <SidebarProvider>
           <Shell />
-        </CvSidebarProvider>
+        </SidebarProvider>
       </HistoryProvider>
     </WorkspaceProvider>
   );
@@ -167,12 +169,12 @@ function Shell() {
 
   // The history drawer sits on the right of every page, the editor's included.
   const drawer = history.open && ws.content && (history.cv ? <CvHistoryDrawer key={history.cv} id={history.cv} hash={hash} /> : <HistoryDrawer hash={hash} />);
-  // And the list of CVs on the left of an open CV and of a comparison.
-  const cvs = useCvSidebar();
+  // And on the left, the list of games beside an open one, or the CVs beside an open CV and a comparison.
+  const [cvs, games] = [useSidebar('cvs'), useSidebar('games')];
   const sidebarWidth = useSidebarWidth();
   const openCv = cv?.id ?? compared?.id ?? pair?.id;
-  const sidebar = openCv !== undefined && cvs.open && ws.content && <CvSidebar id={openCv} other={pair?.other ?? null} />;
-  const shell = `shell${drawer ? ' history-open' : ''}${sidebar ? ' cvs-open' : ''}`;
+  const sidebar = ws.content && ((game && games.open && <GameSidebar slug={game} />) || (openCv !== undefined && cvs.open && <CvSidebar id={openCv} other={pair?.other ?? null} />));
+  const shell = `shell${drawer ? ' history-open' : ''}${sidebar ? ' sidebar-open' : ''}`;
 
   // An editor brings its own bar, in place of the site-wide one.
   if ((game || cv) && ws.content) {

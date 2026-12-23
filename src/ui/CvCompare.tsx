@@ -13,7 +13,7 @@ import { useLibrary } from '../cv/useLibrary.ts';
 import { Column } from './Compare.tsx';
 import { markPages, unitOfLines, unitPerLine } from './compareMarks.ts';
 import { CvPage } from './CvPage.tsx';
-import { CvSidebarButton } from './CvSidebar.tsx';
+import { SidebarButton } from './Sidebar.tsx';
 import { TextDiff } from './DiffView.tsx';
 import { DiffLegend, useHistory } from './History.tsx';
 
@@ -64,7 +64,7 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
   return (
     <div className="compare">
       <header className="compare-bar">
-        <CvSidebarButton />
+        <SidebarButton list="cvs" />
         <strong className="compare-title">
           {name}
           <small> {title}</small>

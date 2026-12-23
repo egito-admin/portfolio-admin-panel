@@ -10,7 +10,7 @@ import { categoryOfFile, isIn, libraryFiles, matches, nameOfFile, pathName, path
 import { merge } from '../cv/live.ts';
 import { isLayoutText, readStamp } from '../cv/source.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
-import { useStored } from '../cv/useStored.ts';
+import { useStored } from './useStored.ts';
 import { zip } from '../cv/zip.ts';
 import { CategoriesForm } from './CvCategories.tsx';
 import { CvList, CategoryIcon } from './CvList.tsx';
@@ -37,13 +37,13 @@ export function CvsPage() {
   const { documents, folders, categories, rules, noteCounts, error, reload, nameOf } = library;
   const history = useHistory();
   // Kept, so coming back from a CV shows the folder it was opened from.
-  const [kind, setKind] = useStored<CvDocument['kind']>('library-kind', 'cv');
-  const [kept, setPlace] = useStored<Place>('library-place', 'all');
+  const [kind, setKind] = useStored<CvDocument['kind']>('cv-library-kind', 'cv');
+  const [kept, setPlace] = useStored<Place>('cv-library-place', 'all');
   const [search, setSearch] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   // A category's id, or 'none' for the CVs without one.
   const [chosen, setCategory] = useState<string | null>(null);
-  const [sort, setSort] = useStored<Sort>('library-sort', { by: 'edited', down: true });
+  const [sort, setSort] = useStored<Sort>('cv-library-sort', { by: 'edited', down: true });
   const [form, setForm] = useState<'words' | 'categories' | null>(null);
   // What's being dragged, and the folder it's over (null when that's outside of any).
   const [dragged, setDragged] = useState<{ cv: CvDocument } | { folder: Folder } | null>(null);

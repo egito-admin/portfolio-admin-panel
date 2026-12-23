@@ -1,8 +1,7 @@
 /** A choice about how the page looks, kept in this browser. */
 import { useState } from 'react';
 
-export function useStored<Value>(name: string, initial: Value): [Value, (value: Value) => void] {
-  const key = `cv-${name}`;
+export function useStored<Value>(key: string, initial: Value): [Value, (value: Value) => void] {
   const [value, setValue] = useState<Value>(() => {
     const kept = localStorage.getItem(key);
     if (kept === null) return initial;

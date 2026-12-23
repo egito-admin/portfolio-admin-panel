@@ -244,6 +244,17 @@ export function insertBlock(text: string, start: number, end: number, make: (inn
   return { from, to, text: `${lead}${make(inner)}${trail}` };
 }
 
+/** The sections and the headings, with their 1-based lines. `sectionName` gives a section the name it has on the page. */
+export function outlineOf(text: string, sectionName: (id: string) => string): { label: string; level: number; line: number }[] {
+  return text.split('\n').flatMap((row, index) => {
+    const line = index + 1;
+    const section = /^\s*<Work\b/.test(row) && parseAttrs(row).find((attr) => attr.name === 'section')?.value;
+    if (section) return [{ label: sectionName(section), level: 1, line }];
+    const heading = /^(#{1,6}) +(.*\S)/.exec(row);
+    return heading ? [{ label: heading[2]!.replace(/[*_\\]/g, ''), level: heading[1]!.length >= 4 ? 2 : 1, line }] : [];
+  });
+}
+
 export const workTag = (section: string) => (inner: string) => `<Work section="${section}">\n\n${inner ? `${inner}\n\n` : ''}</Work>`;
 
 /** A picture with the given text beside it, or closing itself when there's none. */

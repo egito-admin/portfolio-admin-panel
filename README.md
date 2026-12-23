@@ -112,6 +112,8 @@ in their folders, to go to another one, compare it with the open one, or add one
 (`src/ui/useCvMenu.tsx`).
 The lines between the list, the text and the page can be dragged (`src/ui/Divider.tsx`), and the
 page is drawn whole unless a zoom is picked.
+The game editor has the same list (`src/ui/Sidebar.tsx`), line, search and text settings
+(`src/ui/textLook.tsx`).
 
 - **Drawing:** Typst itself runs in the browser, in a worker (`src/cv/typst.worker.ts`,
   through [typst.ts](https://github.com/Myriad-Dreamin/typst.ts)). It loads only when a CV

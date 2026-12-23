@@ -55,6 +55,8 @@ interface TypedLines {
 export interface HeaderEdit {
   title: TypedLines;
   description: TypedLines;
+  /** Whether the browser checks their spelling. */
+  spelling: boolean;
   onPick: Pick;
 }
 
@@ -89,10 +91,10 @@ const EDIT_CSS = `
 `;
 
 /** Plain text typed on the page, growing with what's in it. */
-function Typed({ label, placeholder, value, onChange }: { label: string; placeholder: string } & TypedLines) {
+function Typed({ label, placeholder, spelling, value, onChange }: { label: string; placeholder: string; spelling: boolean } & TypedLines) {
   return (
     <span className="typed" data-text={value || placeholder}>
-      <textarea rows={1} aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
+      <textarea rows={1} spellCheck={spelling} aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
     </span>
   );
 }
@@ -236,7 +238,7 @@ export function GameHeader({ model, slug, phone, css, source, edit }: { model: H
     <ShadowPart css={edit ? `${css}\n${EDIT_CSS}` : css}>
       <div className="page">
         <div className="game-page">
-          <h1 className="section-heading">{edit ? <Typed label="Title" placeholder="Title" {...edit.title} /> : lines(model.title)}</h1>
+          <h1 className="section-heading">{edit ? <Typed label="Title" placeholder="Title" spelling={edit.spelling} {...edit.title} /> : lines(model.title)}</h1>
           {edit?.title.warning && <p className="edit-warning">{edit.title.warning}</p>}
           <div className="star-rule" role="presentation">
             <span className="mark" />
@@ -311,7 +313,7 @@ export function GameHeader({ model, slug, phone, css, source, edit }: { model: H
             <div className="description-box">
               <span className="box-label">Description</span>
               <p className="description">
-                <Typed label="Description" placeholder="What the game is, in a few sentences" {...edit.description} />
+                <Typed label="Description" placeholder="What the game is, in a few sentences" spelling={edit.spelling} {...edit.description} />
               </p>
               {edit.description.warning && <p className="edit-warning">{edit.description.warning}</p>}
             </div>

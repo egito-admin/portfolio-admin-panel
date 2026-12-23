@@ -1,25 +1,26 @@
 /**
- * The comments on a CV: about the words someone selected, or about the whole CV, each with
+ * The comments on a CV or a post: about the words someone selected, or about all of it, each with
  * its answers, and settled once it's dealt with. A comment's border and the line beside its
  * quote have its author's color, and its background the color they gave it.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { NOTE_COLORS, paintOf, type NoteColor } from '../content/colors.ts';
+import { NOTE_COLORS, paintOf } from '../content/colors.ts';
 import { ago } from '../content/time.ts';
-import { addNote, deleteNote, editNote, finishNote, loadNotes, type CvNote } from '../cv/api.ts';
+import type { Note, notesIn, Written } from '../notes.ts';
 import { Person } from './Person.tsx';
 import { Swatches } from './Swatches.tsx';
 
-export function useNotes(id: string) {
-  const [read, setRead] = useState<{ version: number; notes: CvNote[] }>({ version: 0, notes: [] });
+/** `load` has to stay the same function for the same thing, or it's read again each time. */
+export function useNotes<Kind extends Note>(load: () => Promise<{ version: number; notes: Kind[] }>) {
+  const [read, setRead] = useState<{ version: number; notes: Kind[] }>({ version: 0, notes: [] });
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(
     () =>
-      loadNotes(id).then(
+      load().then(
         (loaded) => (setRead((before) => (JSON.stringify(before) === JSON.stringify(loaded) ? before : loaded)), setError(null)),
         (failure: Error) => setError(failure.message),
       ),
-    [id],
+    [load],
   );
   useEffect(() => {
     reload();
@@ -38,11 +39,6 @@ export function useNotes(id: string) {
   return { ...read, error, run, reload, open: read.notes.filter((note) => !note.replyTo && !note.done).length };
 }
 
-/** A comment being written. */
-export interface Written {
-  body: string;
-  color: NoteColor | null;
-}
 export const UNWRITTEN: Written = { body: '', color: null };
 
 const COLORS = [{ value: null, label: 'No color' }, ...NOTE_COLORS];
@@ -75,7 +71,7 @@ function NoteForm({ label, action = 'Add', box, focus = false, written, onWrite,
     event.currentTarget.form!.requestSubmit();
   };
   return (
-    <form className="cv-note-form" onSubmit={submit}>
+    <form className="thread-form" onSubmit={submit}>
       <textarea ref={box} style={{ background: paintOf(written.color) }} aria-label={label} placeholder={label} rows={2} maxLength={2000} autoFocus={focus} value={written.body} onChange={(event) => onWrite({ ...written, body: event.target.value })} onKeyDown={onKey} />
       <div className="row">
         <Swatches label="The comment's color" colors={COLORS} value={written.color} onChange={(color) => onWrite({ ...written, color })} />
@@ -93,12 +89,16 @@ function NoteForm({ label, action = 'Add', box, focus = false, written, onWrite,
 }
 
 interface Props {
-  id: string;
+  /** What they're about, by name. */
+  thing: 'CV' | 'post';
   me: string | undefined;
   nameOf: (user: string | null) => string;
   colorOf: (user: string | null) => string;
-  state: ReturnType<typeof useNotes>;
-  /** The words a new comment is about, or null when it's about the whole CV. */
+  state: { notes: Note[]; error: string | null; run: (work: Promise<void>) => Promise<boolean> };
+  /** Changing the comments that are there (notes.ts). */
+  changes: ReturnType<typeof notesIn>;
+  onAnswer: (to: string, written: Written) => Promise<void>;
+  /** The words a new comment is about, or null when it's about all of it. */
   draft: string | null;
   onDropDraft: () => void;
   /** The new comment, kept by the editor so another tab or selection doesn't lose it. */
@@ -114,7 +114,7 @@ interface Props {
   onShow: (id: string) => boolean;
 }
 
-export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, written, onWrite, box, onAdd, active, onShow }: Props) {
+export function Notes({ thing, me, nameOf, colorOf, state, changes, onAnswer, draft, onDropDraft, written, onWrite, box, onAdd, active, onShow }: Props) {
   const { notes, error, run } = state;
   /** The answer or the change being written, and to which comment. */
   const [other, setOther] = useState<{ to: string; kind: 'answer' | 'edit'; written: Written } | null>(null);
@@ -138,8 +138,8 @@ export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, wr
       />
     );
 
-  const message = (note: CvNote, about?: ReactNode): ReactNode => (
-    <div className="cv-note" style={{ borderColor: colorOf(note.author), background: paintOf(note.color) }}>
+  const message = (note: Note, about?: ReactNode): ReactNode => (
+    <div className="thread-note" style={{ borderColor: colorOf(note.author), background: paintOf(note.color) }}>
       <header>
         <Person user={note.author} />
         <strong>{nameOf(note.author)}</strong>
@@ -152,59 +152,59 @@ export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, wr
             <button type="button" className="ghost small" onClick={() => setOther({ to: note.id, kind: 'edit', written: { body: note.body, color: note.color } })}>
               Edit
             </button>
-            <button type="button" className="ghost small" onClick={() => run(deleteNote(note.id))}>
+            <button type="button" className="ghost small" onClick={() => run(changes.remove(note.id))}>
               Delete
             </button>
           </span>
         )}
       </header>
       {about}
-      {other?.kind === 'edit' && other.to === note.id ? otherForm('Your comment', 'Save', (next) => editNote(note.id, next)) : <p>{note.body}</p>}
+      {other?.kind === 'edit' && other.to === note.id ? otherForm('Your comment', 'Save', (next) => changes.edit(note.id, next)) : <p>{note.body}</p>}
     </div>
   );
   const threads = notes.filter((note) => !note.replyTo);
   const settled = threads.filter((note) => note.done).length;
-  // In the order of the text, with the ones about the whole CV first.
+  // In the order of the text, with the ones about all of it first.
   const shown = threads.filter((note) => resolved || !note.done).sort((a, b) => Number(a.done) - Number(b.done) || Number(a.quote !== null) - Number(b.quote !== null) || a.from - b.from);
   return (
-    <div className="cv-side-panel">
+    <div className="side-panel">
       {draft !== null && (
         <>
-          <blockquote className="cv-quote" style={{ borderColor: colorOf(me ?? null) }}>{draft}</blockquote>
+          <blockquote className="quote" style={{ borderColor: colorOf(me ?? null) }}>{draft}</blockquote>
           <button type="button" className="ghost small" onClick={onDropDraft}>
-            Comment on the whole CV instead
+            Comment on the whole {thing} instead
           </button>
         </>
       )}
-      <NoteForm box={box} label={draft === null ? 'A comment about the whole CV' : 'A comment about the selected words'} written={written} onWrite={onWrite} onAdd={() => run(onAdd({ ...written, body: written.body.trim() }))} />
+      <NoteForm box={box} label={draft === null ? `A comment about the whole ${thing}` : 'A comment about the selected words'} written={written} onWrite={onWrite} onAdd={() => run(onAdd({ ...written, body: written.body.trim() }))} />
       {error && <p className="error">{error}</p>}
       {shown.map((note) => (
-        <article key={note.id} ref={note.id === active ? card : undefined} className={`cv-thread${note.done ? ' done' : ''}${note.id === active ? ' active' : ''}`}>
+        <article key={note.id} ref={note.id === active ? card : undefined} className={`thread${note.done ? ' done' : ''}${note.id === active ? ' active' : ''}`}>
           {message(
             note,
             <>
               {note.quote !== null && (
-                <button type="button" className="cv-quote" style={{ borderColor: colorOf(note.author) }} title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
+                <button type="button" className="quote" style={{ borderColor: colorOf(note.author) }} title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
                   {note.quote}
                 </button>
               )}
               {gone === note.id && <p className="hint">These words aren't in the text anymore.</p>}
             </>,
           )}
-          <div className="cv-answers">
+          <div className="thread-answers">
             {notes
               .filter((answer) => answer.replyTo === note.id)
               .map((answer) => (
                 <div key={answer.id}>{message(answer)}</div>
               ))}
             {other?.kind === 'answer' && other.to === note.id ? (
-              otherForm('Your answer', 'Add', ({ body, color }) => addNote(id, body, { replyTo: note.id, color }))
+              otherForm('Your answer', 'Add', (next) => onAnswer(note.id, next))
             ) : (
               <div className="row">
                 <button type="button" className="ghost small" onClick={() => setOther({ to: note.id, kind: 'answer', written: UNWRITTEN })}>
                   Answer
                 </button>
-                <button type="button" className="ghost small" onClick={() => run(finishNote(note.id, !note.done))}>
+                <button type="button" className="ghost small" onClick={() => run(changes.finish(note.id, !note.done))}>
                   {note.done ? 'Open again' : 'Resolve'}
                 </button>
               </div>
@@ -212,7 +212,7 @@ export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, wr
           </div>
         </article>
       ))}
-      {!threads.length && <p className="empty">No comments yet. Select some words in the text to comment on them, or write about the whole CV here.</p>}
+      {!threads.length && <p className="empty">No comments yet. Select some words in the text to comment on them, or write about the whole {thing} here.</p>}
       {settled > 0 && (
         <button type="button" className="ghost small" aria-pressed={resolved} onClick={() => setResolved(!resolved)}>
           {resolved ? 'Hide' : 'Show'} the {settled} resolved

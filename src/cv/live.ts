@@ -11,6 +11,7 @@ import { collab, getSyncedVersion, receiveUpdates, sendableUpdates } from '@code
 import { ChangeSet, EditorState, Text, Transaction, type Extension } from '@codemirror/state';
 import { ViewPlugin } from '@codemirror/view';
 import { editsBetween } from '../content/diff.ts';
+import { moveRange } from '../content/range.ts';
 
 export interface Update {
   changes: unknown;
@@ -65,12 +66,6 @@ const TRIES = 60;
 
 /** The name the database gives an edit that only added or removed a file (cv_put_file). */
 const FILES = 'files';
-
-/** Where some words are after an edit. Typing at either end isn't part of them. The database moves comments by the same rule (cv_move). */
-export function moveRange<Range extends { from: number; to: number }>(range: Range, changes: { mapPos: (position: number, side: number) => number }): Range {
-  const from = changes.mapPos(range.from, 1);
-  return { ...range, from, to: Math.max(from, changes.mapPos(range.to, -1)) };
-}
 
 export class LiveText {
   /** For the one editor that shows this text, from its first moment. */

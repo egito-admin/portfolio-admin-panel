@@ -14,6 +14,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SITE_ORIGIN } from '../config.ts';
+import { aboutSource } from '../content/anchors.ts';
 import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset, type Problem } from '../content/body.ts';
 import { placesOf } from '../content/avoid.ts';
 import { headerModel } from '../content/gameHeader.ts';
@@ -24,6 +25,7 @@ import { themeVariableMap, themeVariables } from '../content/preview.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { useAuth } from '../auth.tsx';
 import { usePeople } from '../people.ts';
+import { postNotes } from '../postNotes.ts';
 import type { Met } from '../saving.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
@@ -39,10 +41,12 @@ import { navTabs } from './navTabs.ts';
 import { Popover } from './Popover.tsx';
 import { Preview, type PreviewHandle } from './Preview.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
+import { Notes } from './Notes.tsx';
 import { SidebarButton, useSidebar } from './Sidebar.tsx';
 import { LOOK, LookFields } from './textLook.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
+import { usePostComments } from './usePostComments.ts';
 import { useStored } from './useStored.ts';
 import { useWords } from './useWords.ts';
 import type { VisualHandle } from './VisualEditor.tsx';
@@ -54,16 +58,25 @@ const VisualEditor = lazy(() => import('./VisualEditor.tsx').then((module) => ({
 
 /**
  * How the write-up is being edited. Visual is the page itself, like a Google Doc. Code is
- * the file, with the preview beside it, or on a phone, on a tab of its own.
+ * the file, with the preview beside it, or on a phone, on a tab of its own. The comments go
+ * beside either, and on a phone they're a tab too.
  */
-type View = 'visual' | 'write' | 'preview';
+type View = 'visual' | 'write' | 'preview' | 'comments';
 const VIEW_KEY = 'portfolio-writeup-mode';
-const VIEW_LABELS: Record<View, string> = { visual: 'Visual', write: 'Code', preview: 'Preview' };
+const PAGE_SHARE = 0.68;
+const VIEW_LABELS: Record<View, string> = { visual: 'Visual', write: 'Code', preview: 'Preview', comments: 'Comments' };
 
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
 /** The title as plain text (titleLines), its lines joined by spaces, for dialogs and menus. */
 const plainTitleOf = (frontmatter: string, slug: string) => titleLines(str(readFields(frontmatter).title) || slug).join(' ');
 const KIND_LABEL = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' } as const;
+
+/** A 1-based line's place in a text. */
+function lineRange(text: string, line: number) {
+  const lines = text.split('\n');
+  const from = lines.slice(0, line - 1).reduce((sum, row) => sum + row.length + 1, 0);
+  return { from, to: from + lines[line - 1]!.length };
+}
 
 export function GameEditor({ slug }: { slug: string }) {
   const { textOf, branchText, saveText, schema, changes, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
@@ -90,11 +103,22 @@ export function GameEditor({ slug }: { slug: string }) {
   const narrow = useNarrow();
   // The last choice on this device, Visual until there is one.
   const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === 'code' ? 'write' : 'visual'));
+  /** How the text was last edited, which the comments stay beside. */
+  const [mode, setMode] = useState(view);
   const setView = (next: View) => {
-    if (next !== 'preview') localStorage.setItem(VIEW_KEY, next === 'visual' ? 'visual' : 'code');
+    if (next === 'visual' || next === 'write') {
+      localStorage.setItem(VIEW_KEY, next === 'visual' ? 'visual' : 'code');
+      setMode(next);
+    }
     setViewState(next);
   };
-  const visual = view === 'visual';
+  const visual = view === 'visual' || (view === 'comments' && mode === 'visual');
+  /** On a computer, whether the comments are open: beside the page in Visual, or in the preview's place in Code. */
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const commentsShown = narrow ? view === 'comments' : commentsOpen;
+  const comments = usePostComments({ slug, body, showing: commentsShown, narrow, show: () => (narrow ? setView('comments') : setCommentsOpen(true)) });
+  /** How much of the width the page takes in Visual, beside the comments. */
+  const [pageShare, setPageShare] = useStored('writeup-comments-split', PAGE_SHARE);
   /** How much of the width the text takes in Code, beside the preview. */
   const [split, setSplit] = useStored('writeup-split', 0.5);
   const [look, setLook] = useStored('writeup-look', LOOK);
@@ -241,14 +265,15 @@ export function GameEditor({ slug }: { slug: string }) {
   /** A click in the text: a tag's line opens its popover, any other line shows its part of the preview. */
   const onPointer = useCallback(
     (line: number) => {
-      if (narrow || !editor.current) return;
+      // Its popover goes beside the preview, which the comments are in the place of.
+      if (narrow || commentsOpen || !editor.current) return;
       const context = contextAt(editor.current.text(), line - 1);
       if (context.media?.index === line - 1) setPopover({ kind: 'media', line });
       else if (context.work?.index === line - 1) setPopover({ kind: 'work', line });
       else setPopover(null);
       preview.current?.reveal(line, !(context.media?.index === line - 1 || context.work?.index === line - 1));
     },
-    [narrow],
+    [narrow, commentsOpen],
   );
 
   /** A click on a picture or a section heading in the preview: its popover, and its tag in the text. */
@@ -282,6 +307,16 @@ export function GameEditor({ slug }: { slug: string }) {
     const place = places[nth % places.length];
     editor.current?.goTo(place.from);
     editor.current?.select(place.from, place.to);
+  };
+  /** Shows a comment's words in the text. False when they aren't there anymore. */
+  const showComment = (id: string) => {
+    const place = comments.find(id);
+    if (!place) return false;
+    comments.setActive(id);
+    if (narrow) setView(mode);
+    // After the text is on the screen: a hidden box can't scroll.
+    requestAnimationFrame(() => requestAnimationFrame(() => (visual ? visualEditor.current?.goToComment(place.anchor) : editor.current?.select(place.from, place.to))));
+    return true;
   };
   /** The field of the Details form to go to, once the form is open. */
   const [wantedField, setWantedField] = useState<string | null>(null);
@@ -392,6 +427,8 @@ export function GameEditor({ slug }: { slug: string }) {
       </button>
     </p>
   );
+  const commentsLabel = `Comments${comments.openCount ? ` (${comments.openCount})` : ''}`;
+  const commentsPanel = <Notes {...comments.panel} changes={postNotes} onShow={showComment} />;
   const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} body={body} />;
 
   return (
@@ -428,7 +465,7 @@ export function GameEditor({ slug }: { slug: string }) {
       </header>
     )}
     {!narrow && <CatchUpNotice />}
-    <div className={narrow ? `editor narrow show-${view}` : visual ? 'editor visual' : 'editor'} style={splitOf(split)}>
+    <div className={narrow ? `editor narrow show-${view}` : visual ? `editor visual${commentsOpen ? ' commenting' : ''}` : 'editor'} style={splitOf(visual ? pageShare : split)}>
       {confirmDialog}
       {metNotice}
       {narrow ? (
@@ -439,9 +476,10 @@ export function GameEditor({ slug }: { slug: string }) {
             ⋯
           </button>
           <div className="editor-tabs" role="tablist">
-            {(['visual', 'write', 'preview'] as const).map((option) => (
+            {(['visual', 'write', 'preview', 'comments'] as const).map((option) => (
               <button key={option} type="button" role="tab" aria-selected={view === option} className={view === option ? 'on' : ''} onClick={() => setView(option)}>
                 {VIEW_LABELS[option]}
+                {option === 'comments' && comments.openCount > 0 && ` (${comments.openCount})`}
               </button>
             ))}
           </div>
@@ -466,7 +504,14 @@ export function GameEditor({ slug }: { slug: string }) {
                   </button>
                 ))}
               </div>
-              <WordsButton onSaved={wordCheck.again} />
+              <span className="heading-end">
+                <WordsButton onSaved={wordCheck.again} />
+                {visual && (
+                  <button type="button" className={commentsOpen ? 'on' : ''} aria-pressed={commentsOpen} onClick={() => setCommentsOpen(!commentsOpen)}>
+                    {commentsLabel}
+                  </button>
+                )}
+              </span>
             </div>
           </>
         )}
@@ -494,6 +539,7 @@ export function GameEditor({ slug }: { slug: string }) {
               <VisualEditor
                 ref={visualEditor}
                 words={words}
+                notes={comments.editors}
                 value={body}
                 onChange={setBodyValue}
                 slug={slug}
@@ -508,12 +554,39 @@ export function GameEditor({ slug }: { slug: string }) {
             </Suspense>
           </>
         ) : (
-          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} look={look} />
+          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} look={look} notes={comments.editors} />
         )}
       </div>
       {!narrow && !visual && <SplitDivider label="Between the text and the preview" value={split} onChange={setSplit} />}
+      {visual && commentsShown && (
+        <>
+          {!narrow && <SplitDivider label="Between the page and the comments" value={pageShare} initial={PAGE_SHARE} onChange={setPageShare} />}
+          <aside className="editor-preview" aria-label="Comments">
+            {!narrow && (
+              <header className="side-heading">
+                <strong>{commentsLabel}</strong>
+                <button type="button" className="close" aria-label="Close the comments" onClick={() => setCommentsOpen(false)}>
+                  ✕
+                </button>
+              </header>
+            )}
+            {commentsPanel}
+          </aside>
+        </>
+      )}
       {!visual && (
       <aside className="editor-preview">
+        {!narrow && (
+          <div className="preview-modes side-tabs" role="tablist">
+            {(['preview', 'comments'] as const).map((tab) => (
+              <button key={tab} type="button" role="tab" aria-selected={commentsOpen === (tab === 'comments')} className={commentsOpen === (tab === 'comments') ? 'on' : ''} onClick={() => setCommentsOpen(tab === 'comments')}>
+                {tab === 'comments' ? commentsLabel : 'Preview'}
+              </button>
+            ))}
+          </div>
+        )}
+        {commentsShown ? commentsPanel : (
+        <>
         {problems.some((problem) => problem.severity === 'error') && <p className="preview-warning">The write-up has tag problems (listed under it), so parts of this preview may be off.</p>}
         <Preview
           ref={preview}
@@ -527,6 +600,8 @@ export function GameEditor({ slug }: { slug: string }) {
           onViewChange={placePopover}
           around={(mode) => ({ above: <GameHeader model={pageModel} slug={slug} phone={mode === 'phone'} css={shadowCss} />, below: <GameFooter model={pageModel} css={shadowCss} /> })}
         />
+        </>
+        )}
       </aside>
       )}
 
@@ -535,6 +610,9 @@ export function GameEditor({ slug }: { slug: string }) {
           {popover.kind === 'media' ? (
             <>
               <MediaFields slug={slug} attrs={tag.attrs} onChange={(attrs) => edit(rewriteTag(body, tag, 'Media', attrs))} />
+              <button type="button" onClick={() => (closePopover(), comments.editors.start(aboutSource(body, lineRange(body, popover.line))))}>
+                Comment on it
+              </button>
               {tag.selfClosing && attrOf(tag.attrs, 'side') !== 'center' && (
                 <p className="hint">
                   Nothing sits beside this picture yet.{' '}

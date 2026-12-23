@@ -2,7 +2,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, type DecorationSet } from '@codemirror/view';
 import { expect, test } from 'vitest';
 import { paintOf } from '../src/content/colors.ts';
-import { comments, setActiveMark, setDraft, setDraftColor, setMarks, signsOf } from '../src/cv/comments.ts';
+import { comments, setActiveMark, setDraft, setDraftColor, setMarks, signsOf } from '../src/content/comments.ts';
 
 const TEXT = 'One line with words\nAnother line\nThe last one';
 const start = () => EditorState.create({ doc: TEXT, extensions: comments(() => {}, () => {}, () => false) });
@@ -23,16 +23,16 @@ const MARKS = [
 test("a comment's words have its color, and the usual yellow without one", () => {
   const state = start().update({ effects: [setMarks.of(MARKS), setActiveMark.of('c')] }).state;
   expect(drawn(state)).toEqual([
-    { words: 'One', class: 'cv-comment', style: '' },
-    { words: 'with', class: 'cv-comment colored', style: `--note: ${paintOf('green')}` },
-    { words: 'Another', class: 'cv-comment colored active', style: `--note: ${paintOf('red')}` },
+    { words: 'One', class: 'comment', style: '' },
+    { words: 'with', class: 'comment colored', style: `--note: ${paintOf('green')}` },
+    { words: 'Another', class: 'comment colored active', style: `--note: ${paintOf('red')}` },
   ]);
 });
 
 test('the words of a comment being written take the color as it is picked', () => {
   const state = start().update({ effects: setDraft.of({ from: 0, to: 3 }) }).state;
   expect(drawn(state)[0]!.style).toBe('');
-  expect(drawn(state.update({ effects: setDraftColor.of('teal') }).state)).toEqual([{ words: 'One', class: 'cv-comment colored active', style: `--note: ${paintOf('teal')}` }]);
+  expect(drawn(state.update({ effects: setDraftColor.of('teal') }).state)).toEqual([{ words: 'One', class: 'comment colored active', style: `--note: ${paintOf('teal')}` }]);
 });
 
 test('a line has a circle for each person in its comments, for the first one they are in, and it moves with the text', () => {

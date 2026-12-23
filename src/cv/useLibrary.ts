@@ -4,11 +4,10 @@
  * documents named with `follow`, since a CV that's open brings its own.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../auth.tsx';
-import { NOBODY_COLOR } from '../content/colors.ts';
-import { readPeople, usePeople } from '../people.ts';
+import { readPeople } from '../people.ts';
+import { useWho } from '../useWho.ts';
 import { loadCategories, loadCv, loadCvs, loadFolders, loadNoteCounts, loadRules, type Category, type CvDocument, type Folder } from './api.ts';
-import { enter, type Seat } from './channel.ts';
+import { enter, type Seat } from '../channel.ts';
 import type { Rules } from './checks.ts';
 
 /** How often the library is read while the channel is down, and nothing tells it about changes. */
@@ -16,13 +15,12 @@ const ASK = 30_000;
 const askWhileDown = (seat: Seat, read: () => void) => setInterval(() => !seat.isUp() && !document.hidden && read(), ASK);
 
 export function useLibrary() {
-  const { session } = useAuth();
   const [documents, setDocuments] = useState<CvDocument[] | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [rules, setRules] = useState<Rules>({ never: [], companies: [] });
   const [noteCounts, setNoteCounts] = useState<Record<string, number>>({});
-  const people = usePeople();
+  const { me, nameOf, colorOf } = useWho();
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -81,14 +79,5 @@ export function useLibrary() {
     setDocuments((all) => all?.map((item) => (item.id === id && item.version < saved.version ? { ...item, ...saved } : item)) ?? null);
   }, []);
 
-  const me = session?.user.id;
-  const nameOf = useCallback(
-    (user: string | null) => {
-      const member = people.find((item) => item.userId === user);
-      return user !== null && user === me ? 'You' : member?.displayName || member?.email || 'Someone';
-    },
-    [people, me],
-  );
-  const colorOf = useCallback((user: string | null) => people.find((item) => item.userId === user)?.color ?? NOBODY_COLOR, [people]);
   return { documents, folders, categories, rules, noteCounts, error, reload, follow, keep, nameOf, colorOf, me };
 }

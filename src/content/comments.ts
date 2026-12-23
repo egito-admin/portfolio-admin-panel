@@ -2,11 +2,11 @@
 import { RangeSet, StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, gutter, GutterMarker, showTooltip, ViewPlugin, type Tooltip, type TooltipView } from '@codemirror/view';
 import { faCommentMedical } from '@fortawesome/free-solid-svg-icons/faCommentMedical';
-import { paintOf, type NoteColor } from '../content/colors.ts';
-import { moveRange } from './live.ts';
+import { paintOf, type NoteColor } from './colors.ts';
+import { moveRange } from './range.ts';
 
 /** Someone who wrote in a comment. */
-interface Writer {
+export interface Writer {
   user: string | null;
   name: string;
   /** Their own color, not the comment's. */
@@ -44,7 +44,9 @@ interface Marks {
 }
 
 /** For the styles, which have a yellow of their own for a comment without a color. */
-const inkOf = (color: NoteColor | null) => (color ? `--note: ${paintOf(color)}` : '');
+export const inkOf = (color: NoteColor | null) => (color ? `--note: ${paintOf(color)}` : '');
+
+export const classOf = (color: NoteColor | null, active: boolean) => `comment${color ? ' colored' : ''}${active ? ' active' : ''}`;
 
 const field = StateField.define<Marks>({
   create: () => ({ marks: [], active: null, draft: null, draftColor: null }),
@@ -67,19 +69,21 @@ const field = StateField.define<Marks>({
       Decoration.set(
         [...marks, ...(draft ? [{ ...draft, id: null, color: draftColor }] : [])]
           .filter((mark) => mark.from < mark.to)
-          .map((mark) => {
-            const now = mark.id === null || mark.id === active ? ' active' : '';
-            return Decoration.mark({ class: `cv-comment${mark.color ? ' colored' : ''}${now}`, attributes: { style: inkOf(mark.color) } }).range(mark.from, mark.to);
-          }),
+          .map((mark) => Decoration.mark({ class: classOf(mark.color, mark.id === null || mark.id === active), attributes: { style: inkOf(mark.color) } }).range(mark.from, mark.to)),
         true,
       ),
     ),
 });
 
 /** A person's circle in a line's margin, and the comment a click on it opens. */
-interface Circle extends Writer {
+export interface Circle extends Writer {
   id: string;
 }
+
+/** One for each person in a line's comments, for the first of those they're in. */
+export const circlesOf = (all: Circle[]) => all.filter(({ user }, index) => all.findIndex((circle) => circle.user === user) === index);
+
+export const aboutCircle = ({ name }: Circle) => (name === 'You' ? 'Your comment' : `${name}'s comment`);
 
 class Sign extends GutterMarker {
   circles: Circle[];
@@ -92,26 +96,24 @@ class Sign extends GutterMarker {
   }
   override toDOM() {
     const sign = document.createElement('span');
-    sign.className = 'cv-comment-sign';
-    for (const { id, name, color } of this.circles) {
+    sign.className = 'comment-sign';
+    for (const person of this.circles) {
       const circle = sign.appendChild(document.createElement('span'));
-      circle.dataset.comment = id;
-      circle.style.background = color;
-      circle.title = name === 'You' ? 'Your comment' : `${name}'s comment`;
+      circle.dataset.comment = person.id;
+      circle.style.background = person.color;
+      circle.title = aboutCircle(person);
     }
     return sign;
   }
 }
 
-/** Each line's circles, by where the line starts: one for each person in the comments that begin in it, for the first of those they're in. */
+/** The circles of the comments that begin in each line, by where the line starts. */
 export function signsOf(state: EditorState): Map<number, Circle[]> {
   const signs = new Map<number, Circle[]>();
   for (const mark of [...state.field(field).marks].sort((a, b) => a.from - b.from)) {
     if (mark.from === mark.to) continue;
     const line = state.doc.lineAt(mark.from).from;
-    const circles = signs.get(line) ?? [];
-    circles.push(...mark.people.filter(({ user }) => !circles.some((circle) => circle.user === user)).map((person) => ({ ...person, id: mark.id })));
-    signs.set(line, circles);
+    signs.set(line, circlesOf([...(signs.get(line) ?? []), ...mark.people.map((person) => ({ ...person, id: mark.id }))]));
   }
   return signs;
 }
@@ -127,7 +129,7 @@ export const draftOf = (view: EditorView) => view.state.field(field).draft;
 export const markOf = (view: EditorView, id: string): Mark | undefined => view.state.field(field).marks.find((mark) => mark.id === id);
 
 /** How long a selection stays still before it's offered a comment, so nothing pops up while it's being made. */
-const STILL = 300;
+export const STILL = 300;
 const setOffer = StateEffect.define<number>();
 
 const glyph = () => {
@@ -149,7 +151,7 @@ const glyph = () => {
 const offer = (onComment: () => void, onSelect: () => boolean) => {
   const create = (view: EditorView): TooltipView => {
     const dom = document.createElement('div');
-    dom.className = 'cv-comment-offer';
+    dom.className = 'comment-offer';
     const button = dom.appendChild(document.createElement('button'));
     button.type = 'button';
     button.title = 'Comment on the selected words (Ctrl+Alt+M)';
@@ -205,7 +207,7 @@ export const comments = (onOpen: (id: string) => void, onComment: () => void, on
   field,
   offer(onComment, onSelect),
   gutter({
-    class: 'cv-comment-gutter',
+    class: 'comment-gutter',
     markers: (view) => RangeSet.of([...signsOf(view.state)].map(([at, circles]) => new Sign(circles).range(at)), true),
     initialSpacer: () => new Sign([{ id: '', user: null, name: '', color: 'transparent' }]),
     domEventHandlers: {

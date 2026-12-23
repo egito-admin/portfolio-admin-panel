@@ -3,7 +3,9 @@ import { useState, type MouseEvent } from 'react';
 import { pageTitle } from '../content/mdx.ts';
 import { gameOf, pagePath } from '../content/paths.ts';
 import { columnOf } from '../content/review.ts';
+import { useNoteCounts } from '../postNotes.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { CommentCount } from './CommentCount.tsx';
 import { Sidebar, useSidebar } from './Sidebar.tsx';
 
 const STATE = { editing: 'Has changes', review: 'In review', approved: 'Approved, waiting to be published' } as const;
@@ -14,6 +16,7 @@ const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toL
 export function GameSidebar({ slug }: { slug: string }) {
   const { order, textOf, changes } = useWorkspace();
   const { picked } = useSidebar('games');
+  const noteCounts = useNoteCounts();
   const [search, setSearch] = useState('');
   const games = order().map((game) => ({ game, title: pageTitle(textOf(pagePath(game))) ?? game, saved: changes.filter((change) => gameOf(change.path) === game) }));
   const shown = games.filter(({ game, title }) => plain(`${title} ${game}`).includes(plain(search.trim())));
@@ -46,6 +49,7 @@ export function GameSidebar({ slug }: { slug: string }) {
               <li key={game}>
                 <a className={`sidebar-row${game === slug ? ' on' : ''}`} aria-current={game === slug ? 'page' : undefined} href={`#/games/${game}`} onClick={pick}>
                   <span>{title}</span>
+                  <CommentCount count={noteCounts[game]} />
                   {state && <span className={`sidebar-dot ${state}`} role="img" aria-label={STATE[state]} title={STATE[state]} />}
                 </a>
               </li>

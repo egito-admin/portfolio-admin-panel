@@ -1,13 +1,13 @@
 /**
- * The private Realtime channels the CVs are announced on: "cvs" for the library, and
- * "cv:<id>" for each CV. The database speaks on both. On a CV's own channel the editors
- * also say who's there and where their cursors are.
+ * The private Realtime channels: "cvs" for the CV library, "cv:<id>" for each CV, and "posts"
+ * for the comments on the games. The database speaks on all of them. On a CV's own channel
+ * the editors also say who's there and where their cursors are.
  *
  * Everything on the page that listens to a channel shares one, and it's kept a moment after
  * the last one leaves, so going from a CV to another and back doesn't join again.
  */
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase } from '../supabase.ts';
+import { supabase } from './supabase.ts';
 
 /** This tab. The same person with two tabs open is two. */
 export const TAB = crypto.randomUUID().slice(0, 13);
@@ -44,7 +44,7 @@ class Room {
   }
 
   private join() {
-    const social = this.topic !== 'cvs';
+    const social = this.topic.startsWith('cv:');
     this.channel = supabase.channel(this.topic, { config: { private: true, broadcast: { self: false }, presence: { key: TAB, enabled: social } } });
     this.channel.on('broadcast', { event: '*' }, ({ event, payload }) => this.listeners.forEach((listener) => listener.onMessage(event, payload ?? {})));
     if (social) {

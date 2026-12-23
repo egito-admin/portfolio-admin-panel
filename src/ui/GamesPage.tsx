@@ -11,7 +11,9 @@ import { duplicatePage } from '../content/duplicate.ts';
 import { toWebp } from '../content/images.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { GAMES_DIR, HERO_PATH, ORDER_PATH, SHARED, SLUG, coverPath, gameOf, hoverClipPath, pagePath, slugFrom } from '../content/paths.ts';
+import { useNoteCounts } from '../postNotes.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { CommentCount } from './CommentCount.tsx';
 import { useDeleteGame } from './useDeleteGame.tsx';
 
 /** Where the page opens, from the mock's pencils: the New game form, or the Hero toggles. */
@@ -22,6 +24,7 @@ export function GamesPage({ open, focus }: { open: (slug: string) => void; focus
   const ws = useWorkspace();
   const order = ws.order();
   const hero = ws.hero();
+  const noteCounts = useNoteCounts();
   const [dragging, setDragging] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** What opened the New game form: a game's Duplicate button (its slug), or the mock's new card (null). */
@@ -79,7 +82,9 @@ export function GamesPage({ open, focus }: { open: (slug: string) => void; focus
             </span>
             <Thumb slug={slug} />
             <button type="button" className="game-name" onClick={() => open(slug)}>
-              <strong>{pageTitle(ws.textOf(pagePath(slug))) ?? slug}</strong>
+              <strong>
+                {pageTitle(ws.textOf(pagePath(slug))) ?? slug} <CommentCount count={noteCounts[slug]} />
+              </strong>
               <small>{slug}{ws.changes.some((change) => gameOf(change.path) === slug) ? ' · has saved changes' : ''}</small>
             </button>
             <div className="block-actions">

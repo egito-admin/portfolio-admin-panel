@@ -4,6 +4,7 @@ import { App } from './App.tsx';
 import { AuthProvider } from './auth.tsx';
 import { ConnectPage } from './ui/ConnectPage.tsx';
 import './styles.css';
+import './comments.css';
 
 /** Set when Supabase sent the browser here to allow Claude's connector, and not to use the panel. */
 const authorizationId = new URLSearchParams(window.location.search).get('authorization_id');

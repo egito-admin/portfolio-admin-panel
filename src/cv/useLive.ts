@@ -6,7 +6,7 @@
 import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { pullCv, pushCv, type CvDocument } from './api.ts';
-import { enter, TAB, type Seat } from './channel.ts';
+import { enter, TAB, type Seat } from '../channel.ts';
 import { keepCursors, setCursor } from './cursors.ts';
 import { LiveText, type Announced } from './live.ts';
 

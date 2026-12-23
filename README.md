@@ -123,7 +123,7 @@ The game editor has the same list (`src/ui/Sidebar.tsx`), line, search and text 
 - **Editing together:** `src/cv/live.ts` sends each edit to the database (`cv_push`), which
   puts them in one order, and redoes the edits it hadn't seen yet on top of everyone else's
   (`cv_pull`). Nothing is ever written over. Edits, comments and cursors are announced on a
-  private Realtime channel per CV (`src/cv/channel.ts`). Without it, saving still works and the
+  private Realtime channel per CV (`src/channel.ts`). Without it, saving still works and the
   editor asks for news every few seconds.
 - **What a name does:** the pointer over a name of the layout shows the code that defines it, with a
   button that opens the layout there (`definitionOf` in `src/cv/functions.ts`). Typst's own
@@ -176,6 +176,10 @@ pasting it somewhere else.
 - On a phone, the text and the preview are tabs. The text never opens anything by itself
   there, and pictures and sections are changed by tapping them in the preview, which opens
   their settings along the bottom of the screen.
+- Everyone with a role can comment on the text, a picture or the whole post, like on a CV. The
+  comments go by game, so they stay after a commit. A comment keeps its words and some of the
+  text around them, which finds it again in both views and after edits
+  (`src/content/anchors.ts`). Without the words, it says they aren't in the text anymore.
 - `src/content/body.ts` checks the tags against the rules the site's components set.
   Problems show under the box with their line, and Commit waits until the red ones are
   fixed. The tests run that check on every game page, so it never refuses a page the site

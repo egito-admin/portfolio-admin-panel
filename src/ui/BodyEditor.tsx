@@ -10,13 +10,16 @@
  * under it, and a click on one goes to its line.
  */
 import { openSearchPanel } from '@codemirror/search';
-import { useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { aboutSource, lettersOfSource, placeOf } from '../content/anchors.ts';
 import { insertBlock, mediaTag, outlineOf, workTag, type Problem } from '../content/body.ts';
+import { comments, markAt, setActiveMark, setDraft, setDraftColor, setMarks } from '../content/comments.ts';
 import type { Attr } from '../content/mdx.ts';
 import { CodeEditor, MARKDOWN, type CodeEditorHandle } from './CodeEditor.tsx';
 import { attrOf, MediaFields } from './MediaFields.tsx';
 import { Popover } from './Popover.tsx';
 import { GoTo, SEARCH, useTextLook, type TextLook } from './textLook.tsx';
+import type { PostComments } from './usePostComments.ts';
 
 interface Props {
   slug: string;
@@ -31,15 +34,37 @@ interface Props {
   /** On a phone, popovers are sheets along the bottom of the screen. */
   narrow: boolean;
   look: TextLook;
+  notes: PostComments;
 }
 
-export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow, look }: Props) {
+export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow, look, notes }: Props) {
   const [adding, setAdding] = useState<{ anchor: DOMRect; start: number; end: number } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const code = () => editor.current!;
   const looks = useTextLook(editor, look);
   // Made once, like the editor itself.
-  const [language] = useState(() => [MARKDOWN, SEARCH, looks]);
+  const latest = useRef(notes);
+  latest.current = notes;
+  /** What's selected, as what a comment would be about. */
+  const about = () => {
+    const { start, end } = code().selection();
+    return start === end ? null : aboutSource(code().text(), { from: start, to: end });
+  };
+  const comment = () => latest.current.start(about());
+  const [language] = useState(() => [MARKDOWN, SEARCH, looks, comments((id) => latest.current.open(id), comment, () => latest.current.selected(about()))]);
+
+  const { marks, active, draft, draftColor } = notes.shown;
+  useEffect(() => {
+    // The box may be a letter ahead of the last render. The next one brings it here again.
+    if (!marks.length && !draft) return editor.current?.view()?.dispatch({ effects: [setMarks.of([]), setDraft.of(null)] });
+    const letters = lettersOfSource(code().text());
+    const placed = marks.flatMap((mark) => {
+      const place = placeOf(letters, mark.anchor);
+      return place ? [{ ...mark, ...place }] : [];
+    });
+    code().view()?.dispatch({ effects: [setMarks.of(placed), setDraft.of(draft && placeOf(letters, draft)), setActiveMark.of(active), setDraftColor.of(draftColor)] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marks, active, draft, draftColor, value]);
   const underlined = useMemo(() => [...problems, ...words], [problems, words]);
 
   const wrap = (mark: string, fallback: string) => {
@@ -129,6 +154,9 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
           <button type="button" title="Find and replace (Ctrl+F)" onClick={() => code().run(openSearchPanel)}>
             Find
           </button>
+          <button type="button" title="A comment about the selected words (Ctrl+Alt+M), or about the whole post" onClick={comment}>
+            Comment
+          </button>
         </span>
       </div>
 
@@ -153,8 +181,12 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
         problems={underlined}
         language={language}
         label="Write-up"
-        onPointer={onPointer}
+        onPointer={(line, position) => {
+          notes.pick(markAt(code().view()!, position)?.id ?? null);
+          onPointer?.(line, position);
+        }}
         keys={[
+          { key: 'Mod-Alt-m', run: () => (comment(), true) },
           { key: 'Mod-b', run: () => wrap('**', 'bold text') },
           { key: 'Mod-i', run: () => wrap('*', 'italic text') },
         ]}

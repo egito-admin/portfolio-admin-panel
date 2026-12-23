@@ -75,14 +75,14 @@ export function Divider({ label, className = '', within, variable, value, initia
 export const splitOf = (share: number) => ({ '--split': `${share * 100}%` }) as CSSProperties;
 
 /** The line between an editor's text and the page it makes. */
-export function SplitDivider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+export function SplitDivider({ label, value, initial = 0.5, onChange }: { label: string; value: number; initial?: number; onChange: (value: number) => void }) {
   return (
     <Divider
       label={label}
       within=".editor"
       variable="--split"
       value={value}
-      initial={0.5}
+      initial={initial}
       limits={[0.2, 0.8]}
       step={0.02}
       sizeAt={(x, around) => {

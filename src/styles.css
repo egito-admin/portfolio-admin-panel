@@ -209,6 +209,8 @@ main { padding: 1.25rem; }
 /* The page scrolls as one inside the box: the header, the write-up frame (as tall as its
    content) and the store links, laid out at page width and scaled down (Preview.tsx). */
 .preview-box { height: calc(100vh - 8rem); overflow: auto; overflow-x: hidden; border: 1px solid var(--line); border-radius: 10px; background: #151515; }
+/* Under the tabs for the preview and the comments. */
+.side-tabs ~ .preview .preview-box { height: calc(100vh - 10rem); }
 .preview-sizer { position: relative; overflow: hidden; }
 .preview-page { transform-origin: top left; }
 .preview-page > iframe { display: block; width: 100%; border: 0; }
@@ -222,7 +224,7 @@ main { padding: 1.25rem; }
   padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
   background: var(--bg);
 }
-.editor.narrow.show-write .editor-preview, .editor.narrow.show-preview .editor-main { display: none; }
+.editor.narrow.show-write .editor-preview, .editor.narrow:is(.show-preview, .show-comments) .editor-main { display: none; }
 .editor.narrow .editor-main, .editor.narrow .editor-preview, .editor.narrow .body-editor, .editor.narrow .preview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .editor.narrow .editor-preview { position: static; }
 .editor.narrow .body-editor .toolbar { position: static; padding: 0 0 0.4rem; }
@@ -503,7 +505,8 @@ button.ghost.danger { color: var(--danger); }
 /* What a game says that it should not, above its write-up (WordNotice.tsx). */
 .word-notice { margin: 0.5rem 0 0.75rem; }
 .editor.narrow .word-notice { flex: none; max-height: 30%; overflow: auto; }
-.writeup-heading > .mode-switch + button { margin-left: auto; }
+.heading-end { display: flex; gap: 0.4rem; margin-left: auto; }
+.heading-end button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .board-page .page-head > button { margin-bottom: 0.9rem; }
 .word-notice ul { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
 .word-notice li button { min-height: 0; padding: 0.15em 0.7em; border-radius: 999px; }
@@ -691,10 +694,15 @@ main:has(> .analytics) { padding: 0; }
 .mode-switch { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .mode-switch button { border: 0; border-radius: 0; background: none; padding: 0.3rem 0.9rem; }
 .mode-switch button.on { background: var(--accent); color: #0b1a33; }
-.editor.visual { grid-template-columns: minmax(0, 1fr); }
+.editor.visual:not(.commenting) { grid-template-columns: minmax(0, 1fr); }
 .editor.visual .editor-main { width: 100%; max-width: 960px; margin: 0 auto; }
 .visual-toolbar[inert] > * { opacity: 0.4; }
-.visual-page { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #151515; }
+.visual-page { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #151515; }
+/* Over the page: the circles of the comments on the left, and the symbol beside a selection on the right (VisualMargin.tsx). */
+.visual-margin { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.visual-margin > * { position: absolute; transform: translateY(-50%); pointer-events: auto; }
+.visual-margin .comment-sign { left: 0.2rem; }
+.visual-margin .comment-offer { right: 0.15rem; border-radius: 999px; background: #0e0e0e; }
 .visual-off { padding: 2rem 1.5rem; text-align: center; }
 .editor.narrow .visual-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .editor.narrow .visual-toolbar { position: static; padding: 0 0 0.4rem; }
@@ -835,7 +843,11 @@ main:has(> .analytics) { padding: 0; }
 .cv-page iframe { display: block; width: 100%; height: 100%; border: 0; }
 .cv-page-break { position: absolute; right: 0; left: 0; padding: 0.1rem 0.6rem; border-top: 2px dashed var(--danger); color: #b00020; font-size: 0.8rem; font-weight: 600; pointer-events: none; }
 /* The room on its sides is for the outlines of what's picked, which it would cut off. */
-.cv-side-panel { overflow: auto; padding: 0 0.4rem; }
+.side-panel { overflow: auto; padding: 0 0.4rem; }
+.editor:not(.cv-editor, .narrow) .side-panel { max-height: calc(100vh - 8rem); }
+.editor.narrow .side-panel { flex: 1; min-height: 0; }
+.side-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; padding: 0 0.4rem; }
+.side-heading .close { padding: 0.1em 0.5em; border: 0; background: none; color: var(--muted); }
 .cv-checks { margin: 0; padding: 0; list-style: none; }
 .cv-checks li { display: flex; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 .cv-checks p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.9em; }
@@ -844,21 +856,21 @@ main:has(> .analytics) { padding: 0; }
 .cv-checks .block .cv-check-mark { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
 .note-form { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0.2rem 0 0.7rem; }
 .note-form input { flex: 1; width: auto; }
-.cv-note-form { margin: 0.4rem 0 0.8rem; }
-.cv-note-form textarea { display: block; width: 100%; }
-.cv-note-form .row { justify-content: flex-end; margin-top: 0.4rem; }
-.cv-note-form .swatches { margin-right: auto; }
-.cv-thread { margin: 0.7rem 0; border-radius: 10px; }
-.cv-thread.done { opacity: 0.6; }
+.thread-form { margin: 0.4rem 0 0.8rem; }
+.thread-form textarea { display: block; width: 100%; }
+.thread-form .row { justify-content: flex-end; margin-top: 0.4rem; }
+.thread-form .swatches { margin-right: auto; }
+.thread { margin: 0.7rem 0; border-radius: 10px; }
+.thread.done { opacity: 0.6; }
 /* The shadow is more of the same fill, around the comment without moving it. */
-.cv-thread.active { --fill: #2e2e2e; background: var(--fill); box-shadow: 0 0 0 0.35rem var(--fill); }
+.thread.active { --fill: #2e2e2e; background: var(--fill); box-shadow: 0 0 0 0.35rem var(--fill); }
 /* The border is the author's color, and the background the comment's own, when it has one. */
-.cv-note { padding: 0.45rem 0.7rem; border: 2px solid var(--line); border-radius: 8px; background: var(--raised); }
-.cv-note header { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: center; }
-.cv-note header .row { gap: 0.2rem; margin-left: auto; }
-.cv-note p { margin: 0.2rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cv-note :is(small, .cv-quote, .ghost) { color: color-mix(in srgb, var(--text) 75%, transparent); }
-.cv-answers { display: grid; gap: 0.4rem; margin: 0.4rem 0 0 1rem; }
+.thread-note { padding: 0.45rem 0.7rem; border: 2px solid var(--line); border-radius: 8px; background: var(--raised); }
+.thread-note header { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: center; }
+.thread-note header .row { gap: 0.2rem; margin-left: auto; }
+.thread-note p { margin: 0.2rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread-note :is(small, .quote, .ghost) { color: color-mix(in srgb, var(--text) 75%, transparent); }
+.thread-answers { display: grid; gap: 0.4rem; margin: 0.4rem 0 0 1rem; }
 .swatches { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; }
 .swatches button, .person-color { --size: 1.4rem; width: var(--size); min-width: 0; height: var(--size); min-height: 0; padding: 0; }
 .swatches button { border: 1px solid rgb(255 255 255 / 0.25); border-radius: 999px; }
@@ -893,14 +905,14 @@ button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text);
 .word.editing { border-color: var(--accent); }
 .word.editing input { width: auto; max-width: 100%; padding: 0.2em 0.8em; border: 0; border-radius: inherit; background: none; }
 .cv-editor.narrow .cv-notices { margin: 0; }
-.cv-editor.narrow .editor-tabs { gap: 0.3rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.cv-editor.narrow .editor-tabs button { flex: 1 0 auto; padding: 0 0.6rem; font-size: 0.85rem; white-space: nowrap; }
+.editor.narrow .editor-tabs { gap: 0.3rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.editor.narrow .editor-tabs button { flex: 1 0 auto; padding: 0 0.6rem; font-size: 0.85rem; white-space: nowrap; }
 /* On a computer, one half can have the whole width. The text stays loaded, so nothing typed or undone is lost. */
 /* Exactly as tall as the window, so the whole page can be seen and only the text and the page scroll. */
 .cv-editor:not(.narrow) { grid-template: auto minmax(0, 1fr) / minmax(0, calc(var(--split) - 0.625rem)) 1.25rem minmax(0, 1fr); height: max(26rem, calc(100dvh - var(--bar-height))); }
 .cv-editor:not(.narrow) > :is(.editor-main, .divider, .editor-preview) { grid-row: 2; align-self: stretch; }
 .cv-editor :is(.editor-main, .editor-preview, .body-editor) { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.cv-editor :is(.body-editor, .code-editor, .cv-box, .cv-side-panel) { flex: 1; min-height: 0; height: auto; }
+.cv-editor :is(.body-editor, .code-editor, .cv-box, .side-panel) { flex: 1; min-height: 0; height: auto; }
 .cv-editor .editor-preview, .cv-editor .body-editor .toolbar { position: static; }
 .cv-editor .body-editor .toolbar { padding-top: 0; }
 .cv-editor .problems { flex: none; max-height: 22%; overflow: auto; }
@@ -923,26 +935,20 @@ button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text);
 .cv-files li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .cv-files .row { flex-wrap: wrap; }
 .cv-file-text { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 14px; }
-.cv-quote { display: block; width: 100%; margin: 0 0 0.4rem; padding: 0.1rem 0 0.1rem 0.6rem; border: 0; border-left: 3px solid; border-radius: 0; background: none; color: var(--muted); font-size: 0.9em; text-align: left; overflow-wrap: anywhere; }
-blockquote.cv-quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
-.cv-comment { background: rgb(255 213 77 / 0.16); border-bottom: 1px solid rgb(255 213 77 / 0.7); }
-.cv-comment.active { background: rgb(255 213 77 / 0.36); }
-/* The comment's own color, and a brighter one of the same hue for its thin lines. */
-.cv-comment.colored { --bright: oklch(from var(--note) 75% calc(c * 1.4) h); }
-.cv-comment.colored { background: var(--note); border-bottom-color: var(--bright); }
-.cv-comment.colored.active { box-shadow: 0 0 0 2px var(--bright); }
+.quote { display: block; width: 100%; margin: 0 0 0.4rem; padding: 0.1rem 0 0.1rem 0.6rem; border: 0; border-left: 3px solid; border-radius: 0; background: none; color: var(--muted); font-size: 0.9em; text-align: left; overflow-wrap: anywhere; }
+blockquote.quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 /* Its own background, for a long line that goes under it. */
-.cm-tooltip.cv-comment-offer { border: 0; border-radius: 999px; background: #0e0e0e; }
-.cv-comment-offer button { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); opacity: 0.45; animation: cv-offer 0.15s; }
-.cv-comment-offer button:is(:hover, :focus-visible) { background: var(--raised); opacity: 1; }
-.cv-comment-offer svg { width: 0.95rem; height: 0.95rem; }
-@keyframes cv-offer { from { opacity: 0; } }
+.cm-tooltip.comment-offer { border: 0; border-radius: 999px; background: #0e0e0e; }
+.comment-offer button { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); opacity: 0.45; animation: comment-offer-in 0.15s; }
+.comment-offer button:is(:hover, :focus-visible) { background: var(--raised); opacity: 1; }
+.comment-offer svg { width: 0.95rem; height: 0.95rem; }
+@keyframes comment-offer-in { from { opacity: 0; } }
 /* A margin for that symbol, so it's never over the words. */
 .code-editor .cm-content { padding-right: 1.9rem; }
-.cv-comment-sign { display: flex; align-items: center; height: 1lh; padding: 0 0.15rem; }
-.cv-comment-sign span { width: 0.65rem; height: 0.65rem; border-radius: 999px; cursor: pointer; }
+.comment-sign { display: flex; align-items: center; height: 1lh; padding: 0 0.15rem; }
+.comment-sign span { width: 0.65rem; height: 0.65rem; border-radius: 999px; cursor: pointer; }
 /* Later ones go a little under, with a line of the background between them. */
-.cv-comment-sign span + span { margin-left: -0.15rem; box-shadow: 0 0 0 1px #0e0e0e; }
+.comment-sign span + span { margin-left: -0.15rem; box-shadow: 0 0 0 1px #0e0e0e; }
 /* Someone else's cursor (cv/cursors.ts): a line, a tip that says whose, and their name while they move. */
 .cv-caret { position: relative; border-left: 2px solid var(--who); margin: 0 -1px; }
 .cv-caret::before { content: ''; position: absolute; top: -3px; left: -4px; width: 6px; height: 6px; border-radius: 50%; background: var(--who); }

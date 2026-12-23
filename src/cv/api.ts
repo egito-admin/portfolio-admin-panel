@@ -5,6 +5,7 @@
  */
 import { ApiError } from '../api.ts';
 import type { NoteColor } from '../content/colors.ts';
+import { noteOf, notesIn, type Note } from '../notes.ts';
 import { supabase } from '../supabase.ts';
 import type { Company, Rules } from './checks.ts';
 import { filesAt, LARGEST, packagePath, together, type CvFile, type Source } from './files.ts';
@@ -72,22 +73,6 @@ export interface CvVersion {
   savedAt: string;
   label: string;
   approvedOn: string | null;
-}
-
-export interface CvNote {
-  id: string;
-  replyTo: string | null;
-  body: string;
-  /** The words it's about, or null when it's about the whole CV, and where they are in the version it was read with. */
-  quote: string | null;
-  from: number;
-  to: number;
-  author: string | null;
-  createdAt: string;
-  edited: boolean;
-  done: boolean;
-  /** Its background, or null for the plain one. */
-  color: NoteColor | null;
 }
 
 const FILES = 'cv-files';
@@ -334,14 +319,10 @@ export async function pinVersions(cvs: { id: string; version: number }[]): Promi
 }
 
 /** Every comment, with the version of the text their places are for. */
-export async function loadNotes(id: string): Promise<{ version: number; notes: CvNote[] }> {
+export async function loadNotes(id: string): Promise<{ version: number; notes: Note[] }> {
   const { data, error } = await supabase.rpc('cv_read_notes', { doc: id });
   fail('Reading the comments', error);
-  const rows = (data?.notes ?? []) as Record<string, unknown>[];
-  return {
-    version: data?.version ?? 0,
-    notes: rows.map((row) => ({ id: row.id, replyTo: row.reply_to, body: row.body, quote: row.quote, from: row.from_pos ?? 0, to: row.to_pos ?? 0, author: row.author, createdAt: row.created_at, edited: row.edited_at !== null, done: row.done, color: row.color }) as CvNote),
-  };
+  return { version: data?.version ?? 0, notes: ((data?.notes ?? []) as Record<string, unknown>[]).map(noteOf) };
 }
 
 /** How many open comments each CV that has any has, by its id. */
@@ -365,20 +346,7 @@ export async function addNote(id: string, body: string, about: { replyTo?: strin
   fail('Adding the comment', error);
 }
 
-export async function editNote(note: string, { body, color }: { body: string; color: NoteColor | null }): Promise<void> {
-  const { error } = await supabase.from('cv_notes').update({ body, color }).eq('id', note);
-  fail('Changing the comment', error);
-}
-
-export async function finishNote(note: string, done: boolean): Promise<void> {
-  const { error } = await supabase.from('cv_notes').update({ done }).eq('id', note);
-  fail('Settling the comment', error);
-}
-
-export async function deleteNote(note: string): Promise<void> {
-  const { error } = await supabase.from('cv_notes').delete().eq('id', note);
-  fail('Deleting the comment', error);
-}
+export const cvNotes = notesIn('cv_notes');
 
 /**
  * What an old version was drawn from. The history keeps a layout's text once per editing

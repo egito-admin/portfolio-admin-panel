@@ -129,7 +129,7 @@ export function CvFiles({ id, files, layout, canEdit, error, onChanged, onInsert
   );
 
   return (
-    <div className="cv-side-panel">
+    <div className="side-panel">
       {confirmDialog}
       {canEdit && (
         <div className="row">

@@ -1,0 +1,8 @@
+/* The words of a comment (content/comments.ts). The Visual editor puts these in its shadow
+   root too, so there's nothing here from the panel. */
+.comment { background: rgb(255 213 77 / 0.16); border-bottom: 1px solid rgb(255 213 77 / 0.7); }
+.comment.active { background: rgb(255 213 77 / 0.36); }
+/* The comment's own color, and a brighter one of the same hue for its thin lines. */
+.comment.colored { --bright: oklch(from var(--note) 75% calc(c * 1.4) h); }
+.comment.colored { background: var(--note); border-bottom-color: var(--bright); }
+.comment.colored.active { box-shadow: 0 0 0 2px var(--bright); }

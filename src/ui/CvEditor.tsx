@@ -10,9 +10,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cvPath } from '../content/history.ts';
-import { addNote, changeCv, keptPdf, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
+import { addNote, changeCv, cvNotes, keptPdf, loadNotes, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
 import { blocks, checkCv, warns, type Check } from '../cv/checks.ts';
-import { draftOf, markAt, markOf, setActiveMark, setDraft, setDraftColor, setMarks } from '../cv/comments.ts';
+import { draftOf, markAt, markOf, setActiveMark, setDraft, setDraftColor, setMarks } from '../content/comments.ts';
 import { cursorOf } from '../cv/cursors.ts';
 import { download, PDF_NAME } from '../cv/download.ts';
 import { filesAt, together, type Source } from '../cv/files.ts';
@@ -33,7 +33,8 @@ import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { activeLayouts, CvDetails } from './CvDetails.tsx';
 import { CvFiles } from './CvFiles.tsx';
 import { Person } from './Person.tsx';
-import { CvNotes, UNWRITTEN, useNotes, type Written } from './CvNotes.tsx';
+import { writersOf, type Written } from '../notes.ts';
+import { Notes, UNWRITTEN, useNotes } from './Notes.tsx';
 import { CvPage, type CvPageHandle } from './CvPage.tsx';
 import { MarkSent, PutOnSite } from './CvSend.tsx';
 import { CvText } from './CvText.tsx';
@@ -82,7 +83,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const editor = useRef<CodeEditorHandle>(null);
   const page = useRef<CvPageHandle>(null);
   const code = useCallback(() => editor.current?.view() ?? null, []);
-  const notes = useNotes(cv.id);
+  const notes = useNotes(useCallback(() => loadNotes(cv.id), [cv.id]));
   const doc = useLive({ cv, me, nameOf, colorOf, view: code, onNotes: notes.reload });
   const { live } = doc;
   useEffect(() => () => keep(cv.id, live.saved), [keep, cv.id, live]);
@@ -183,9 +184,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       .filter((note) => !note.replyTo && !note.done && note.quote !== null)
       .flatMap((note) => {
         const place = live.place(notesVersion, note.from, note.to);
-        const thread = [note, ...allNotes.filter((answer) => answer.replyTo === note.id)];
-        const people = [...new Set(thread.map((item) => item.author))].map((user) => ({ user, name: nameOf(user), color: colorOf(user) }));
-        return place ? [{ id: note.id, color: note.color, people, ...place }] : [];
+        return place ? [{ id: note.id, color: note.color, people: writersOf(note, allNotes, nameOf, colorOf), ...place }] : [];
       });
     code()?.dispatch({ effects: setMarks.of(marks) });
   }, [allNotes, notesVersion, arrived, live, code, nameOf, colorOf]);
@@ -603,7 +602,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           )}
           {side === 'page' && pageView}
           {side === 'checks' && <Checks checks={checks} onGo={(line) => goTo((code) => code.goTo(code.lineStart(line)))} onWords={() => setForm('words')} />}
-          {side === 'comments' && <CvNotes id={cv.id} me={me} nameOf={nameOf} colorOf={colorOf} state={notes} draft={draft} onDropDraft={dropDraft} written={written} onWrite={setWritten} box={noteBox} onAdd={addComment} active={active} onShow={showComment} />}
+          {side === 'comments' && <Notes thing="CV" me={me} nameOf={nameOf} colorOf={colorOf} state={notes} changes={cvNotes} onAnswer={(to, { body, color }) => addNote(cv.id, body, { replyTo: to, color })} draft={draft} onDropDraft={dropDraft} written={written} onWrite={setWritten} box={noteBox} onAdd={addComment} active={active} onShow={showComment} />}
           {side === 'files' && (
             <CvFiles
               id={cv.id}
@@ -660,7 +659,7 @@ const MARKS = { ok: '✓', warn: '!', block: '✕' };
 
 function Checks({ checks, onGo, onWords }: { checks: Check[]; onGo: (line: number) => void; onWords: () => void }) {
   return (
-    <div className="cv-side-panel">
+    <div className="side-panel">
       <ul className="cv-checks">
         {checks.map((check) => (
           <li key={check.id} className={check.level}>

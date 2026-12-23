@@ -19,10 +19,13 @@ import { Extension, InputRule, textblockTypeInputRule, type NodeViewRenderer } f
 import prosemirrorCss from 'prosemirror-view/style/prosemirror.css?raw';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
+import commentsCss from '../comments.css?raw';
+import { aboutDoc, lettersOfDoc, placeOf, type Anchor, type Range } from '../content/anchors.ts';
 import type { Attr } from '../content/mdx.ts';
 import { GAMES_DIR } from '../content/paths.ts';
 import { fromVisual, Media, startSection, toVisual, updateDoc, visualExtensions, Work } from '../content/visual.ts';
 import { FoundMarks, partsOf, type Place } from '../content/visualFind.ts';
+import { showComments, VisualComments } from '../content/visualComments.ts';
 import { MarkWords, markWords, wordPlaces, type MarkedWord } from '../content/visualWords.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { FindBar } from './FindBar.tsx';
@@ -30,6 +33,8 @@ import { ShadowPart } from './GameHeader.tsx';
 import { attrOf, MediaFields } from './MediaFields.tsx';
 import { Popover } from './Popover.tsx';
 import { GoTo } from './textLook.tsx';
+import type { PostComments } from './usePostComments.ts';
+import { QUIET, VisualMargin } from './VisualMargin.tsx';
 
 /** What the blocks' views need from the editor around them, read when they need it. */
 interface Host {
@@ -40,6 +45,9 @@ interface Host {
   askSection: () => void;
   /** Opens the search, for what's selected if that's on one line. */
   find: () => void;
+  /** Starts a comment about what's selected, or about the whole post. */
+  comment: () => void;
+  pickComment: (id: string | null) => void;
 }
 
 /**
@@ -232,25 +240,35 @@ ${prosemirrorCss}
 .ProseMirror .media-block.avoid.private > figure { outline-color: #ff6b6b; }
 .ProseMirror .found { background: rgb(255 159 90 / 0.3); }
 .ProseMirror .found.on { background: rgb(255 159 90 / 0.65); }
+${commentsCss}
+.ProseMirror .media-block.comment { border: 0; background: none; box-shadow: none; }
+.ProseMirror .media-block.comment > figure { outline: 2px solid var(--bright, rgb(255 213 77 / 0.7)); outline-offset: 4px; }
+.ProseMirror .media-block.comment.active > figure { outline-width: 4px; }
 .ProseMirror-gapcursor:after { border-top-color: currentColor; }
 `;
 
-/** Ctrl+F in the write-up opens the panel's search, as it does in Code. */
-const findKey = (host: { current: Host }) =>
+/** The panel's own search and comments, with the keys they have in Code. */
+const panelKeys = (host: { current: Host }) =>
   Extension.create({
-    name: 'findKey',
-    addKeyboardShortcuts: () => ({ 'Mod-f': () => (host.current.find(), true) }),
+    name: 'panelKeys',
+    addKeyboardShortcuts: () => ({
+      'Mod-f': () => (host.current.find(), true),
+      'Mod-Alt-m': () => (host.current.comment(), true),
+    }),
   });
 
 export interface VisualHandle {
   /** Selects one of a word's places, or opens the settings of the picture it's in. `nth` starts over past the last one. */
   goToWord: (word: string, nth: number) => void;
+  /** Selects a comment's words. */
+  goToComment: (anchor: Anchor) => void;
 }
 
 interface Props {
   ref?: Ref<VisualHandle>;
   /** Words to avoid, underlined in the text. */
   words: MarkedWord[];
+  notes: PostComments;
   value: string;
   onChange: (value: string) => void;
   slug: string;
@@ -273,7 +291,7 @@ function reveal(editor: Editor, pos: number, block: boolean) {
   (dom instanceof Element ? dom : dom?.parentElement)?.scrollIntoView({ block: 'center' });
 }
 
-export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelling, sections, css, above, below, onOpenCode }: Props) {
+export function VisualEditor({ ref, words, notes, value, onChange, slug, narrow, spelling, sections, css, above, below, onOpenCode }: Props) {
   const { urlOf } = useWorkspace();
   const visual = useMemo(() => toVisual(value), [value]);
   /** The text this editor last wrote, to tell its own changes from ones made elsewhere (a revert, a restored version). */
@@ -292,7 +310,13 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelli
   /** The editor's view exists only once the shadow root is there to hold it, a render after the editor. */
   const [mounted, setMounted] = useState(false);
 
-  const host = useRef<Host>({ urlOf, label: (id) => id, pick: () => {}, askSection: () => {}, find: () => {} });
+  /** What's selected, as what a comment would be about. */
+  const aboutSelection = () => {
+    const { doc, selection } = editorRef.current!.state;
+    return selection.empty ? null : aboutDoc(doc, selection);
+  };
+
+  const host = useRef<Host>({ urlOf, label: (id) => id, pick: () => {}, askSection: () => {}, find: () => {}, comment: () => {}, pickComment: () => {} });
   host.current = {
     urlOf,
     label: (id) => sections.find((section) => section.id === id)?.label ?? id,
@@ -310,6 +334,8 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelli
       // At once, so what's typed right after Ctrl+F goes in the search and not in the text.
       flushSync(() => setFinding((now) => ({ words, count: (now?.count ?? 0) + 1 })));
     },
+    comment: () => notes.start(aboutSelection()),
+    pickComment: notes.pick,
   };
 
   const extensions = useMemo(
@@ -318,7 +344,7 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelli
         if (extension === Media) return Media.extend({ addNodeView: () => mediaView(host) });
         if (extension === Work) return Work.extend({ addNodeView: () => workView(host) });
         return extension;
-      }).concat(docsHeadings(host), MarkWords, FoundMarks, findKey(host)),
+      }).concat(docsHeadings(host), MarkWords, FoundMarks, VisualComments(host), panelKeys(host)),
     [],
   );
 
@@ -356,6 +382,16 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelli
   useEffect(() => {
     if (editor && mounted) markWords(editor.view, words);
   }, [editor, mounted, words]);
+  const { shown } = notes;
+  useEffect(() => {
+    if (editor && mounted) showComments(editor.view, shown);
+  }, [editor, mounted, shown]);
+
+  /** Selects a place without taking the cursor there from the search or the comments. */
+  const show = ({ from, to }: Range, block = false) => {
+    if (!block) editor!.chain().setTextSelection({ from, to }).setMeta(QUIET, true).run();
+    reveal(editor!, from, block);
+  };
 
   useImperativeHandle(ref, () => ({
     goToWord: (word, nth) => {
@@ -363,9 +399,13 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelli
       const places = wordPlaces(editor.state.doc, word);
       if (!places.length) return;
       const { from, to, block } = places[nth % places.length];
-      if (!block) editor.chain().setTextSelection({ from, to }).focus(null, { scrollIntoView: false }).run();
+      if (!block) editor.chain().setTextSelection({ from, to }).setMeta(QUIET, true).focus(null, { scrollIntoView: false }).run();
       reveal(editor, from, block);
       if (block && editor.state.doc.nodeAt(from)?.type.name === 'media') setPicked({ kind: 'media', pos: from });
+    },
+    goToComment: (anchor) => {
+      const place = editor && mounted && placeOf(lettersOfDoc(editor.state.doc), anchor);
+      if (place) show(place, editor.state.doc.nodeAt(place.from)?.isBlock ?? false);
     },
   }), [editor, mounted]);
 
@@ -381,19 +421,15 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelli
     });
   }, [editor, mounted, sections]);
 
-  /** Selects what was found, which leaves the cursor in the search. */
-  const showFound = ({ from, to }: Place) => {
-    editor!.commands.setTextSelection({ from, to });
-    reveal(editor!, from, false);
-  };
 
   return (
     <div className="visual-editor">
-      {editor && visual && <VisualToolbar editor={editor} slug={slug} narrow={narrow} plain={plain} onSection={() => host.current.askSection()} onFind={() => host.current.find()} sectionName={(id) => host.current.label(id)}>
-        {finding && <FindBar editor={editor} asked={finding} onShow={showFound} onClose={() => (setFinding(null), editor.commands.focus(null, { scrollIntoView: false }))} />}
+      {editor && visual && <VisualToolbar editor={editor} slug={slug} narrow={narrow} plain={plain} onSection={() => host.current.askSection()} onFind={() => host.current.find()} onComment={() => host.current.comment()} sectionName={(id) => host.current.label(id)}>
+        {finding && <FindBar editor={editor} asked={finding} onShow={(place) => show(place)} onClose={() => (setFinding(null), editor.commands.focus(null, { scrollIntoView: false }))} />}
       </VisualToolbar>}
       <div className="visual-scroll">
         <div className="visual-page">
+          {editor && mounted && visual && <VisualMargin editor={editor} onSelect={() => notes.selected(aboutSelection())} onComment={() => host.current.comment()} onOpen={notes.open} />}
           {/* Outside a shadow root an event's target is the root's host, so what has the focus is read from its path. */}
           <div onFocus={(event) => setPlain(event.nativeEvent.composedPath()[0] instanceof HTMLTextAreaElement)} onBlur={() => setPlain(false)}>
             {above}
@@ -428,7 +464,7 @@ export function VisualEditor({ ref, words, value, onChange, slug, narrow, spelli
           }}
         />
       )}
-      {editor && picked && <BlockSettings editor={editor} picked={picked} slug={slug} narrow={narrow} sections={sections} onClose={() => setPicked(null)} />}
+      {editor && picked && <BlockSettings editor={editor} picked={picked} slug={slug} narrow={narrow} sections={sections} onComment={(place) => notes.start(aboutDoc(editor.state.doc, place))} onClose={() => setPicked(null)} />}
     </div>
   );
 }
@@ -474,12 +510,13 @@ interface ToolbarProps {
   plain: boolean;
   onSection: () => void;
   onFind: () => void;
+  onComment: () => void;
   sectionName: (id: string) => string;
   /** The search, while it's open. */
   children: ReactNode;
 }
 
-function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, sectionName, children }: ToolbarProps) {
+function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, onComment, sectionName, children }: ToolbarProps) {
   const [adding, setAdding] = useState<DOMRect | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   // Re-render as the selection moves, so the buttons show what's under it.
@@ -544,6 +581,9 @@ function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, section
         <button type="button" title="Find and replace (Ctrl+F)" onClick={onFind}>
           Find
         </button>
+        <button type="button" title="A comment about the selected words (Ctrl+Alt+M), or about the whole post" onMouseDown={(event) => event.preventDefault()} onClick={onComment}>
+          Comment
+        </button>
       </span>
       {children}
       {adding && (
@@ -584,7 +624,7 @@ function NewPicture({ slug, anchor, narrow, onAdd, onClose }: { slug: string; an
 }
 
 /** The settings of the picture or section that was clicked, next to it, applied as they change. */
-function BlockSettings({ editor, picked, slug, narrow, sections, onClose }: { editor: Editor; picked: { kind: 'media' | 'work'; pos: number }; slug: string; narrow: boolean; sections: { id: string; label: string }[]; onClose: () => void }) {
+function BlockSettings({ editor, picked, slug, narrow, sections, onComment, onClose }: { editor: Editor; picked: { kind: 'media' | 'work'; pos: number }; slug: string; narrow: boolean; sections: { id: string; label: string }[]; onComment: (place: Range) => void; onClose: () => void }) {
   const node = editor.state.doc.nodeAt(picked.pos);
   /** What it sits next to: the picture, or the section's heading, wherever the page has scrolled them. */
   const anchorOf = () => {
@@ -637,6 +677,9 @@ function BlockSettings({ editor, picked, slug, narrow, sections, onClose }: { ed
         <>
           <MediaFields slug={slug} attrs={node.attrs.attrs as Attr[]} onChange={(attrs) => set({ attrs })} />
           {moves}
+          <button type="button" onClick={() => (onClose(), onComment({ from: picked.pos, to: picked.pos + 1 }))}>
+            Comment on it
+          </button>
           <button type="button" className="danger" onClick={remove}>
             Delete the picture and the text beside it
           </button>

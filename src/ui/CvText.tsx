@@ -4,7 +4,7 @@ import { openSearchPanel } from '@codemirror/search';
 import type { Extension } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { useRef, useState, type RefObject } from 'react';
-import { comments } from '../cv/comments.ts';
+import { comments } from '../content/comments.ts';
 import { cursors } from '../cv/cursors.ts';
 import type { Fix } from '../cv/fixes.ts';
 import { typstEditing, type Explain, type Named } from '../cv/language.ts';

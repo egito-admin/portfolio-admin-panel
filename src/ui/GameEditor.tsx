@@ -14,7 +14,8 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SITE_ORIGIN } from '../config.ts';
-import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset } from '../content/body.ts';
+import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset, type Problem } from '../content/body.ts';
+import { placesOf } from '../content/avoid.ts';
 import { headerModel } from '../content/gameHeader.ts';
 import { mergeFile } from '../content/merge.ts';
 import { joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines } from '../content/mdx.ts';
@@ -39,6 +40,10 @@ import { Preview, type PreviewHandle } from './Preview.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
+import { useWords } from './useWords.ts';
+import type { VisualHandle } from './VisualEditor.tsx';
+import { WordNotice } from './WordNotice.tsx';
+import { WordsButton } from './WordsToAvoid.tsx';
 
 // TipTap is most of the panel's size, so it loads only when someone opens Visual.
 const VisualEditor = lazy(() => import('./VisualEditor.tsx').then((module) => ({ default: module.VisualEditor })));
@@ -76,6 +81,7 @@ export function GameEditor({ slug }: { slug: string }) {
   const people = usePeople();
 
   const editor = useRef<CodeEditorHandle>(null);
+  const visualEditor = useRef<VisualHandle>(null);
   const preview = useRef<PreviewHandle>(null);
   const narrow = useNarrow();
   // The last choice on this device, Visual until there is one.
@@ -127,6 +133,22 @@ export function GameEditor({ slug }: { slug: string }) {
   const blocks = useMemo(() => parseBody(body), [body]);
   const sections = useMemo(() => schema?.workSections ?? [], [schema]);
   const problems = useMemo(() => checkWriteUp(body), [body, checkWriteUp]);
+  const gameChanges = changes.filter((item) => gameOf(item.path) === slug);
+  // The page as it's being typed, and the names of what else was uploaded for it.
+  const wordCheck = useWords(loadedSlug === slug ? [{ path, content: text }, ...gameChanges.filter((item) => item.path !== path && item.kind !== 'delete').map((item) => ({ path: item.path, content: null }))] : []);
+  const words = useMemo(() => wordCheck.found.filter((word) => !word.inName), [wordCheck.found]);
+  const wordProblems = useMemo(
+    () =>
+      words.flatMap(({ text: word, company }): Problem[] =>
+        placesOf(body, word).map((span) => ({
+          line: body.slice(0, span.from).split('\n').length,
+          span,
+          severity: company === null ? 'error' : 'warning',
+          message: company === null ? 'This has to stay private' : `The rules for ${company} leave this word out`,
+        })),
+      ),
+    [words, body],
+  );
 
   /** Saves a text, and says so when it had to be put together with someone else's. */
   const send = useCallback(
@@ -237,7 +259,26 @@ export function GameEditor({ slug }: { slug: string }) {
   const history = useHistory();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmDialog, confirm] = useConfirm();
-  const gameChanges = changes.filter((item) => gameOf(item.path) === slug);
+
+  /** Goes to a word to avoid in the write-up: its first place, then the next one each time. */
+  const goToWord = (word: string, nth: number) => {
+    if (visual) return visualEditor.current?.goToWord(word, nth);
+    const places = placesOf(body, word);
+    const place = places[nth % places.length];
+    editor.current?.goTo(place.from);
+    editor.current?.select(place.from, place.to);
+  };
+  /** The field of the Details form to go to, once the form is open. */
+  const [wantedField, setWantedField] = useState<string | null>(null);
+  const detailsPanel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!wantedField) return;
+    setWantedField(null);
+    if (detailsPanel.current) detailsPanel.current.open = true;
+    const field = document.querySelector<HTMLElement>(`.details [data-field="${CSS.escape(wantedField)}"]`);
+    field?.scrollIntoView({ block: 'center' });
+    field?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
+  }, [wantedField]);
 
   /** Throws away every saved change to this game, once confirmed, and opens the page again as the branch has it. */
   const revertAll = async () => {
@@ -393,7 +434,7 @@ export function GameEditor({ slug }: { slug: string }) {
       <div className="editor-main">
         {!narrow && (
           <>
-            <details className="panel" open={!fields.title}>
+            <details ref={detailsPanel} className="panel" open={!fields.title}>
               <summary>Details</summary>
               {details}
             </details>
@@ -406,9 +447,20 @@ export function GameEditor({ slug }: { slug: string }) {
                   </button>
                 ))}
               </div>
+              <WordsButton onSaved={wordCheck.again} />
             </div>
           </>
         )}
+        <WordNotice
+          check={wordCheck}
+          fields={fields}
+          body={body}
+          onText={goToWord}
+          onField={(field) => {
+            if (narrow) setDetailsOpen(true);
+            setWantedField(field);
+          }}
+        />
         {visual ? (
           <>
             {problems.length > 0 && (
@@ -421,6 +473,8 @@ export function GameEditor({ slug }: { slug: string }) {
             )}
             <Suspense fallback={<p className="hint">Loading the visual editor…</p>}>
               <VisualEditor
+                ref={visualEditor}
+                words={words}
                 value={body}
                 onChange={setBodyValue}
                 slug={slug}
@@ -434,7 +488,7 @@ export function GameEditor({ slug }: { slug: string }) {
             </Suspense>
           </>
         ) : (
-          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} editor={editor} onPointer={onPointer} narrow={narrow} />
+          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} />
         )}
       </div>
       {!visual && (

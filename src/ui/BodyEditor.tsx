@@ -9,7 +9,7 @@
  * picture itself (GameEditor). Mistakes in the tags are underlined in the text and listed
  * under it, and a click on one goes to its line.
  */
-import { useRef, useState, type RefObject } from 'react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
 import { insertBlock, mediaTag, workTag, type Problem } from '../content/body.ts';
 import type { Attr } from '../content/mdx.ts';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor.tsx';
@@ -22,16 +22,19 @@ interface Props {
   onChange: (value: string) => void;
   sections: { id: string; label: string }[];
   problems: Problem[];
+  /** Words to avoid, underlined in the text. They're listed above it (WordNotice.tsx). */
+  words: Problem[];
   editor: RefObject<CodeEditorHandle | null>;
   onPointer?: (line: number, position: number) => void;
   /** On a phone, popovers are sheets along the bottom of the screen. */
   narrow: boolean;
 }
 
-export function BodyEditor({ slug, value, onChange, sections, problems, editor, onPointer, narrow }: Props) {
+export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow }: Props) {
   const [adding, setAdding] = useState<{ anchor: DOMRect; start: number; end: number } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const code = () => editor.current!;
+  const underlined = useMemo(() => [...problems, ...words], [problems, words]);
 
   const wrap = (mark: string, fallback: string) => {
     const value = code().text();
@@ -134,7 +137,7 @@ export function BodyEditor({ slug, value, onChange, sections, problems, editor, 
         ref={editor}
         value={value}
         onChange={onChange}
-        problems={problems}
+        problems={underlined}
         onPointer={onPointer}
         keys={[
           { key: 'Mod-b', run: () => wrap('**', 'bold text') },

@@ -16,10 +16,11 @@
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { Extension, InputRule, textblockTypeInputRule, type NodeViewRenderer } from '@tiptap/core';
 import prosemirrorCss from 'prosemirror-view/style/prosemirror.css?raw';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Attr } from '../content/mdx.ts';
 import { GAMES_DIR } from '../content/paths.ts';
 import { fromVisual, Media, startSection, toVisual, updateDoc, visualExtensions, Work } from '../content/visual.ts';
+import { MarkWords, markWords, wordPlaces, type MarkedWord } from '../content/visualWords.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { ShadowPart } from './GameHeader.tsx';
 import { attrOf, MediaFields } from './MediaFields.tsx';
@@ -217,10 +218,23 @@ ${prosemirrorCss}
 .ProseMirror .missing { display: grid; place-items: center; aspect-ratio: 16 / 9; padding: 1rem; border: 2px dashed var(--color-border); color: var(--color-muted); text-align: center; }
 .ProseMirror .media-block .text:empty::before, .ProseMirror .work-body:empty::before { content: "Type here"; color: var(--color-muted); }
 .ProseMirror .visual-raw { white-space: pre-wrap; font: 0.85rem/1.4 ui-monospace, monospace; padding: 0.4rem 0.6rem; border-left: 3px solid #f1c21b; opacity: 0.8; }
+.ProseMirror .avoid { text-decoration: underline wavy #f1c21b 2px; text-underline-offset: 3px; }
+.ProseMirror .avoid.private { text-decoration-color: #ff6b6b; background: rgb(255 107 107 / 0.18); }
+.ProseMirror .media-block.avoid { text-decoration: none; background: none; }
+.ProseMirror .media-block.avoid > figure { outline: 2px solid #f1c21b; outline-offset: 4px; }
+.ProseMirror .media-block.avoid.private > figure { outline-color: #ff6b6b; }
 .ProseMirror-gapcursor:after { border-top-color: currentColor; }
 `;
 
+export interface VisualHandle {
+  /** Selects one of a word's places, or opens the settings of the picture it's in. `nth` starts over past the last one. */
+  goToWord: (word: string, nth: number) => void;
+}
+
 interface Props {
+  ref?: Ref<VisualHandle>;
+  /** Words to avoid, underlined in the text. */
+  words: MarkedWord[];
   value: string;
   onChange: (value: string) => void;
   slug: string;
@@ -235,7 +249,7 @@ interface Props {
   onOpenCode: () => void;
 }
 
-export function VisualEditor({ value, onChange, slug, narrow, sections, css, above, below, onOpenCode }: Props) {
+export function VisualEditor({ ref, words, value, onChange, slug, narrow, sections, css, above, below, onOpenCode }: Props) {
   const { urlOf } = useWorkspace();
   const visual = useMemo(() => toVisual(value), [value]);
   /** The text this editor last wrote, to tell its own changes from ones made elsewhere (a revert, a restored version). */
@@ -271,7 +285,7 @@ export function VisualEditor({ value, onChange, slug, narrow, sections, css, abo
         if (extension === Media) return Media.extend({ addNodeView: () => mediaView(host) });
         if (extension === Work) return Work.extend({ addNodeView: () => workView(host) });
         return extension;
-      }).concat(docsHeadings(host)),
+      }).concat(docsHeadings(host), MarkWords),
     [],
   );
 
@@ -305,6 +319,23 @@ export function VisualEditor({ value, onChange, slug, narrow, sections, css, abo
     updateDoc(tr, editor.schema.nodeFromJSON(visual.doc));
     editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false));
   }, [editor, mounted, value, visual]);
+
+  useEffect(() => {
+    if (editor && mounted) markWords(editor.view, words);
+  }, [editor, mounted, words]);
+
+  useImperativeHandle(ref, () => ({
+    goToWord: (word, nth) => {
+      if (!editor || !mounted) return;
+      const places = wordPlaces(editor.state.doc, word);
+      if (!places.length) return;
+      const { from, to, block } = places[nth % places.length];
+      if (!block) editor.chain().setTextSelection({ from, to }).focus(null, { scrollIntoView: false }).run();
+      const dom = block ? editor.view.nodeDOM(from) : editor.view.domAtPos(from).node;
+      (dom instanceof Element ? dom : dom?.parentElement)?.scrollIntoView({ block: 'center' });
+      if (block && editor.state.doc.nodeAt(from)?.type.name === 'media') setPicked({ kind: 'media', pos: from });
+    },
+  }), [editor, mounted]);
 
   // Section names arrive with the site's schema, which can be after the first draw.
   useEffect(() => {

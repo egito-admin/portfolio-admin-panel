@@ -684,7 +684,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       )}
       {form === 'details' && <CvDetails cv={cv} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
-      {form === 'site' && source && <PutOnSite cv={cv} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
+      {form === 'site' && source && <PutOnSite cv={cv} rules={rules} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
       {form === 'sent' && source && <MarkSent cv={cv} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
     </>
   );

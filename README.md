@@ -64,6 +64,11 @@ npm run dev        # http://localhost:4321, which .env.development points at
    card or one of its files compares it before and after. A game's files are ticked together, and a new or deleted game goes
    with the game list, so a commit of only some changes still builds. GitHub then builds
    the site on that commit and the Changes page shows whether it passed.
+   A commit with a private name from "Words to avoid" in it is refused, since `draft` is
+   public. The editor and the cards point out those names before that, and the words that
+   companies leave out of what's said about them (`src/ui/WordNotice.tsx`). The function looks
+   for them, so Moderators and Editors don't get to see the lists. Which companies those are,
+   and their words, are picked in the panel (`src/ui/WordsToAvoid.tsx`) and kept in the database.
 3. **Looking at it:** pull `draft` and run `npm run dev` in the portfolio.
 
 Nothing here touches `main` or the live site.

@@ -97,7 +97,7 @@ const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
   problems
     .filter((problem) => problem.line <= state.doc.lines)
     .map((problem) => {
-      const line = state.doc.line(problem.line);
+      const line = problem.span ?? state.doc.line(problem.line);
       return { from: line.from, to: line.to, severity: problem.severity, message: problem.message };
     });
 

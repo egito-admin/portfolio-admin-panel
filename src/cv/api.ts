@@ -6,7 +6,7 @@
 import { ApiError } from '../api.ts';
 import type { NoteColor } from '../content/colors.ts';
 import { supabase } from '../supabase.ts';
-import type { Rules } from './checks.ts';
+import type { Company, Rules } from './checks.ts';
 import { filesAt, LARGEST, packagePath, together, type CvFile, type Source } from './files.ts';
 import { LiveText, type Missed, type Transport } from './live.ts';
 import type { WordsChange } from './words.ts';
@@ -408,18 +408,46 @@ export async function openText(cv: CvDocument): Promise<LiveText> {
 
 // ── the checks' words ────────────────────────────────────────────────────────────────
 
+const COMPANY = 'id, name, aliases, words, approves';
+const failCompany = (what: string, error: { message: string } | null) => {
+  if (error?.message.includes('portfolio_companies_name')) throw new ApiError("There's already a company with that name");
+  fail(what, error);
+};
+
 export async function loadRules(): Promise<Rules> {
-  const { data, error } = await supabase.from('cv_rules').select('kind, words');
-  fail("Reading the checks' words", error);
-  const words = (kind: keyof Rules) => (data?.find((row) => row.kind === kind)?.words as string[] | undefined) ?? [];
-  return { never: words('never'), studio: words('studio') };
+  const [names, companies] = await Promise.all([
+    supabase.from('cv_rules').select('words').eq('kind', 'never').single(),
+    supabase.from('portfolio_companies').select(COMPANY).order('created_at'),
+  ]);
+  fail('Reading the private names', names.error);
+  fail("Reading the companies' words", companies.error);
+  return { never: names.data!.words as string[], companies: companies.data as Company[] };
 }
 
-/** Changes a list as it is now, which may have words someone else just added. */
-export async function changeRules(kind: keyof Rules, change: WordsChange): Promise<void> {
-  const words = change((await loadRules())[kind]);
-  const { error } = await supabase.from('cv_rules').update({ words }).eq('kind', kind);
-  fail("Saving the checks' words", error);
+/** Changes the private names as they are now, which may have some someone else just added. */
+export async function changeNames(change: WordsChange): Promise<void> {
+  const { data, error } = await supabase.from('cv_rules').select('words').eq('kind', 'never').single();
+  fail('Reading the private names', error);
+  fail('Saving the private names', (await supabase.from('cv_rules').update({ words: change(data!.words as string[]) }).eq('kind', 'never')).error);
+}
+
+export async function addCompany(name: string, aliases: string[]): Promise<Company> {
+  const { data, error } = await supabase.from('portfolio_companies').insert({ name, aliases }).select(COMPANY).single();
+  failCompany('Adding the company', error);
+  return data as Company;
+}
+
+/** Changes a company as it is now, like changeNames. */
+export async function changeCompany(id: string, change: CompanyChange): Promise<void> {
+  const { data, error } = await supabase.from('portfolio_companies').select(COMPANY).eq('id', id).maybeSingle();
+  fail('Reading the company', error);
+  if (!data) throw new ApiError('Someone else removed this company');
+  failCompany('Saving the company', (await supabase.from('portfolio_companies').update(change(data as Company)).eq('id', id)).error);
+}
+export type CompanyChange = (company: Company) => Partial<Omit<Company, 'id'>>;
+
+export async function removeCompany(id: string): Promise<void> {
+  fail('Removing the company', (await supabase.from('portfolio_companies').delete().eq('id', id)).error);
 }
 
 // ── PDFs that went somewhere ─────────────────────────────────────────────────────────

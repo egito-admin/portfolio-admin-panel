@@ -6,6 +6,7 @@
  */
 import { MEDIA_BUCKET, REPO } from './config.ts';
 import type { ExportPage } from './analytics/live.ts';
+import type { FoundWord } from './content/avoid.ts';
 import type { Role } from './content/paths.ts';
 import type { ChangeStore } from './saving.ts';
 import { supabase } from './supabase.ts';
@@ -85,6 +86,21 @@ export const draftStatus = () => call<Status>('status');
 /** Merges the draft into main once its build check passed: the second half of publishing (Owner only). */
 export const publishDraft = () => call<{ merged: string; pull: number }>('publish');
 export const restoreGame = (slug: string) => call<{ files: string[] }>('restore', { slug });
+
+/** A file as it would be committed. An upload has only its name to look at. */
+export interface WordFile {
+  path: string;
+  content: string | null;
+}
+
+export interface WordsFound {
+  found: FoundWord[];
+  /** False when no private name is listed, so finding none says nothing. */
+  listed: boolean;
+}
+
+/** The words to avoid that are in these files. It never says what else is on the lists. */
+export const findWords = (files: WordFile[]) => call<WordsFound>('words', { files });
 /** The visits after `since`, from the site's collector (Admin and Owner). */
 export const loadVisits = (since: string) => call<ExportPage>('analytics', { since });
 

@@ -5,6 +5,7 @@
  *
  * They can't tell whether a claim is true. That stays with the person reading it.
  */
+import { mentions, wordPattern } from '../content/avoid.ts';
 import type { DrawnPage } from './page.ts';
 import type { SourceProblem } from './typst.ts';
 
@@ -23,26 +24,31 @@ export interface Finding {
 }
 
 export interface Rules {
-  /** Names that never appear on any CV. */
+  /** Names that never go out, on a CV or on the site. */
   never: string[];
-  /** Words that don't go beside studio work. */
-  studio: string[];
+  companies: Company[];
+}
+
+/** A company with words that are left out of what's said about its games, in a CV or in a post. */
+export interface Company {
+  id: string;
+  name: string;
+  /** Other ways a text names it, like its tag. */
+  aliases: string[];
+  words: string[];
+  /** Whether it has to approve what a CV says about it, in writing. */
+  approves: boolean;
 }
 
 const EMPTY_LIST: Finding = { message: 'The list is empty, so nothing was checked. Fill it in with "Words to avoid", below.' };
 const NO_NAMES = 'No name that has to stay private';
 const NAME = 'Roger Egito';
-const STUDIO = /ludomancer/i;
 const UPCOMING = /\b(upcoming|in development|closed beta|unannounced|unreleased)\b/i;
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Finds a word or a phrase, not a part of a longer word. */
-const wordPattern = (word: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(word.trim()).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'iu');
 
 /** Every line where one of the words shows up. */
 function findWords(lines: { text: string; line: number }[], words: string[]): Finding[] {
   const patterns = words.filter((word) => word.trim()).map((word) => ({ word: word.trim(), pattern: wordPattern(word) }));
-  return lines.flatMap(({ text, line }) => patterns.filter(({ pattern }) => pattern.test(text)).map(({ word }) => ({ message: `"${word}"`, line })));
+  return lines.flatMap(({ text, line }) => patterns.filter(({ pattern }) => text.search(pattern) >= 0).map(({ word }) => ({ message: `"${word}"`, line })));
 }
 
 /** The text's projects and jobs: each from its #project( or #job( line to the next one, or the next heading. */
@@ -77,7 +83,10 @@ export function checkCv({ content, problems, page, rules }: { content: string; p
 
   const lines = content.split('\n').map((text, index) => ({ text, line: index + 1 }));
   const entries = entriesOf(content);
-  const studioLines = entries.filter((entry) => entry.some(({ text }) => STUDIO.test(text))).flat();
+  const companies = rules.companies
+    .filter((company) => company.words.length)
+    .map((company) => ({ ...company, lines: entries.filter((entry) => entry.some(({ text }) => mentions(text, company))).flat() }))
+    .filter((company) => company.lines.length);
   const upcomingLines = entries.filter((entry) => entry.some(({ text }) => UPCOMING.test(text))).flat();
 
   const drawn = page.lines.map(same);
@@ -100,7 +109,7 @@ export function checkCv({ content, problems, page, rules }: { content: string; p
       ? check('never', 'block', NO_NAMES, distinct([...findWords(lines, rules.never), ...findWords([{ text: page.lines.join(' '), line: 0 }], rules.never).map(({ message }) => ({ message }))]))
       : check('never', 'warn', NO_NAMES, [EMPTY_LIST]),
     check('order', 'warn', 'A hiring system reads it in order', order),
-    check('studio', 'warn', "What it says about Ludomancer follows their rules", studioLines.length && !rules.studio.length ? [EMPTY_LIST] : findWords(studioLines, rules.studio)),
+    ...companies.map(({ id, name, words, lines: about }) => check(`company ${id}`, 'warn', `What it says about ${name} follows its rules`, findWords(about, words))),
     check('shipped', 'warn', '"Shipped" is only for released games', findWords(upcomingLines, ['shipped'])),
     check('dashes', 'warn', 'No long dashes', lines.filter(({ text }) => /[\u2013\u2014]|(?<!-)---?(?!-)/.test(text.replace(/\/\/.*$/, ''))).map(({ line }) => ({ message: 'A long dash', line }))),
   ];

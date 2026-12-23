@@ -19,6 +19,21 @@ import { CategorySelect, missingText } from './TagSettings.tsx';
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
 export const MARKUP_WARNING = "Only line breaks work here. Any other HTML (a tag in < >) stops the site's build, so the page can't be committed until it's gone.";
 
+/** What the form calls each field a word can be typed in. */
+export const FIELD_LABEL: Record<string, string> = {
+  title: 'Title',
+  roles: 'What I did',
+  blurb: 'Card line',
+  summary: 'Search result line',
+  description: 'Description',
+  team: 'Team',
+  tags: 'Tags',
+  alt: 'Cover description',
+  gameDescription: 'Note under the build',
+  madeBy: 'Made by',
+  private: 'Private note',
+};
+
 interface FieldsProps {
   fields: Record<string, unknown>;
   set: (key: string, value: unknown) => void;
@@ -30,25 +45,26 @@ export function Details({ slug, fields, set, schema, body }: FieldsProps & { slu
   const summary = str(fields.summary);
   return (
     <div className="details">
-      <LinesText label="Title" name="title" fields={fields} set={set} help="A line break splits the title from a subtitle." multiline />
-      <Text label="What I did" value={str(fields.roles)} onChange={(value) => set('roles', value)} help='The part before "for <title>" in the banner, like "Sole Developer".' />
-      <Text label="Card line" value={str(fields.blurb)} onChange={(value) => set('blurb', value)} multiline help="One or two lines on the portfolio card." />
+      <LinesText name="title" fields={fields} set={set} help="A line break splits the title from a subtitle." multiline />
+      <Text field="roles" value={str(fields.roles)} onChange={(value) => set('roles', value)} help='The part before "for <title>" in the banner, like "Sole Developer".' />
+      <Text field="blurb" value={str(fields.blurb)} onChange={(value) => set('blurb', value)} multiline help="One or two lines on the portfolio card." />
       <Text
-        label={`Search result line (${summary.length}/${summaryLimit})`}
+        field="summary"
+        label={`${FIELD_LABEL.summary} (${summary.length}/${summaryLimit})`}
         value={summary}
         onChange={(value) => set('summary', value)}
         multiline
         help="What Google and link previews show. Lead with what you did."
         warning={summary.length > summaryLimit ? `Over ${summaryLimit} characters: the site won't build until it's shorter.` : undefined}
       />
-      <LinesText label="Description" name="description" fields={fields} set={set} multiline help="Shown above the write-up. Leave an empty line between paragraphs." />
+      <LinesText name="description" fields={fields} set={set} multiline help="Shown above the write-up. Leave an empty line between paragraphs." />
       <FactsFields fields={fields} set={set} schema={schema} body={body} />
       <CoverFields slug={slug} fields={fields} set={set} />
       <HighlightField value={str(fields.highlight)} onChange={(value) => set('highlight', value)} />
       <VideoField fields={fields} set={set} />
       <BuildFields fields={fields} set={set} />
       <LinkFields fields={fields} set={set} schema={schema} />
-      <Text label="Made by" value={str(fields.madeBy)} onChange={(value) => set('madeBy', value)} help="The studio that owns the game, when that isn't the client." />
+      <Text field="madeBy" value={str(fields.madeBy)} onChange={(value) => set('madeBy', value)} help="The studio that owns the game, when that isn't the client." />
       <HoverClip slug={slug} />
     </div>
   );
@@ -88,7 +104,7 @@ function FactsFields({ only, fields, set, schema, body }: FieldsProps & { only?:
         <div className="row">
           {dates && <Text label="Start" value={str(fields.startDate)} onChange={setDate('startDate')} help="A year, or a date" />}
           {dates && <Text label="End" value={str(fields.endDate)} onChange={setDate('endDate')} help="Optional" />}
-          {team && <Text label="Team" value={str(fields.team)} onChange={(value) => set('team', value)} help='Like "4" or "Solo"' />}
+          {team && <Text field="team" value={str(fields.team)} onChange={(value) => set('team', value)} help='Like "4" or "Solo"' />}
         </div>
       )}
       {only !== 'date' && only !== 'team' && <Tags only={only} fields={fields} set={set} schema={schema} body={body} />}
@@ -100,7 +116,7 @@ function CoverFields({ slug, fields, set }: FieldsProps & { slug: string }) {
   return (
     <>
       <Cover slug={slug} />
-      <Text label="Cover description" value={str(fields.alt)} onChange={(value) => set('alt', value)} help='Optional. Left empty, it reads "<title> key art".' />
+      <Text field="alt" value={str(fields.alt)} onChange={(value) => set('alt', value)} help='Optional. Left empty, it reads "<title> key art".' />
     </>
   );
 }
@@ -113,7 +129,7 @@ function BuildFields({ fields, set }: FieldsProps) {
   return (
     <>
       <Text label="Playable build" value={str(fields.game)} onChange={(value) => set('game', value)} multiline help="Paste itch.io's whole <iframe> embed snippet." />
-      <LinesText label="Note under the build" name="gameDescription" fields={fields} set={set} multiline />
+      <LinesText name="gameDescription" fields={fields} set={set} multiline />
     </>
   );
 }
@@ -125,7 +141,7 @@ function LinkFields({ fields, set, schema }: FieldsProps & { schema: Schema | nu
       {stores.map((store) => (
         <Text key={store.field} label={`${store.label} link`} value={str(fields[store.field])} onChange={(value) => set(store.field, value)} multiline help="The store's URL, or its whole embed snippet for a widget." />
       ))}
-      <Text label="Private note" value={str(fields.private)} onChange={(value) => set('private', value)} help="Shown in place of a store link for private or NDA projects." />
+      <Text field="private" value={str(fields.private)} onChange={(value) => set('private', value)} help="Shown in place of a store link for private or NDA projects." />
     </>
   );
 }
@@ -143,13 +159,13 @@ export function useLines(value: unknown, onChange: (value: string) => void) {
   };
 }
 
-function LinesText({ name, fields, set, ...rest }: FieldsProps & { name: string } & Pick<ComponentProps<typeof Text>, 'label' | 'help' | 'multiline'>) {
-  return <Text {...rest} {...useLines(fields[name], (value) => set(name, value))} />;
+function LinesText({ name, fields, set, ...rest }: FieldsProps & { name: string } & Pick<ComponentProps<typeof Text>, 'help' | 'multiline'>) {
+  return <Text {...rest} field={name} {...useLines(fields[name], (value) => set(name, value))} />;
 }
 
-function Text({ label, value, onChange, help, multiline, warning }: { label: string; value: string; onChange: (value: string) => void; help?: string; multiline?: boolean; warning?: string }) {
+function Text({ field, label = FIELD_LABEL[field!], value, onChange, help, multiline, warning }: { field?: string; label?: string; value: string; onChange: (value: string) => void; help?: string; multiline?: boolean; warning?: string }) {
   return (
-    <label className="field">
+    <label className="field" data-field={field}>
       <span>{label}</span>
       {multiline ? <textarea rows={3} value={value} onChange={(event) => onChange(event.target.value)} /> : <input value={value} onChange={(event) => onChange(event.target.value)} />}
       {help && <small>{help}</small>}
@@ -176,8 +192,8 @@ function Tags({ only, fields, set, schema, body }: FieldsProps & { only?: string
   const unknown = chosen.filter((id) => !schema.tags.some((tag) => tag.id === id));
   return (
     <div className="tags">
-      <div className="field">
-        {!only && <span>Tags</span>}
+      <div className="field" data-field="tags">
+        {!only && <span>{FIELD_LABEL.tags}</span>}
         <input placeholder="Filter tags" aria-label="Filter tags" value={filter} onChange={(event) => setFilter(event.target.value)} />
         {siteTags && atLeast(role, 'admin') && (
           <small>

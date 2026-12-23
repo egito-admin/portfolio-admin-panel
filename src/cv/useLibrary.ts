@@ -20,7 +20,7 @@ export function useLibrary() {
   const [documents, setDocuments] = useState<CvDocument[] | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [rules, setRules] = useState<Rules>({ never: [], studio: [] });
+  const [rules, setRules] = useState<Rules>({ never: [], companies: [] });
   const [noteCounts, setNoteCounts] = useState<Record<string, number>>({});
   const people = usePeople();
   const [error, setError] = useState<string | null>(null);

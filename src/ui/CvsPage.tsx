@@ -201,7 +201,7 @@ export function CvsPage() {
           <button type="button" disabled={!documents.length} onClick={downloadAll}>
             Download all
           </button>
-          <button type="button" onClick={() => setForm('words')} title="Names and words the panel looks for in every CV, so they never go out by mistake">
+          <button type="button" onClick={() => setForm('words')} title="The names and words the panel looks for in games, settings and CVs">
             Words to avoid
           </button>
         </div>

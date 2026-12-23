@@ -488,6 +488,14 @@ button.ghost.danger { color: var(--danger); }
 .board-callout.warn { background: color-mix(in srgb, var(--warn) 13%, transparent); }
 .board-callout.bad { background: color-mix(in srgb, var(--danger) 13%, transparent); }
 .board-callout p, .board-callout ul { margin: 0; }
+
+/* What a game says that it should not, above its write-up (WordNotice.tsx). */
+.word-notice { margin: 0.5rem 0 0.75rem; }
+.editor.narrow .word-notice { flex: none; max-height: 30%; overflow: auto; }
+.writeup-heading > .mode-switch + button { margin-left: auto; }
+.board-page .page-head > button { margin-bottom: 0.9rem; }
+.word-notice ul { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
+.word-notice li button { min-height: 0; padding: 0.15em 0.7em; border-radius: 999px; }
 .board-wide { width: 100%; }
 @media (max-width: 1100px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .board { grid-template-columns: minmax(0, 1fr); } }
@@ -851,7 +859,16 @@ button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text);
 .words h3 { margin: 0; }
 .words .hint { margin: 0.2rem 0 0.5rem; }
 .words ul { display: flex; flex-wrap: wrap; gap: 0.35rem; max-height: 30vh; margin: 0.5rem 0; padding: 0; overflow: auto; list-style: none; }
-.words > input { width: 100%; }
+.words > input, .words .field > input { width: 100%; }
+.words h4 { margin: 0 0 0.4rem; font-size: 1em; }
+.words .words { margin: 0.7rem 0; }
+.words .chips { margin-bottom: 0.5rem; }
+.words .chips .chip { min-height: 0; padding: 0.3em 0.75em; }
+.words.company { padding: 0.75rem; border: 1px solid var(--line); border-radius: 10px; }
+.words.company details { margin-top: 0.6rem; }
+.words.company summary { color: var(--muted); font-size: 0.9em; cursor: pointer; }
+.words.company details[open] > summary { margin-bottom: 0.7rem; }
+.words.company .row { flex-wrap: wrap; margin-top: 0.8rem; }
 .word { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); }
 .word button { min-width: 0; min-height: 0; border: 0; background: none; overflow-wrap: anywhere; }
 .word button:first-child { padding: 0.2em 0 0.2em 0.8em; text-align: left; }

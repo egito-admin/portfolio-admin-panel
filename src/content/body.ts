@@ -16,6 +16,8 @@ export interface Problem {
   message: string;
   /** An error stops the commit, since the site wouldn't build. A warning doesn't. */
   severity: 'error' | 'warning';
+  /** The part of the text it's about. The whole line, unless given. */
+  span?: { from: number; to: number };
 }
 
 export interface CheckContext {

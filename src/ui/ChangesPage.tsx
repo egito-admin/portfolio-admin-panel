@@ -23,12 +23,15 @@ import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePat
 import { canPublish, columnOf, sendBackOf, type Column } from '../content/review.ts';
 import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../content/tags.ts';
 import { ago } from '../content/time.ts';
+import { companiesOf, type FoundWord } from '../content/avoid.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
+import { useWords } from './useWords.ts';
+import { WordsButton } from './WordsToAvoid.tsx';
 
 const KIND: Record<string, string> = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
 /** What the draft did to a file, as GitHub names it, with the color its label takes. */
@@ -57,6 +60,8 @@ export function ChangesPage() {
   const { roles, who } = useMembers();
   const { busy, error, step } = useStep();
   const uploadSizes = useUploadSizes();
+  const wordCheck = useWords(ws.changes.filter((change) => change.kind !== 'delete').map(({ path, content }) => ({ path, content })));
+  const wordsIn = (group: Group) => wordCheck.found.filter((word) => group.changes.some((change) => change.path === word.path));
   const [status, setStatus] = useState<Status | null>(null);
   /** The draft commit this tab published, merged into main by itself once its check passes. */
   const [publishing, setPublishing] = useState<string | null>(null);
@@ -132,6 +137,9 @@ export function ChangesPage() {
   });
   const emptied = outgoing.length && ws.schema ? emptyRolePages([...nextPages.values()], ws.schema) : [];
 
+  /** Cards with a private name in them, which the commit would refuse. */
+  const exposed = publishingGroups.filter((group) => wordsIn(group).some((word) => word.company === null));
+
   const goLive = () =>
     step('live', async () => {
       try {
@@ -182,8 +190,10 @@ export function ChangesPage() {
       <div className="page-head">
         <h1>Changes</h1>
         <p>One card per game or setting. Anyone allowed can still edit a card until it's published.</p>
+        <WordsButton onSaved={wordCheck.again} />
       </div>
       <RefusalBox error={error} />
+      {wordCheck.error && <p className="hint">The words to avoid couldn't be looked for: {wordCheck.error}</p>}
 
       <div className="board">
         {COLUMNS.map((column) => {
@@ -201,7 +211,7 @@ export function ChangesPage() {
               {count === 0 && <p className="board-empty">{column.hint}</p>}
 
               {cards.map((group) => (
-                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} />
+                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} />
               ))}
               {column.id === 'live' && live.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} paths={group.paths} kinds={liveKinds} />)}
 
@@ -212,6 +222,8 @@ export function ChangesPage() {
                       Approve {notApproved.map((group) => group.label).join(', ')} too. {[...new Set(notApproved.map((group) => forced.get(group.id)))].join(' ')}
                     </p>
                   )}
+                  {exposed.length > 0 && <p className="board-callout bad">Take the private names out of {exposed.map((group) => group.label).join(', ')} first. The draft is public too.</p>}
+                  {!wordCheck.listed && <p className="board-callout warn">No private names are listed, so nothing looks for them.</p>}
                   {emptied.length > 0 && <p className="board-callout bad">No game would be left on {emptied.map((role) => `/${role}/`).join(' or ')}, which stops the site from building. Give one of its tags back to a game.</p>}
                   {broken.length > 0 && (
                     <div className="board-callout bad">
@@ -225,7 +237,7 @@ export function ChangesPage() {
                       </ul>
                     </div>
                   )}
-                  <button type="button" className="primary board-wide" disabled={busy !== null || publishing !== null || outgoing.length === 0 || notApproved.length > 0 || broken.length > 0 || emptied.length > 0} onClick={publish}>
+                  <button type="button" className="primary board-wide" disabled={busy !== null || publishing !== null || outgoing.length === 0 || notApproved.length > 0 || exposed.length > 0 || broken.length > 0 || emptied.length > 0} onClick={publish}>
                     {busy === 'publish' ? 'Publishing…' : `Publish ${publishLabel}`}
                   </button>
                 </div>
@@ -249,6 +261,9 @@ export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'S
 /** A card's colored label, left out where it would only repeat the title (Code, CVs). */
 export const Label = ({ kind, title }: { kind: CardKind; title: string }) => (KIND_LABEL[kind] === title ? null : <span className={`board-label ${kind}`}>{KIND_LABEL[kind]}</span>);
 
+/** The words of one company found in a card's files, or the private names, each once. */
+const namesOf = (words: FoundWord[], company: string | null) => [...new Set(words.filter((word) => word.company === company).map((word) => `"${word.text}"`))].join(', ');
+
 interface CardProps {
   group: Group;
   who: (id: string | null) => string;
@@ -260,6 +275,8 @@ interface CardProps {
   step: (id: string, run: () => Promise<unknown>) => Promise<void>;
   discard: (change: Change) => Promise<void>;
   uploadSizes: ReadonlyMap<string, number>;
+  /** The words to avoid found in its files. */
+  words: FoundWord[];
 }
 
 /**
@@ -267,7 +284,7 @@ interface CardProps {
  * a footer of who and when. The column already says where it stands, so the card shows the
  * people as avatars (hover for names) and offers one main step, with the rest as quiet links.
  */
-function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, uploadSizes }: CardProps) {
+function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, uploadSizes, words }: CardProps) {
   const { role } = useAuth();
   const [filesOpen, setFilesOpen] = useState(false);
   const column = columnOf(group.changes);
@@ -316,6 +333,12 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
           </p>
         )}
 
+        {namesOf(words, null) && <p className="board-callout bad">Private: {namesOf(words, null)}. It can't be published until that's taken out.</p>}
+        {companiesOf(words).map((company) => (
+          <p key={company} className="board-callout warn">
+            Left out by the rules for {company}: {namesOf(words, company)}
+          </p>
+        ))}
         {heavy.length > 0 && <p className="board-callout warn">Heavy: {heavy.map(({ path, size }) => `${path.split('/').pop()} (${sizeLabel(size!)})`).join(', ')}</p>}
 
         <footer className="board-card-foot">

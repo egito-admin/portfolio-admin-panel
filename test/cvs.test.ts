@@ -22,7 +22,7 @@ const TEXT = `#import "layout.typ": *
 
 = Projects
 #project("Moon Farm", "https://example.com/moon", "Designer",
-  "Ludomancer Studio | Steam, upcoming | Unity", "2026")[
+  "Star Games | Steam, upcoming | Unity", "2026")[
   - Designed *ten* levels.
   - Designed the shop.
 ]
@@ -37,7 +37,7 @@ const TEXT = `#import "layout.typ": *
 ]
 `;
 const PAGE: DrawnPage = { pages: 1, lines: ['Roger Egito', 'Summary', 'I make games@home, and it’s fun.', 'Projects', 'Moon Farm', 'Experience'], links: ['https://example.com/moon', 'mailto:me@example.com'] };
-const RULES: Rules = { never: ['Secret Client'], studio: ['coded'] };
+const RULES: Rules = { never: ['Secret Client'], companies: [{ id: 'star', name: 'Star Studio', aliases: ['star'], words: ['coded'], approves: true }, { id: 'acme', name: 'Acme', aliases: [], words: [], approves: false }] };
 const run = (change: Partial<Parameters<typeof checkCv>[0]> = {}) => checkCv({ content: TEXT, problems: [], page: PAGE, rules: RULES, ...change });
 const ids = (checks: ReturnType<typeof run>) => checks.map((check) => check.id);
 
@@ -68,11 +68,11 @@ describe('the checks', () => {
   });
 
   test('an empty list of names is a warning, not a pass', () => {
-    expect(ids(warns(run({ rules: { never: [], studio: [] } })))).toEqual(['never', 'studio']);
+    expect(ids(warns(run({ rules: { never: [], companies: [] } })))).toEqual(['never']);
   });
 
-  test('studio words only matter beside studio work, and "shipped" beside upcoming games', () => {
-    expect(warns(run({ content: TEXT.replace('Designed the shop', 'Coded the shop') }))).toMatchObject([{ id: 'studio', found: [{ line: 11 }] }]);
+  test(`a company's words only matter where it's named, and "shipped" beside upcoming games`, () => {
+    expect(warns(run({ content: TEXT.replace('Designed the shop', 'Coded the shop') }))).toMatchObject([{ id: 'company star', label: 'What it says about Star Studio follows its rules', found: [{ line: 11 }] }]);
     expect(warns(run({ content: TEXT.replace('Designed the shop', 'Shipped the shop') }))).toMatchObject([{ id: 'shipped', found: [{ line: 11 }] }]);
     expect(entriesOf(TEXT).map((entry) => entry[0]!.line)).toEqual([8, 13, 19]);
   });
@@ -119,7 +119,7 @@ describe('the text', () => {
       return [TEXT.slice(0, at).split('\n').at(-1), indent];
     };
     expect(after('Designed *ten*')).toEqual(['  - Designed *ten* levels.', '  ']);
-    expect(after('Moon Farm')).toEqual(['  "Ludomancer Studio | Steam, upcoming | Unity", "2026")[', '  ']);
+    expect(after('Moon Farm')).toEqual(['  "Star Games | Steam, upcoming | Unity", "2026")[', '  ']);
     expect(after('Tester')).toEqual(['#job("Tester", "Acme", "2024")[', '  ']);
   });
 

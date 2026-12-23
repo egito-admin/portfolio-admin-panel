@@ -4,10 +4,11 @@
  * employer got, and the CV never changes again. Both need every check that blocks to pass.
  */
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { mentions } from '../content/avoid.ts';
 import { cvLabel, cvVersions, putCv, readCvs } from '../content/cvs.ts';
 import { CVS_PATH } from '../content/paths.ts';
 import { changeCv, freezeCv, keepPackage, keepPdf, labelVersion, loadCv, loadVersions, sentSource, type CvDocument } from '../cv/api.ts';
-import { blocks, warns, type Check } from '../cv/checks.ts';
+import { blocks, warns, type Check, type Rules } from '../cv/checks.ts';
 import type { Source } from '../cv/files.ts';
 import { buildPdf } from '../cv/typst.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -94,12 +95,13 @@ function SendForm({ title, action, ready, checks, submit, onClose, children }: {
   );
 }
 
-export function PutOnSite(props: Props) {
-  const { cv, documents, text, source, layout, checks, onDone, onClose } = props;
+export function PutOnSite(props: Props & { rules: Rules }) {
+  const { cv, documents, text, source, layout, checks, rules, onDone, onClose } = props;
   const ws = useWorkspace();
   const versions = cvVersions(ws.schema, readCvs(ws.textOf(CVS_PATH)));
   const [role, setRole] = useState(cv.siteRole ?? '');
   const [approved, setApproved] = useState('');
+  const approvers = rules.companies.filter((company) => company.approves && mentions(text, company)).map(({ name }) => name);
   const holder = documents.find((other) => other.siteRole === role && other.id !== cv.id);
 
   const submit = async () => {
@@ -133,9 +135,9 @@ export function PutOnSite(props: Props) {
         </select>
       </label>
       {holder && <p className="hint">It replaces {holder.name}, which stays in the library.</p>}
-      {/ludomancer/i.test(text) && (
+      {approvers.length > 0 && (
         <label className="field">
-          <span>Date Ludomancer approved this text in writing</span>
+          <span>Date {approvers.join(' and ')} approved this text in writing</span>
           <input type="date" value={approved} onChange={(event) => setApproved(event.target.value)} />
           <small className="hint">Leave it empty if they haven't yet. The date stays with this version in the history.</small>
         </label>

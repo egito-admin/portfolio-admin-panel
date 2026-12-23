@@ -43,7 +43,7 @@ function useVersions(id: string) {
   return { ...library, cv, versions, reload, error: error ?? library.error, canEdit: cv !== undefined && cv.frozenAt === null && cv.status !== 'trashed' };
 }
 
-const approved = (day: string) => `Approved by Ludomancer on ${new Date(`${day}T00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
+const approved = (day: string) => `Approved in writing on ${new Date(`${day}T00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
 
 export function CvHistoryDrawer({ id, hash }: { id: string; hash: string }) {
   const { cv, documents, versions, error, reload, canEdit, nameOf, colorOf } = useVersions(id);

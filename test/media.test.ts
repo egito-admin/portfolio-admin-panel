@@ -82,7 +82,7 @@ describe('mediaLibrary', () => {
   });
 
   it('writes sizes the way people read them', () => {
-    expect([sizeLabel(300), sizeLabel(341282), sizeLabel(3951118)]).toEqual(['1 kB', '341 kB', '4.0 MB']);
+    expect([0, 300, 1600, 341282, 3951118].map(sizeLabel)).toEqual(['0 kB', '1 kB', '2 kB', '341 kB', '4.0 MB']);
   });
 });
 

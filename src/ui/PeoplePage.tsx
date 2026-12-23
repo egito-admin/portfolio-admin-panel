@@ -8,12 +8,12 @@ import { loadRequests, setRole, type AccessRequest, type Member } from '../api.t
 import { useAuth } from '../auth.tsx';
 import { readPeople, usePeople } from '../people.ts';
 import { useConfirm } from './Confirm.tsx';
-import { ROLES, type Role } from '../content/paths.ts';
+import { ROLE_LABEL, ROLES, type Role } from '../content/paths.ts';
+import { Person } from './Person.tsx';
 import { Popover } from './Popover.tsx';
 import { PersonColors } from './Swatches.tsx';
 
 const RANK: Record<Role, number> = { owner: 4, admin: 3, moderator: 2, editor: 1 };
-const LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', editor: 'Editor' };
 
 export function PeoplePage() {
   const [confirmDialog, confirm] = useConfirm();
@@ -56,7 +56,7 @@ export function PeoplePage() {
       {confirmDialog}
       <div className="page-head">
         <h1>People</h1>
-        <p>You're {LABEL[mine].toLowerCase()}. You can manage {below.map((role) => `${LABEL[role].toLowerCase()}s`).join(', ') || 'nobody'}.</p>
+        <p>You're {ROLE_LABEL[mine].toLowerCase()}. You can manage {below.map((role) => `${ROLE_LABEL[role].toLowerCase()}s`).join(', ') || 'nobody'}.</p>
       </div>
       {error && <p className="error">{error}</p>}
 
@@ -72,7 +72,7 @@ export function PeoplePage() {
                 <span className="row">
                   {below.map((role) => (
                     <button key={role} type="button" onClick={() => change(request.userId, role)}>
-                      Make {LABEL[role].toLowerCase()}
+                      Make {ROLE_LABEL[role].toLowerCase()}
                     </button>
                   ))}
                 </span>
@@ -91,6 +91,7 @@ export function PeoplePage() {
             return (
               <li key={member.userId}>
                 <span className="person">
+                  <Person user={member.userId} />
                   <ColorDot member={member} canChange={manageable || isMe} onOpen={(anchor) => setColoring({ member: member.userId, anchor })} />
                   <strong>{member.displayName || member.email}</strong> <small>{member.email}</small>
                 </span>
@@ -99,7 +100,7 @@ export function PeoplePage() {
                     <select value={member.role} onChange={(event) => change(member.userId, event.target.value as Role)}>
                       {below.map((role) => (
                         <option key={role} value={role}>
-                          {LABEL[role]}
+                          {ROLE_LABEL[role]}
                         </option>
                       ))}
                     </select>
@@ -111,7 +112,7 @@ export function PeoplePage() {
                     </button>
                   </span>
                 ) : (
-                  <span className="role-badge">{LABEL[member.role]}</span>
+                  <span className="role-badge">{ROLE_LABEL[member.role]}</span>
                 )}
               </li>
             );

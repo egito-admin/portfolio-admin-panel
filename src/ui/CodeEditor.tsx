@@ -46,7 +46,7 @@ interface Props {
   onPointer?: (line: number, position: number) => void;
   /** Extra keys, like Ctrl+B for bold. */
   keys?: KeyBinding[];
-  /** The language's colors and helpers. Markdown unless given. */
+  /** The language, its colors and helpers, and whether long lines wrap. Markdown, wrapped, unless given. */
   language?: Extension;
   label?: string;
   readOnly?: boolean;
@@ -58,9 +58,8 @@ interface Props {
 }
 
 const NO_KEYS: KeyBinding[] = [];
-const MARKDOWN = markdown();
 
-/** Colors on the panel's dark background. Tags stand out from text, and Markdown marks fade. */
+/** Markdown's colors on the panel's dark background. Tags stand out from text, and Markdown marks fade. */
 const highlight = HighlightStyle.define([
   { tag: tags.heading, color: '#ffffff', fontWeight: '700' },
   { tag: tags.strong, color: '#ffffff', fontWeight: '700' },
@@ -77,6 +76,7 @@ const highlight = HighlightStyle.define([
   { tag: tags.keyword, color: '#d4a6ff' },
   { tag: tags.comment, color: '#7a7a7a', fontStyle: 'italic' },
 ]);
+const MARKDOWN = [markdown(), syntaxHighlighting(highlight), EditorView.lineWrapping];
 
 const theme = EditorView.theme(
   {
@@ -115,10 +115,8 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = N
           lineNumbers(),
           history(),
           drawSelection(),
-          EditorView.lineWrapping,
           language,
           EditorState.readOnly.of(readOnly),
-          syntaxHighlighting(highlight),
           theme,
           keymap.of([...keys, ...defaultKeymap, ...historyKeymap]),
           EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocapitalize: 'sentences' }),

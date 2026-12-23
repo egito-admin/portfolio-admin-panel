@@ -85,5 +85,6 @@ it('a CV opens at the definition of a name', () => {
   const id = '3d05667d-2e30-4d44-9a37-103700c17d84';
   expect(cvRoute(cvPath(id))).toEqual({ id, at: null });
   expect(cvRoute(cvPath(id, 'link-blue'))).toEqual({ id, at: 'link-blue' });
+  expect(cvRoute(cvPath(id, 'cv/show-heading'))).toEqual({ id, at: 'cv/show-heading' });
   for (const other of [cvComparePath(id, id), cvHistoryPath(id, id), `/cvs/${id}/at/`, `/cvs/${id}/at/a/b`, '/cvs']) expect(cvRoute(other)).toBeNull();
 });

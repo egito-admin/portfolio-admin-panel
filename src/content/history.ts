@@ -33,9 +33,9 @@ export function cvHistoryRoute(hash: string): { id: string; which: string } | nu
 
 export const cvHistoryPath = (id: string, which: string) => `/cvs/${id}/history/${which}`;
 
-const EDITOR_ROUTE = /^\/cvs\/([0-9a-f-]{36})(?:\/at\/([a-zA-Z][\w-]*))?$/;
+const EDITOR_ROUTE = /^\/cvs\/([0-9a-f-]{36})(?:\/at\/([a-zA-Z][\w-]*(?:\/(?:set|show)-[a-zA-Z][\w-]*)?))?$/;
 
-/** A CV or layout open in the editor, and the name to show the definition of, if any. */
+/** A CV or layout open in the editor, and what to show in it, if anything: a name, or a rule in it like cv/show-heading. */
 export function cvRoute(hash: string): { id: string; at: string | null } | null {
   const match = EDITOR_ROUTE.exec(hash);
   return match && { id: match[1], at: match[2] ?? null };

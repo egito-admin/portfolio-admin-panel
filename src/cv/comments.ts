@@ -1,13 +1,25 @@
-/** The comments on pieces of the text: highlighted, with a mark in the margin, and moving along with their words. */
-import { RangeSet, StateEffect, StateField } from '@codemirror/state';
+/** The comments on pieces of the text: highlighted in their own color, with a circle in the margin for each person in them, and moving along with their words. */
+import { RangeSet, StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, gutter, GutterMarker, showTooltip, ViewPlugin, type Tooltip, type TooltipView } from '@codemirror/view';
 import { faCommentMedical } from '@fortawesome/free-solid-svg-icons/faCommentMedical';
+import { paintOf, type NoteColor } from '../content/colors.ts';
 import { moveRange } from './live.ts';
+
+/** Someone who wrote in a comment. */
+interface Writer {
+  user: string | null;
+  name: string;
+  /** Their own color, not the comment's. */
+  color: string;
+}
 
 export interface Mark {
   id: string;
   from: number;
   to: number;
+  color: NoteColor | null;
+  /** Its author, then whoever answered. */
+  people: Writer[];
 }
 
 /** Replaces every mark with these. */
@@ -21,17 +33,23 @@ export const setActiveMark = StateEffect.define<string | null>();
 export const setDraft = StateEffect.define<{ from: number; to: number } | null>({
   map: (draft, changes) => draft && moveRange(draft, changes),
 });
+/** The color that comment has so far. */
+export const setDraftColor = StateEffect.define<NoteColor | null>();
 
 interface Marks {
   marks: Mark[];
   active: string | null;
   draft: { from: number; to: number } | null;
+  draftColor: NoteColor | null;
 }
 
+/** For the styles, which have a yellow of their own for a comment without a color. */
+const inkOf = (color: NoteColor | null) => (color ? `--note: ${paintOf(color)}` : '');
+
 const field = StateField.define<Marks>({
-  create: () => ({ marks: [], active: null, draft: null }),
+  create: () => ({ marks: [], active: null, draft: null, draftColor: null }),
   update(value, transaction) {
-    let { marks, active, draft } = value;
+    let { marks, active, draft, draftColor } = value;
     if (transaction.docChanged) {
       marks = marks.map((mark) => moveRange(mark, transaction.changes));
       draft &&= moveRange(draft, transaction.changes);
@@ -40,29 +58,63 @@ const field = StateField.define<Marks>({
       if (effect.is(setMarks)) marks = effect.value;
       if (effect.is(setActiveMark)) active = effect.value;
       if (effect.is(setDraft)) draft = effect.value;
+      if (effect.is(setDraftColor)) draftColor = effect.value;
     }
-    return marks === value.marks && active === value.active && draft === value.draft ? value : { marks, active, draft };
+    return marks === value.marks && active === value.active && draft === value.draft && draftColor === value.draftColor ? value : { marks, active, draft, draftColor };
   },
   provide: (self) =>
-    EditorView.decorations.from(self, ({ marks, active, draft }) =>
+    EditorView.decorations.from(self, ({ marks, active, draft, draftColor }) =>
       Decoration.set(
-        [...marks, ...(draft ? [{ ...draft, id: null }] : [])]
+        [...marks, ...(draft ? [{ ...draft, id: null, color: draftColor }] : [])]
           .filter((mark) => mark.from < mark.to)
-          .map((mark) => Decoration.mark({ class: mark.id === null || mark.id === active ? 'cv-comment active' : 'cv-comment' }).range(mark.from, mark.to)),
+          .map((mark) => {
+            const now = mark.id === null || mark.id === active ? ' active' : '';
+            return Decoration.mark({ class: `cv-comment${mark.color ? ' colored' : ''}${now}`, attributes: { style: inkOf(mark.color) } }).range(mark.from, mark.to);
+          }),
         true,
       ),
     ),
 });
 
-const sign = new (class extends GutterMarker {
-  override toDOM() {
-    const mark = document.createElement('span');
-    mark.className = 'cv-comment-sign';
-    mark.title = 'A comment';
-    mark.textContent = '\u25cf';
-    return mark;
+/** A person's circle in a line's margin, and the comment a click on it opens. */
+interface Circle extends Writer {
+  id: string;
+}
+
+class Sign extends GutterMarker {
+  circles: Circle[];
+  constructor(circles: Circle[]) {
+    super();
+    this.circles = circles;
   }
-})();
+  override eq(other: Sign) {
+    return JSON.stringify(other.circles) === JSON.stringify(this.circles);
+  }
+  override toDOM() {
+    const sign = document.createElement('span');
+    sign.className = 'cv-comment-sign';
+    for (const { id, name, color } of this.circles) {
+      const circle = sign.appendChild(document.createElement('span'));
+      circle.dataset.comment = id;
+      circle.style.background = color;
+      circle.title = name === 'You' ? 'Your comment' : `${name}'s comment`;
+    }
+    return sign;
+  }
+}
+
+/** Each line's circles, by where the line starts: one for each person in the comments that begin in it, for the first of those they're in. */
+export function signsOf(state: EditorState): Map<number, Circle[]> {
+  const signs = new Map<number, Circle[]>();
+  for (const mark of [...state.field(field).marks].sort((a, b) => a.from - b.from)) {
+    if (mark.from === mark.to) continue;
+    const line = state.doc.lineAt(mark.from).from;
+    const circles = signs.get(line) ?? [];
+    circles.push(...mark.people.filter(({ user }) => !circles.some((circle) => circle.user === user)).map((person) => ({ ...person, id: mark.id })));
+    signs.set(line, circles);
+  }
+  return signs;
+}
 
 /** The comment at a place in the text: the shortest, when one is inside another. */
 export const markAt = (view: EditorView, position: number): Mark | undefined =>
@@ -148,23 +200,19 @@ const offer = (onComment: () => void, onSelect: () => boolean) => {
   return [shown, wait];
 };
 
-/** `onOpen` gets the first comment of a line whose mark in the margin was clicked. */
+/** `onOpen` gets the comment whose circle in the margin was clicked. */
 export const comments = (onOpen: (id: string) => void, onComment: () => void, onSelect: () => boolean) => [
   field,
   offer(onComment, onSelect),
   gutter({
     class: 'cv-comment-gutter',
-    markers: (view) => {
-      const { marks } = view.state.field(field);
-      const lines = new Set(marks.filter((mark) => mark.from < mark.to).map((mark) => view.state.doc.lineAt(mark.from).from));
-      return RangeSet.of([...lines].sort((a, b) => a - b).map((at) => sign.range(at)));
-    },
-    initialSpacer: () => sign,
+    markers: (view) => RangeSet.of([...signsOf(view.state)].map(([at, circles]) => new Sign(circles).range(at)), true),
+    initialSpacer: () => new Sign([{ id: '', user: null, name: '', color: 'transparent' }]),
     domEventHandlers: {
-      mousedown: (view, line) => {
-        const mark = view.state.field(field).marks.find((item) => item.from < item.to && item.from >= line.from && item.from <= line.to);
-        if (mark) onOpen(mark.id);
-        return mark !== undefined;
+      mousedown: (_view, _line, event) => {
+        const id = (event.target as HTMLElement).dataset.comment;
+        if (id) onOpen(id);
+        return Boolean(id);
       },
     },
   }),

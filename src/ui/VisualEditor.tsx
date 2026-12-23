@@ -442,7 +442,7 @@ function VisualToolbar({ editor, slug, narrow, plain, onSection }: { editor: Edi
       {button('• List', 'Bullet list (shown with gamepad bullets)', editor.isActive('bulletList'), () => chain().toggleBulletList().run())}
       {button('Link', editor.isActive('link') ? 'Remove the link' : 'Link', editor.isActive('link'), link)}
       <span className="toolbar-gap" />
-      <button ref={addButton} type="button" className={adding ? 'on' : ''} title="Adds a picture or clip after the paragraph you're in" onClick={() => setAdding(adding ? null : addButton.current!.getBoundingClientRect())}>
+      <button ref={addButton} type="button" className={adding ? 'on' : ''} title="Adds a picture or clip after the paragraph you're in" onClick={() => setAdding(addButton.current!.getBoundingClientRect())}>
         + Picture or clip
       </button>
       {adding && (

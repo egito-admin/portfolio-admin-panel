@@ -9,41 +9,37 @@
  * - Icons: the Font Awesome icons in use, from the same list.
  * - Unused: the files from the first three that nothing uses.
  * - Heavy: the ones much bigger than the rest (isHeavy).
+ * - Storage: everything kept on GitHub and in Supabase, the CVs included, and the space it
+ *   takes (StorageTab.tsx). Only for the Owner and Admins.
  *
  * A post's or shared file nothing uses can be deleted, which is a saved change like any
  * other, and put back until it's committed. A used one has no Delete button, since the site
  * can't build without it. Any of them can be replaced under the same name, which changes it
  * everywhere it's used.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth.tsx';
 import { HEAVY_CLIP_BYTES, HEAVY_PICTURE_BYTES } from '../config.ts';
-import { rawUrl } from '../content/history.ts';
 import { canPutBack, isClip, isHeavy, isUnused, mediaLibrary, sizeLabel, type MediaFile } from '../content/media.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, BANNER_PATH, coverPath, hoverClipPath, inGames, pagePath, SHARED } from '../content/paths.ts';
 import type { SiteFile, SiteIcon } from '../content/schema.ts';
+import { SITE_FOLDERS, siteFolder } from '../content/storage.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { StorageTab } from './StorageTab.tsx';
 import { useMediaUpload } from './useMediaUpload.ts';
+import { useMediaUrl } from './useMediaUrl.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
 
-const TABS = ['Posts', 'Shared', 'Site', 'Icons', 'Unused', 'Heavy'] as const;
+const TABS = ['Posts', 'Shared', 'Site', 'Icons', 'Unused', 'Heavy', 'Storage'] as const;
 type Tab = (typeof TABS)[number];
 
 const WAITING = { added: 'New, not committed', replaced: 'Replaced, not committed', deleted: 'Deleted, not committed' };
 
-/** The site's folders, in the order the Site tab shows them. */
-const SITE_FOLDERS = [
-  { folder: 'src/assets', title: 'Header, link preview and cursors' },
-  { folder: 'src/assets/tags', title: 'Tag logos' },
-  { folder: 'src/assets/hero', title: 'Hero clips' },
-  { folder: 'public', title: 'Browser icons' },
-];
-const siteFolder = (path: string) => path.slice(0, path.lastIndexOf('/'));
-
 export function MediaPage() {
   const ws = useWorkspace();
+  const { role } = useAuth();
   const [confirmDialog, confirm] = useConfirm();
   const [tab, setTab] = useState<Tab>('Posts');
   const [search, setSearch] = useState('');
@@ -67,7 +63,7 @@ export function MediaPage() {
   // A deletion is on its way out, so its size doesn't matter anymore.
   const heavy = found.files.filter((file) => file.waiting !== 'deleted' && isHeavy(file));
   const siteHeavy = found.site.filter(isHeavy);
-  const count: Record<Tab, number> = {
+  const count: Record<Exclude<Tab, 'Storage'>, number> = {
     Posts: posts.length,
     Shared: shared.length,
     Site: found.site.length,
@@ -114,9 +110,10 @@ export function MediaPage() {
       </div>
       <div className="media-bar">
         <div className="media-filter" role="group" aria-label="Which files to show">
-          {TABS.map((name) => (
+          {TABS.filter((name) => name !== 'Storage' || atLeast(role, 'admin')).map((name) => (
             <button key={name} type="button" className={tab === name ? 'on' : ''} aria-pressed={tab === name} onClick={() => setTab(name)}>
-              {name} ({count[name]})
+              {name}
+              {name !== 'Storage' && ` (${count[name]})`}
             </button>
           ))}
         </div>
@@ -196,6 +193,8 @@ export function MediaPage() {
           {count.Unused === 0 && none('Everything is in use.')}
         </>
       )}
+
+      {tab === 'Storage' && <StorageTab search={search} titleOf={titleOf} />}
 
       {tab === 'Heavy' && (
         <>
@@ -291,16 +290,7 @@ interface CardProps {
 }
 
 function Card({ path, size, about = [], uses, state, children }: CardProps) {
-  const { content, urlOf } = useWorkspace();
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    // The workspace only knows the files the panel edits. The site's others are shown from the same commit.
-    urlOf(path).then((next) => current && setUrl(next ?? (content ? rawUrl(content.sha, path) : null)));
-    return () => {
-      current = false;
-    };
-  }, [path, urlOf, content]);
+  const url = useMediaUrl(path);
   const name = path.split('/').pop()!;
 
   return (

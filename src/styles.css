@@ -104,7 +104,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .changes-button.waiting { border-color: var(--accent); background: var(--accent); color: #0b1a33; font-weight: 600; }
 .changes-button .count { min-width: 1.4em; padding: 0 0.35em; border-radius: 999px; background: #0b1a33; color: #cfe0ff; font-size: 0.8em; text-align: center; }
 .changes-button.active:not(.waiting) { border-color: var(--accent); }
-.account-button { width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 999px; background: var(--raised); font-weight: 700; }
+.account-button, .cv-peers button { display: grid; padding: 0; border: 0; border-radius: 999px; background: none; }
+.account-button:is(:hover, :focus-visible), .cv-peers button:is(:hover, :focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
 .account-name { margin: 0 0 0.2rem; font-weight: 600; }
 
 /* A game's editor has its own bar in place of that one (GameEditor.tsx). */
@@ -120,6 +121,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .editor.narrow .notice-bar { padding: 0.45rem 0.6rem; border-radius: var(--radius); }
 main { padding: 1.25rem; }
 .page { max-width: 60rem; margin: 0 auto; }
+/* The CV library takes the whole window, so a right-click anywhere around its list opens the menu. */
+.shell:has(> main > .cvs-space) { display: flex; flex-direction: column; min-height: 100dvh; }
+.shell > main:has(> .cvs-space) { display: grid; flex: 1; padding: 0; }
+.cvs-space { min-width: 0; padding: 1.25rem; }
 .page-head p { color: var(--muted); }
 
 .panel { margin: 1rem 0; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
@@ -165,6 +170,24 @@ main { padding: 1.25rem; }
 .media-actions .upload { font-size: 0.85em; }
 .media-view { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; background: #0e0e0e; object-fit: scale-down; }
 .icon-grid { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); margin-top: 1rem; }
+.storage { margin-bottom: 2.2rem; }
+.storage-room { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 1rem; margin: 0.8rem 0; }
+.storage-room .storage-bar { flex: 1 0 100%; }
+.storage-bar { display: block; height: 0.5rem; overflow: hidden; border-radius: 4px; background: var(--raised); }
+.storage-bar > span { display: block; min-width: 2px; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.storage-group { border-top: 1px solid var(--line); }
+.storage-group summary { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(3rem, 10rem) 5rem; gap: 0.7rem; align-items: center; padding: 0.55rem 0.3rem; cursor: pointer; }
+.storage-group summary::before { content: '›'; width: 1rem; color: var(--muted); text-align: center; }
+.storage-group[open] summary::before { transform: rotate(90deg); }
+.storage-group summary:hover { background: rgb(255 255 255 / 0.04); }
+.storage-group ul { max-height: 22rem; margin: 0 0 0.6rem; padding: 0 0.3rem 0 2rem; overflow: auto; list-style: none; }
+.storage-group li { display: flex; justify-content: space-between; gap: 0.7rem; padding: 0.25rem 0; font-size: 0.92em; }
+.storage-name { min-width: 0; overflow-wrap: anywhere; }
+.storage-size { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) {
+  .storage-group summary { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0.35rem; }
+  .storage-group summary .storage-bar { grid-row: 2; grid-column: 2 / -1; }
+}
 .icon-grid .media-card { align-items: center; padding: 0.9rem 0.5rem; text-align: center; }
 .icon-grid svg { width: auto; max-width: 100%; height: 1.75rem; margin-bottom: 0.4rem; }
 .icon-grid strong { max-width: 100%; }
@@ -391,15 +414,41 @@ main { padding: 1.25rem; }
 .board-title a:hover { text-decoration: underline; }
 
 .board-note { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.5rem 0 0; padding: 0.4rem 0.5rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 13%, transparent); font-size: 0.85em; overflow-wrap: anywhere; }
-.board-note .avatar { width: 1.3rem; height: 1.3rem; font-size: 0.7em; }
+.board-note .avatar { --size: 1.4rem; }
 
 .board-card-foot { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.55rem; color: var(--muted); font-size: 0.8em; }
 .board-card-foot .board-chip { margin-left: auto; }
 .avatars { display: flex; }
-.avatars .avatar + .avatar { margin-left: -0.35rem; }
-.avatar { display: inline-grid; flex: none; place-items: center; width: 1.55rem; height: 1.55rem; border-radius: 999px; background: #4a5568; color: #fff; font-size: 0.75rem; font-weight: 700; box-shadow: 0 0 0 2px var(--raised); }
-.avatar.ready { background: #b28600; }
-.avatar.approved { background: #198038; }
+.avatars .person-picture + .person-picture { margin-left: -0.35rem; }
+/* A person (Avatar.tsx), with their color around it, or a review step's. */
+.avatar { --size: 1.6rem; display: inline-grid; flex: none; place-items: center; width: var(--size); height: var(--size); overflow: hidden; border: 2px solid var(--line); border-radius: 999px; background: #3a4252; color: #fff; font-size: calc(var(--size) * 0.45); font-weight: 700; line-height: 1; }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.avatar.ready { border-color: #b28600; background: #b28600; }
+.avatar.approved { border-color: #198038; background: #198038; }
+:is(.account-button, .cv-peers) .avatar { --size: 2.1rem; }
+.person-picture { display: inline-grid; flex: none; }
+.person-card { position: fixed; z-index: 45; display: flex; gap: 0.8rem; align-items: center; max-width: min(20rem, calc(100vw - 1rem)); padding: 0.75rem 1rem 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 28px rgb(0 0 0 / 0.55); color: var(--text); font-size: 0.9rem; font-weight: 400; line-height: 1.4; pointer-events: none; }
+.person-card .avatar { --size: 4.25rem; border-width: 3px; }
+.person-card > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.person-card strong { font-size: 1.05rem; }
+.person-card span:not(.avatar) { color: var(--muted); }
+.person-card .person-seen.online { color: var(--ok); }
+.person-seen.online::before { content: ''; display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.4rem; border-radius: 999px; background: currentColor; }
+.person-card small { margin-top: 0.25rem; }
+.icon-now { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; margin-bottom: 0.9rem; }
+.icon-now .avatar { --size: 3.6rem; }
+.icon-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 0.4rem; max-height: 45vh; margin-top: 0.6rem; padding: 3px; overflow: auto; }
+.icon-pictures button { aspect-ratio: 1; padding: 0; overflow: hidden; background: #0e0e0e; }
+.icon-pictures button:is(:hover, :focus-visible) { outline: 2px solid var(--accent); }
+.icon-pictures img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.icon-pictures .empty { grid-column: 1 / -1; }
+.icon-crop { position: relative; width: min(18rem, 100%); aspect-ratio: 1; margin: 0.6rem auto; overflow: hidden; border-radius: 8px; background: var(--raised); cursor: grab; touch-action: none; user-select: none; }
+.icon-crop:active { cursor: grabbing; }
+.icon-crop img { position: absolute; max-width: none; pointer-events: none; }
+/* What's outside of the circle, dimmed. */
+.icon-crop::after { content: ''; position: absolute; inset: 0; border-radius: 999px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.6); pointer-events: none; }
+.icon-zoom { display: flex; gap: 0.7rem; align-items: center; width: min(18rem, 100%); margin: 0 auto; }
+.icon-zoom input { padding: 0; accent-color: var(--accent); }
 .board-chip { padding: 0.1em 0.55em; border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.07); color: var(--muted); font-size: 1em; }
 .board-chip:hover:not(:disabled) { background: rgb(255 255 255 / 0.13); color: var(--text); }
 
@@ -698,6 +747,9 @@ main:has(> .analytics) { padding: 0; }
 .cv-sidebar { position: fixed; top: var(--bar-height); bottom: 0; left: 0; z-index: 20; display: flex; flex-direction: column; gap: 0.6rem; width: var(--cvs-width); overflow: auto; padding: 0.5rem 0.7rem 1rem; border-right: 1px solid var(--line); background: var(--panel); }
 .cv-sidebar > * { flex: none; }
 .cv-sidebar > header { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.2rem 0; }
+.cv-sidebar > header strong { margin-right: auto; }
+.cv-sidebar > header { gap: 0.4rem; }
+.cv-sidebar :is(.error, .success) { margin: 0; }
 .cv-sidebar .close { padding: 0.1em 0.5em; border: 0; background: none; color: var(--muted); }
 .cv-sidebar .mode-switch button { flex: 1; }
 .cv-sidebar .hint { margin: 0; }
@@ -708,8 +760,17 @@ main:has(> .analytics) { padding: 0; }
 .cv-side-row .tag-glyph { color: var(--accent); }
 .cv-side-row:is(a, button):hover:not(:disabled) { background: rgb(255 255 255 / 0.06); color: var(--text); }
 .cv-side-row.on { background: rgb(120 169 255 / 0.18); }
+/* Its button is over the row's end, and only takes room from the name while it's seen. */
+.cv-side-item { position: relative; }
+.cv-side-more { position: absolute; top: 50%; right: 0.2rem; width: 1.7rem; height: 1.7rem; min-height: 0; transform: translateY(-50%); }
+.cv-side-item:is(:hover, :focus-within) > .cv-side-row { padding-right: 2.1rem; }
+@media (hover: hover) { .cv-side-item:not(:hover, :focus-within) > .cv-side-more { opacity: 0; } }
+@media (hover: none) { .cv-side-row { padding-right: 2.1rem; } }
 .cv-side-folder { gap: 0.4rem; padding-left: 0.1rem; color: var(--muted); font-weight: 600; }
 .cv-side-folder .history-chevron { display: grid; place-items: center; width: 1rem; height: 1rem; margin: 0; }
+.comment-count { display: inline-flex; flex: none; gap: 0.3em; align-items: center; color: var(--muted); font-size: 0.85em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.comment-count svg { width: 0.95em; height: 0.95em; color: var(--accent); }
+.cv-name .comment-count { margin-left: 0.6rem; vertical-align: middle; }
 .cv-side-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 999px; background: var(--tone); }
 .cv-side-dot.gone { --tone: #ff6b6b; }
 .cv-side-dot.new { --tone: #42be65; }
@@ -725,7 +786,6 @@ main:has(> .analytics) { padding: 0; }
 .cv-categories .row { display: flex; gap: 0.5rem; align-items: center; }
 .cv-categories .row input { flex: 1; min-width: 0; }
 .cv-categories .icon-picker { margin-top: 0.5rem; }
-.editor-topbar .editing small span + span { margin-left: 1.6em; }
 .cv-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.25rem; }
 .cv-badge { padding: 0.05em 0.6em; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 0.8em; }
 .cv-badge.site { background: rgb(66 190 101 / 0.16); color: var(--ok); }
@@ -740,6 +800,7 @@ main:has(> .analytics) { padding: 0; }
 .save-state button { margin-left: 0.5rem; }
 .cv-page-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.4rem; font-size: 0.9em; }
 .cv-page-bar select { width: auto; }
+.cv-layout-choice { display: inline-flex; gap: 0.6rem; align-items: center; }
 .cv-zoom { display: flex; gap: 0.3rem; margin-left: auto; }
 .cv-zoom button { padding: 0.15em 0.6em; font-size: 0.9em; }
 .cv-zoom button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
@@ -748,7 +809,8 @@ main:has(> .analytics) { padding: 0; }
 .cv-page.whole { width: min(100cqw, 100cqh * var(--shape)); margin: 0 auto; }
 .cv-page iframe { display: block; width: 100%; height: 100%; border: 0; }
 .cv-page-break { position: absolute; right: 0; left: 0; padding: 0.1rem 0.6rem; border-top: 2px dashed var(--danger); color: #b00020; font-size: 0.8rem; font-weight: 600; pointer-events: none; }
-.cv-side-panel { overflow: auto; }
+/* The room on its sides is for the outlines of what's picked, which it would cut off. */
+.cv-side-panel { overflow: auto; padding: 0 0.4rem; }
 .cv-checks { margin: 0; padding: 0; list-style: none; }
 .cv-checks li { display: flex; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 .cv-checks p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.9em; }
@@ -763,10 +825,11 @@ main:has(> .analytics) { padding: 0; }
 .cv-note-form .swatches { margin-right: auto; }
 .cv-thread { margin: 0.7rem 0; border-radius: 10px; }
 .cv-thread.done { opacity: 0.6; }
-.cv-thread.active { outline: 2px solid var(--warn); outline-offset: 3px; }
+/* The shadow is more of the same fill, around the comment without moving it. */
+.cv-thread.active { --fill: #2e2e2e; background: var(--fill); box-shadow: 0 0 0 0.35rem var(--fill); }
 /* The border is the author's color, and the background the comment's own, when it has one. */
 .cv-note { padding: 0.45rem 0.7rem; border: 2px solid var(--line); border-radius: 8px; background: var(--raised); }
-.cv-note header { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: baseline; }
+.cv-note header { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: center; }
 .cv-note header .row { gap: 0.2rem; margin-left: auto; }
 .cv-note p { margin: 0.2rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv-note :is(small, .cv-quote, .ghost) { color: color-mix(in srgb, var(--text) 75%, transparent); }
@@ -817,7 +880,6 @@ button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text);
 .cv-editor:is(.show-text-only, .show-page-only) .divider { display: none; }
 .cv-editor.show-text-only .editor-preview, .cv-editor.show-page-only .editor-main { display: none; }
 .cv-peers { display: flex; gap: 0.3rem; }
-.cv-peers button { width: 2rem; height: 2rem; padding: 0; border-width: 2px; border-radius: 999px; font-weight: 700; }
 .cv-look .row { display: flex; gap: 0.6rem; align-items: center; margin: 0.6rem 0; }
 .cv-look .check-field { margin: 0.4rem 0; }
 .cv-outline { max-height: 50vh; margin: 0.5rem 0 0; padding: 0; overflow: auto; list-style: none; }
@@ -827,18 +889,26 @@ button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text);
 .cv-files li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .cv-files .row { flex-wrap: wrap; }
 .cv-file-text { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 14px; }
-.cv-quote { display: block; width: 100%; margin: 0 0 0.4rem; padding: 0.1rem 0 0.1rem 0.6rem; border: 0; border-left: 3px solid var(--warn); border-radius: 0; background: none; color: var(--muted); font-size: 0.9em; text-align: left; overflow-wrap: anywhere; }
+.cv-quote { display: block; width: 100%; margin: 0 0 0.4rem; padding: 0.1rem 0 0.1rem 0.6rem; border: 0; border-left: 3px solid; border-radius: 0; background: none; color: var(--muted); font-size: 0.9em; text-align: left; overflow-wrap: anywhere; }
 blockquote.cv-quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 .cv-comment { background: rgb(255 213 77 / 0.16); border-bottom: 1px solid rgb(255 213 77 / 0.7); }
 .cv-comment.active { background: rgb(255 213 77 / 0.36); }
-.cm-tooltip.cv-comment-offer { border: 0; background: none; }
+/* The comment's own color, and a brighter one of the same hue for its thin lines. */
+.cv-comment.colored { --bright: oklch(from var(--note) 75% calc(c * 1.4) h); }
+.cv-comment.colored { background: var(--note); border-bottom-color: var(--bright); }
+.cv-comment.colored.active { box-shadow: 0 0 0 2px var(--bright); }
+/* Its own background, for a long line that goes under it. */
+.cm-tooltip.cv-comment-offer { border: 0; border-radius: 999px; background: #0e0e0e; }
 .cv-comment-offer button { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); opacity: 0.45; animation: cv-offer 0.15s; }
 .cv-comment-offer button:is(:hover, :focus-visible) { background: var(--raised); opacity: 1; }
 .cv-comment-offer svg { width: 0.95rem; height: 0.95rem; }
 @keyframes cv-offer { from { opacity: 0; } }
 /* A margin for that symbol, so it's never over the words. */
 .cv-text .cm-content { padding-right: 1.9rem; }
-.cv-comment-sign { padding: 0 0.15rem; color: #ffd54d; cursor: pointer; }
+.cv-comment-sign { display: flex; align-items: center; height: 1lh; padding: 0 0.15rem; }
+.cv-comment-sign span { width: 0.65rem; height: 0.65rem; border-radius: 999px; cursor: pointer; }
+/* Later ones go a little under, with a line of the background between them. */
+.cv-comment-sign span + span { margin-left: -0.15rem; box-shadow: 0 0 0 1px #0e0e0e; }
 /* Someone else's cursor (cv/cursors.ts): a line, a tip that says whose, and their name while they move. */
 .cv-caret { position: relative; border-left: 2px solid var(--who); margin: 0 -1px; }
 .cv-caret::before { content: ''; position: absolute; top: -3px; left: -4px; width: 6px; height: 6px; border-radius: 50%; background: var(--who); }
@@ -848,9 +918,15 @@ blockquote.cv-quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; 
 .cv-help { max-width: min(40rem, 90vw); border: 1px solid var(--line); padding: 0.4rem 0.6rem; }
 .cv-help p { margin: 0 0 0.2rem; }
 .cv-help small { color: var(--muted); }
+.cv-help { max-height: min(26rem, 60vh); overflow: auto; }
+.cv-help h4 { margin: 0.6rem 0 0.2rem; font-size: 0.95em; }
+.cv-help h4:first-child { margin-top: 0; }
+.cv-help section + section { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--line); }
+.cv-help details section { margin-top: 0.4rem; }
+.cv-help summary { color: var(--muted); font-size: 0.85em; cursor: pointer; }
 .cv-help header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
 .cv-help header button { flex: none; padding: 0.2em 0.65em; font-size: 0.85em; }
-.cv-help pre { max-height: 16rem; margin: 0.4rem 0 0; overflow: auto; font: 12.5px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-help pre { margin: 0.3rem 0 0; font: 12.5px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv-text .cm-panels { border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .cv-text .cm-search { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; padding: 0.4rem 2rem 0.4rem 0.5rem; font-size: 0.9rem; }
 .cv-text .cm-search br { flex-basis: 100%; }

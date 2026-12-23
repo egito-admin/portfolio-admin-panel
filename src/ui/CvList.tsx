@@ -6,6 +6,7 @@ import { cvLabel } from '../content/cvs.ts';
 import type { Category, CvDocument, Folder } from '../cv/api.ts';
 import { byWhom, inOrder, NEWEST_FIRST, pathName, siteIsBehind, type Sort, type SortBy } from '../cv/library.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { CommentCount } from './CommentCount.tsx';
 import { TagIcon } from './TagIcon.tsx';
 
 /** A CV with no category gets a plain page, and a layout a palette. */
@@ -26,6 +27,7 @@ interface Props {
   documents: CvDocument[];
   folders: Folder[];
   categories: Category[];
+  noteCounts: Record<string, number>;
   /** Left out while a folder is open, since every row would say the same. */
   withFolder: boolean;
   nameOf: (user: string | null) => string;
@@ -40,7 +42,7 @@ interface Props {
   menuOfFolder: (folder: Folder) => (event: MouseEvent) => void;
 }
 
-export function CvList({ kind, shown, foldersShown, documents, folders, categories, withFolder, nameOf, countIn, sort, onSort, onOpenFolder, rowOf, rowOfFolder, menuOf, menuOfFolder }: Props) {
+export function CvList({ kind, shown, foldersShown, documents, folders, categories, noteCounts, withFolder, nameOf, countIn, sort, onSort, onOpenFolder, rowOf, rowOfFolder, menuOf, menuOfFolder }: Props) {
   const { schema } = useWorkspace();
   const nameOfDocument = (id: string | null) => documents.find((other) => other.id === id)?.name;
   const categoryOf = (cv: CvDocument) => categories.find((category) => category.id === cv.categoryId);
@@ -168,6 +170,7 @@ export function CvList({ kind, shown, foldersShown, documents, folders, categori
                       <a className="cv-open" href={`#/cvs/${cv.id}`} draggable={false}>
                         {cv.name}
                       </a>
+                      <CommentCount count={noteCounts[cv.id]} />
                       {said.length > 0 && <span className="cv-badges">{said}</span>}
                     </span>
                   </div>

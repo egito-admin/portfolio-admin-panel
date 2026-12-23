@@ -4,7 +4,7 @@
  * the site and committing go through the portfolio Edge Function, which holds the GitHub
  * token.
  */
-import { MEDIA_BUCKET } from './config.ts';
+import { MEDIA_BUCKET, REPO } from './config.ts';
 import type { ExportPage } from './analytics/live.ts';
 import type { Role } from './content/paths.ts';
 import { supabase } from './supabase.ts';
@@ -240,6 +240,29 @@ export async function uploadSize(path: string): Promise<number | null> {
   return data?.size ?? null;
 }
 
+// ── what's stored ────────────────────────────────────────────────────────────────────
+
+/** Everything kept in Supabase, in bytes (Admin and up). */
+export interface Stored {
+  files: { bucket: string; name: string; size: number }[];
+  /** Each CV and layout, with its history and comments. */
+  cvs: { id: string; name: string; size: number }[];
+  database: number;
+}
+
+export async function loadStored(): Promise<Stored> {
+  const { data, error } = await supabase.rpc('portfolio_storage');
+  fail("Reading what's in Supabase", error);
+  return data;
+}
+
+/** The site's whole repo in bytes, with every old version of its files. Null when GitHub doesn't say. */
+export async function repoSize(): Promise<number | null> {
+  const response = await fetch(`https://api.github.com/repos/${REPO}`).catch(() => null);
+  // GitHub counts it in kilobytes.
+  return response?.ok ? ((await response.json()) as { size: number }).size * 1024 : null;
+}
+
 // ── deleted games ────────────────────────────────────────────────────────────────────
 
 export interface Deletion {
@@ -262,6 +285,8 @@ export interface Member {
   displayName: string;
   /** Like #ff9f5a. */
   color: string;
+  /** A small picture, as a data: address, or null for their name's first letter. */
+  icon: string | null;
 }
 
 export interface AccessRequest {
@@ -278,15 +303,39 @@ export async function myRole(): Promise<Role | null> {
 }
 
 export async function loadMembers(): Promise<Member[]> {
-  const { data, error } = await supabase.from('portfolio_members').select('user_id, role, email, display_name, color').order('role');
+  const { data, error } = await supabase.from('portfolio_members').select('user_id, role, email, display_name, color, icon').order('role');
   fail('Reading members', error);
-  return (data ?? []).map((row) => ({ userId: row.user_id, role: row.role, email: row.email, displayName: row.display_name ?? '', color: row.color }));
+  return (data ?? []).map((row) => ({ userId: row.user_id, role: row.role, email: row.email, displayName: row.display_name ?? '', color: row.color, icon: row.icon }));
 }
 
 /** Changes a member's color: your own, or that of someone with a role below yours. */
 export async function setMemberColor(userId: string, color: string): Promise<void> {
   const { error } = await supabase.rpc('portfolio_set_color', { target: userId, new_color: color });
   fail('Changing the color', error);
+}
+
+/** Changes your own icon, or takes it off with null. */
+export async function setMyIcon(icon: string | null): Promise<void> {
+  const { error } = await supabase.rpc('portfolio_set_icon', { new_icon: icon });
+  fail('Changing your icon', error);
+}
+
+/** Tells the others you're online. It has to be told again every minute. */
+export async function sayOnline(): Promise<void> {
+  const { error } = await supabase.rpc('portfolio_seen');
+  fail("Telling the others you're online", error);
+}
+
+export interface Presence {
+  online: boolean;
+  /** Null when they haven't been online since the panel started to keep it. */
+  seenAt: string | null;
+}
+
+export async function presenceOf(userId: string): Promise<Presence> {
+  const { data, error } = await supabase.rpc('portfolio_presence', { target: userId });
+  fail('Reading who is online', error);
+  return { online: data?.online ?? false, seenAt: data?.seen_at ?? null };
 }
 
 export async function loadRequests(): Promise<AccessRequest[]> {

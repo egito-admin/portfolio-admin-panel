@@ -3,22 +3,20 @@
  * and download. The layouts, the look the CVs share, have a list of their own. Only the
  * Owner and Admins get here. A CV opens in its editor (CvEditor.tsx).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { changeCv, copyCv, createCv, deleteCv, deleteFolder, loadFiles, loadVersions, openText, pinVersions, readObject, saveFolder, type Category, type CvDocument, type Folder } from '../cv/api.ts';
+import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { changeCv, createCv, loadFiles, loadVersions, openText, pinVersions, readObject, saveFolder, type Category, type CvDocument, type Folder } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
 import { categoryOfFile, isIn, libraryFiles, matches, nameOfFile, pathName, pathOf, type Place, type Sort } from '../cv/library.ts';
 import { merge } from '../cv/live.ts';
-import { isLayoutText, readStamp, stamp } from '../cv/source.ts';
+import { isLayoutText, readStamp } from '../cv/source.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useStored } from '../cv/useStored.ts';
-import { fileNames, zip } from '../cv/zip.ts';
-import { useConfirm } from './Confirm.tsx';
+import { zip } from '../cv/zip.ts';
 import { CategoriesForm } from './CvCategories.tsx';
-import { CvDetails, FolderForm, NewCv, PARTS, type DetailsPart } from './CvDetails.tsx';
 import { CvList, CategoryIcon } from './CvList.tsx';
 import { useHistory } from './History.tsx';
-import { Menu, pointOf, type MenuItem, type Point } from './Menu.tsx';
 import { BarActions } from './TopBar.tsx';
+import { useCvMenu } from './useCvMenu.tsx';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
 
 const KINDS = { cv: 'CVs', layout: 'Layouts' } as const;
@@ -35,7 +33,8 @@ async function takeIn(cv: CvDocument, content: string, version: number): Promise
 }
 
 export function CvsPage() {
-  const { documents, folders, categories, rules, error, reload, nameOf } = useLibrary();
+  const library = useLibrary();
+  const { documents, folders, categories, rules, noteCounts, error, reload, nameOf } = library;
   const history = useHistory();
   // Kept, so coming back from a CV shows the folder it was opened from.
   const [kind, setKind] = useStored<CvDocument['kind']>('library-kind', 'cv');
@@ -45,15 +44,18 @@ export function CvsPage() {
   // A category's id, or 'none' for the CVs without one.
   const [chosen, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useStored<Sort>('library-sort', { by: 'edited', down: true });
-  const [form, setForm] = useState<'new' | 'words' | 'categories' | { details: CvDocument; only: DetailsPart } | { folder?: Folder; only?: 'name' | 'folder'; parentId: string | null } | null>(null);
-  const [menu, setMenu] = useState<{ label: string; at: Point; items: MenuItem[] } | null>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const [form, setForm] = useState<'words' | 'categories' | null>(null);
   // What's being dragged, and the folder it's over (null when that's outside of any).
   const [dragged, setDragged] = useState<{ cv: CvDocument } | { folder: Folder } | null>(null);
   const [over, setOver] = useState<string | null | undefined>();
-  const [failure, setFailure] = useState<string | null>(null);
-  const [notice, setNotice] = useState<ReactNode>(null);
-  const [confirmDialog, confirm] = useConfirm();
+  const actions = useCvMenu({
+    library,
+    open: (cv) => (window.location.hash = `/cvs/${cv.id}`),
+    seeActivity: (cv) => history.showCv(cv.id),
+    openFolder: setPlace,
+    onFolderGone: (folder) => setPlace(folder.parentId ?? 'all'),
+  });
+  const { run, setNotice, menuOf, menuOfFolder } = actions;
   const upload = useRef<HTMLInputElement>(null);
 
   const found = useMemo(() => (documents ?? []).filter((cv) => matches(cv, search, categories.find((item) => item.id === cv.categoryId)?.name)), [documents, categories, search]);
@@ -70,32 +72,6 @@ export function CvsPage() {
   const foldersShown = openFolder && !looking ? inside(openFolder.id) : [];
   const tags = [...new Set((documents ?? []).filter((cv) => cv.kind === kind && cv.status === 'active').flatMap((cv) => cv.tags))].sort();
 
-  /** Runs a change, then reads the library again. A failure is shown at the top of the page. */
-  const run = async (work: () => Promise<unknown>) => {
-    setFailure(null);
-    setNotice(null);
-    try {
-      await work();
-    } catch (problem) {
-      setFailure((problem as Error).message);
-    }
-    // After a failure too: part of it may have worked, like the first of several files.
-    await reload();
-  };
-
-  const open = (cv: CvDocument) => (window.location.hash = `/cvs/${cv.id}`);
-
-  const copy = (cv: CvDocument) =>
-    run(async () => {
-      open(await copyCv(cv, { name: `${cv.name} copy`.slice(0, 120) }));
-    });
-
-  const downloadText = (cv: CvDocument) =>
-    run(async () => {
-      await pinVersions([cv]);
-      download(fileNames([cv.name], '.typ')[0]!, stamp(cv));
-    });
-
   const downloadAll = () =>
     run(async () => {
       const exported = libraryFiles(documents!, await loadFiles());
@@ -103,34 +79,6 @@ export function CvsPage() {
       const read = await Promise.all(exported.map(async (file) => ('data' in file ? file : { name: file.name, data: await readObject(file.object) })));
       download('CVs.zip', zip(read), 'application/zip');
     });
-
-  const remove = async (cv: CvDocument) => {
-    const yes = await confirm({
-      title: `Delete ${cv.name} forever?`,
-      action: 'Delete forever',
-      body: (
-        <>
-          <p>Its text, history, comments, files and stored PDFs are all deleted. This can't be undone.</p>
-          {cv.siteRole && <p>The site keeps the PDF it has now.</p>}
-        </>
-      ),
-    });
-    if (yes) await run(() => deleteCv(cv.id));
-  };
-
-  const removeFolder = async (folder: Folder) => {
-    const goes = folder.parentId ? pathName(folders, folder.parentId) : null;
-    const yes = await confirm({
-      title: `Delete the folder ${folder.name}?`,
-      action: 'Delete folder',
-      body: <p>Only the folder is deleted. The CVs and folders in it {goes ? `move to ${goes}` : 'stay in the library, outside of it'}.</p>,
-    });
-    if (!yes) return;
-    await run(async () => {
-      await deleteFolder(folder.id);
-      setPlace(folder.parentId ?? 'all');
-    });
-  };
 
   /** A file from a computer: an edit of the CV it was downloaded from, or a new one. */
   const add = (files: File[]) =>
@@ -158,46 +106,6 @@ export function CvsPage() {
       }
       setNotice(done.join(' '));
     });
-
-  const itemsFor = (cv: CvDocument): MenuItem[] => {
-    const change = (only: DetailsPart): MenuItem => ({ label: PARTS[only], run: () => setForm({ details: cv, only }) });
-    const status = (label: string, to: CvDocument['status'], danger = false): MenuItem => ({ label, danger, run: () => run(() => changeCv(cv.id, { status: to })) });
-    const trashed = cv.status === 'trashed';
-    return [
-      { label: 'Open', run: () => open(cv) },
-      { label: 'Open in a new tab', run: () => void window.open(`#/cvs/${cv.id}`, '_blank') },
-      null,
-      ...(trashed
-        ? []
-        : [
-            change('name'),
-            ...(cv.kind === 'cv' ? [change('folder'), change('category')] : []),
-            change('tags'),
-            // One that was sent keeps the layout it was sent with.
-            ...(cv.kind === 'cv' && !cv.frozenAt ? [change('layout')] : []),
-            null,
-            { label: 'Make a copy', run: () => copy(cv) },
-          ]),
-      { label: 'Download the text', run: () => downloadText(cv) },
-      { label: 'See activity', run: () => history.showCv(cv.id) },
-      null,
-      cv.status === 'active' ? status('Archive', 'archived') : status(trashed ? 'Restore' : 'Take out of the archive', 'active'),
-      trashed ? { label: 'Delete forever', danger: true, run: () => remove(cv) } : status('Move to the trash', 'trashed', true),
-    ];
-  };
-  const itemsForFolder = (folder: Folder): MenuItem[] => [
-    { label: 'Open', run: () => setPlace(folder.id) },
-    null,
-    { label: 'Rename folder', run: () => setForm({ folder, only: 'name', parentId: folder.parentId }) },
-    { label: 'Move', run: () => setForm({ folder, only: 'folder', parentId: folder.parentId }) },
-    { label: 'New folder inside', run: () => setForm({ parentId: folder.id }) },
-    null,
-    { label: 'Delete folder', danger: true, run: () => removeFolder(folder) },
-  ];
-  const menuFor = (label: string, items: () => MenuItem[]) => (event: React.MouseEvent) => {
-    event.preventDefault();
-    setMenu({ label, at: pointOf(event), items: items() });
-  };
 
   // ── dragging into a folder ──
   const drag = (what: { cv: CvDocument } | { folder: Folder }) => ({
@@ -247,146 +155,145 @@ export function CvsPage() {
   );
 
   return (
-    <div className="page cvs-page">
-      {confirmDialog}
-      <BarActions>
-        <button type="button" className="primary" disabled={!documents.some((cv) => cv.kind === 'layout')} onClick={() => setForm('new')}>
-          New CV
-        </button>
-      </BarActions>
-      <div className="page-head">
-        <h1>CVs</h1>
-        <div className="mode-switch cv-kinds" role="group" aria-label="What to show">
-          {(Object.keys(KINDS) as CvDocument['kind'][]).map((id) => (
-            <button key={id} type="button" className={kind === id ? 'on' : ''} aria-pressed={kind === id} onClick={() => (setKind(id), setPlace('all'), setTag(null), setCategory(null))}>
-              {KINDS[id]} <small>{documents.filter((cv) => cv.kind === id && cv.status === 'active').length}</small>
-            </button>
-          ))}
+    <div className="cvs-space" onContextMenu={actions.menuOfSpace(openFolder?.id ?? null, openCategory?.id ?? null, kind === 'cv')}>
+      <div className="page cvs-page">
+        <BarActions>
+          <button type="button" className="primary" disabled={!actions.canMake} onClick={() => actions.newCv(openFolder?.id ?? null, openCategory?.id ?? null)}>
+            New CV
+          </button>
+        </BarActions>
+        <div className="page-head">
+          <h1>CVs</h1>
+          <div className="mode-switch cv-kinds" role="group" aria-label="What to show">
+            {(Object.keys(KINDS) as CvDocument['kind'][]).map((id) => (
+              <button key={id} type="button" className={kind === id ? 'on' : ''} aria-pressed={kind === id} onClick={() => (setKind(id), setPlace('all'), setTag(null), setCategory(null))}>
+                {KINDS[id]} <small>{documents.filter((cv) => cv.kind === id && cv.status === 'active').length}</small>
+              </button>
+            ))}
+          </div>
+          <p>
+            {kind === 'cv'
+              ? 'Every CV, saved as text you can edit. Only the Owner and Admins see this page.'
+              : "A layout is the look that CVs share: their fonts, spacing and headings. It isn't a CV itself. Changing one changes every CV that uses it, except the ones already sent. To start a new one, copy one from its ⋯ menu."}
+          </p>
         </div>
-        <p>
-          {kind === 'cv'
-            ? 'Every CV, saved as text you can edit. Only the Owner and Admins see this page.'
-            : "A layout is the look that CVs share: their fonts, spacing and headings. It isn't a CV itself. Changing one changes every CV that uses it, except the ones already sent. To start a new one, copy one from its ⋯ menu."}
-        </p>
-      </div>
-      {(failure ?? error) && <p className="error">{failure ?? error}</p>}
-      {notice && <p className="success">{notice}</p>}
+        {error && <p className="error">{error}</p>}
+        {actions.messages}
 
-      <div className="cv-tools">
-        <input type="search" aria-label={`Search the ${KINDS[kind]}`} placeholder={`Search names, ${kind === 'cv' ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button type="button" onClick={() => upload.current!.click()} title="Typst files (.typ). New CVs go in the folder and the category that are open.">
-          Upload
-        </button>
-        <input
-          ref={upload}
-          type="file"
-          accept=".typ"
-          multiple
-          hidden
-          onChange={(event) => {
-            const files = [...event.target.files!];
-            event.target.value = '';
-            // Layouts first, since the CVs beside them need one.
-            Promise.all(files.map(async (file) => ({ file, layout: isLayoutText(readStamp(await file.text()).content) }))).then((read) => add(read.sort((a, b) => Number(b.layout) - Number(a.layout)).map(({ file }) => file)));
-          }}
-        />
-        <button type="button" disabled={!documents.length} onClick={downloadAll}>
-          Download all
-        </button>
-        <button type="button" onClick={() => setForm('words')} title="Names and words the panel looks for in every CV, so they never go out by mistake">
-          Words to avoid
-        </button>
-      </div>
+        <div className="cv-tools">
+          <input type="search" aria-label={`Search the ${KINDS[kind]}`} placeholder={`Search names, ${kind === 'cv' ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
+          <button type="button" onClick={() => upload.current!.click()} title="Typst files (.typ). New CVs go in the folder and the category that are open.">
+            Upload
+          </button>
+          <input
+            ref={upload}
+            type="file"
+            accept=".typ"
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = [...event.target.files!];
+              event.target.value = '';
+              // Layouts first, since the CVs beside them need one.
+              Promise.all(files.map(async (file) => ({ file, layout: isLayoutText(readStamp(await file.text()).content) }))).then((read) => add(read.sort((a, b) => Number(b.layout) - Number(a.layout)).map(({ file }) => file)));
+            }}
+          />
+          <button type="button" disabled={!documents.length} onClick={downloadAll}>
+            Download all
+          </button>
+          <button type="button" onClick={() => setForm('words')} title="Names and words the panel looks for in every CV, so they never go out by mistake">
+            Words to avoid
+          </button>
+        </div>
 
-      <div className="media-filter" role="group" aria-label={`Which ${KINDS[kind]}`}>
-        {placeButton('all', 'All')}
-        {kind === 'cv' && (
-          <>
-            {inside(null).map((folder) => placeButton(folder.id, folder.name, path[0] === folder, { ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuFor(folder.name, () => itemsForFolder(folder)) }))}
-            {folders.length > 0 && placeButton('none', 'No folder', undefined, { ...drop(null), className: dropLook(null) })}
-            <button type="button" className="ghost" onClick={() => setForm({ parentId: openFolder?.id ?? null })}>
-              + New folder
+        <div className="media-filter" role="group" aria-label={`Which ${KINDS[kind]}`}>
+          {placeButton('all', 'All')}
+          {kind === 'cv' && (
+            <>
+              {inside(null).map((folder) => placeButton(folder.id, folder.name, path[0] === folder, { ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuOfFolder(folder) }))}
+              {folders.length > 0 && placeButton('none', 'No folder', undefined, { ...drop(null), className: dropLook(null) })}
+              <button type="button" className="ghost" onClick={() => actions.newFolder(openFolder?.id ?? null)}>
+                + New folder
+              </button>
+            </>
+          )}
+          <span className="cv-put-away">
+            {placeButton('archived', 'Archived')}
+            {placeButton('trashed', 'Trash')}
+          </span>
+        </div>
+        {openFolder && (
+          <div className="cv-folder-bar">
+            <nav aria-label="Folder">
+              {path.map((folder) =>
+                folder === openFolder ? (
+                  <strong key={folder.id}>{folder.name}</strong>
+                ) : (
+                  <span key={folder.id}>
+                    <button type="button" {...drop(folder.id)} className={`ghost small${dropLook(folder.id)}`} onClick={() => setPlace(folder.id)}>
+                      {folder.name}
+                    </button>{' '}
+                    /{' '}
+                  </span>
+                ),
+              )}
+            </nav>
+            <button type="button" className="icon-button" aria-haspopup="menu" aria-label={`Actions for the folder ${openFolder.name}`} onClick={menuOfFolder(openFolder)}>
+              ⋯
             </button>
-          </>
+          </div>
         )}
-        <span className="cv-put-away">
-          {placeButton('archived', 'Archived')}
-          {placeButton('trashed', 'Trash')}
-        </span>
-      </div>
-      {openFolder && (
-        <div className="cv-folder-bar">
-          <nav aria-label="Folder">
-            {path.map((folder) =>
-              folder === openFolder ? (
-                <strong key={folder.id}>{folder.name}</strong>
-              ) : (
-                <span key={folder.id}>
-                  <button type="button" {...drop(folder.id)} className={`ghost small${dropLook(folder.id)}`} onClick={() => setPlace(folder.id)}>
-                    {folder.name}
-                  </button>{' '}
-                  /{' '}
-                </span>
-              ),
-            )}
-          </nav>
-          <button type="button" className="icon-button" aria-haspopup="menu" aria-label={`Actions for the folder ${openFolder.name}`} onClick={menuFor(openFolder.name, () => itemsForFolder(openFolder))}>
-            ⋯
-          </button>
-        </div>
-      )}
-      {kind === 'cv' && (
-        <div className="chips cv-tags" role="group" aria-label="Categories">
-          {categories.map((item) => categoryChip(item.id, item.name, item))}
-          {(category === 'none' || inKind.some((cv) => cv.categoryId === null && cv.status !== 'trashed')) && categoryChip('none', 'No category', undefined)}
-          <button type="button" className="chip ghost" onClick={() => setForm('categories')}>
-            Edit categories
-          </button>
-        </div>
-      )}
-      {tags.length > 0 && (
-        <div className="chips cv-tags" role="group" aria-label="Tags">
-          {tags.map((item) => (
-            <button key={item} type="button" className={`chip${tag === item ? ' on' : ''}`} aria-pressed={tag === item} onClick={() => setTag(tag === item ? null : item)}>
-              {item}
+        {kind === 'cv' && (
+          <div className="chips cv-tags" role="group" aria-label="Categories">
+            {categories.map((item) => categoryChip(item.id, item.name, item))}
+            {(category === 'none' || inKind.some((cv) => cv.categoryId === null && cv.status !== 'trashed')) && categoryChip('none', 'No category', undefined)}
+            <button type="button" className="chip ghost" onClick={() => setForm('categories')}>
+              Edit categories
             </button>
-          ))}
-        </div>
-      )}
+          </div>
+        )}
+        {tags.length > 0 && (
+          <div className="chips cv-tags" role="group" aria-label="Tags">
+            {tags.map((item) => (
+              <button key={item} type="button" className={`chip${tag === item ? ' on' : ''}`} aria-pressed={tag === item} onClick={() => setTag(tag === item ? null : item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+        )}
 
-      {shown.length || foldersShown.length ? (
-        <CvList
-          kind={kind}
-          shown={shown}
-          foldersShown={foldersShown}
-          documents={documents}
-          folders={folders}
-          categories={categories}
-          withFolder={!openFolder || looking}
-          nameOf={nameOf}
-          countIn={count}
-          sort={sort}
-          onSort={setSort}
-          onOpenFolder={setPlace}
-          rowOf={(cv) => ({
-            ...(cv.kind === 'cv' && cv.status === 'active' && drag({ cv })),
-            className: dragged && 'cv' in dragged && dragged.cv.id === cv.id ? 'dragging' : '',
-            onContextMenu: menuFor(cv.name, () => itemsFor(cv)),
-          })}
-          rowOfFolder={(folder) => ({ ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuFor(folder.name, () => itemsForFolder(folder)) })}
-          menuOf={(cv) => menuFor(cv.name, () => itemsFor(cv))}
-          menuOfFolder={(folder) => menuFor(folder.name, () => itemsForFolder(folder))}
-        />
-      ) : (
-        <p className="empty">{!documents.length ? 'No CVs yet. Upload a layout and its CVs to start.' : looking ? 'Nothing here matches.' : openFolder ? "This folder is empty. A CV you make or upload while it's open goes in it." : 'Nothing here.'}</p>
-      )}
+        {shown.length || foldersShown.length ? (
+          <CvList
+            kind={kind}
+            shown={shown}
+            foldersShown={foldersShown}
+            documents={documents}
+            noteCounts={noteCounts}
+            folders={folders}
+            categories={categories}
+            withFolder={!openFolder || looking}
+            nameOf={nameOf}
+            countIn={count}
+            sort={sort}
+            onSort={setSort}
+            onOpenFolder={setPlace}
+            rowOf={(cv) => ({
+              ...(cv.kind === 'cv' && cv.status === 'active' && drag({ cv })),
+              className: dragged && 'cv' in dragged && dragged.cv.id === cv.id ? 'dragging' : '',
+              onContextMenu: menuOf(cv),
+            })}
+            rowOfFolder={(folder) => ({ ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuOfFolder(folder) })}
+            menuOf={menuOf}
+            menuOfFolder={menuOfFolder}
+          />
+        ) : (
+          <p className="empty">{!documents.length ? 'No CVs yet. Upload a layout and its CVs to start.' : looking ? 'Nothing here matches.' : openFolder ? "This folder is empty. A CV you make or upload while it's open goes in it." : 'Nothing here.'}</p>
+        )}
 
-      {menu && <Menu {...menu} onClose={closeMenu} />}
-      {form === 'new' && <NewCv documents={documents} folders={folders} categories={categories} openFolder={openFolder?.id ?? null} openCategory={openCategory?.id ?? null} onCreated={open} onClose={() => setForm(null)} />}
-      {form === 'categories' && <CategoriesForm categories={categories} documents={documents} onSaved={reload} onClose={() => setForm(null)} />}
-      {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
-      {form && typeof form === 'object' && 'details' in form && <CvDetails cv={form.details} only={form.only} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
-      {form && typeof form === 'object' && 'parentId' in form && <FolderForm folder={form.folder} only={form.only} parentId={form.parentId} folders={folders} onSaved={reload} onClose={() => setForm(null)} />}
+        {actions.dialogs}
+        {form === 'categories' && <CategoriesForm categories={categories} documents={documents} onSaved={reload} onClose={() => setForm(null)} />}
+        {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
+      </div>
     </div>
   );
 }

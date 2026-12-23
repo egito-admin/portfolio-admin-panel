@@ -6,6 +6,7 @@
  */
 export const ROLES = ['owner', 'admin', 'moderator', 'editor'] as const;
 export type Role = (typeof ROLES)[number];
+export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', editor: 'Editor' };
 
 const RANK: Record<Role, number> = { owner: 4, admin: 3, moderator: 2, editor: 1 };
 export const atLeast = (role: Role | null, least: Role) => role !== null && RANK[role] >= RANK[least];

@@ -1,12 +1,13 @@
 /**
  * The comments on a CV: about the words someone selected, or about the whole CV, each with
- * its answers, and settled once it's dealt with. A comment's border has its author's color,
- * and its background the color they gave it.
+ * its answers, and settled once it's dealt with. A comment's border and the line beside its
+ * quote have its author's color, and its background the color they gave it.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { NOTE_COLORS, paintOf, type NoteColor } from '../content/colors.ts';
 import { ago } from '../content/time.ts';
 import { addNote, deleteNote, editNote, finishNote, loadNotes, type CvNote } from '../cv/api.ts';
+import { Person } from './Person.tsx';
 import { Swatches } from './Swatches.tsx';
 
 export function useNotes(id: string) {
@@ -59,15 +60,23 @@ interface FormProps {
 
 function NoteForm({ label, action = 'Add', box, focus = false, written, onWrite, onAdd, onCancel }: FormProps) {
   const [busy, setBusy] = useState(false);
+  const ready = !busy && written.body.trim() !== '';
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!ready) return;
     setBusy(true);
     await onAdd();
     setBusy(false);
   };
+  /** Enter adds it and Shift+Enter starts a new line. A touch keyboard has no Shift+Enter, so there Enter stays a new line. */
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || matchMedia('(pointer: coarse)').matches) return;
+    event.preventDefault();
+    event.currentTarget.form!.requestSubmit();
+  };
   return (
     <form className="cv-note-form" onSubmit={submit}>
-      <textarea ref={box} style={{ background: paintOf(written.color) }} aria-label={label} placeholder={label} rows={2} maxLength={2000} autoFocus={focus} value={written.body} onChange={(event) => onWrite({ ...written, body: event.target.value })} />
+      <textarea ref={box} style={{ background: paintOf(written.color) }} aria-label={label} placeholder={label} rows={2} maxLength={2000} autoFocus={focus} value={written.body} onChange={(event) => onWrite({ ...written, body: event.target.value })} onKeyDown={onKey} />
       <div className="row">
         <Swatches label="The comment's color" colors={COLORS} value={written.color} onChange={(color) => onWrite({ ...written, color })} />
         {onCancel && (
@@ -75,7 +84,7 @@ function NoteForm({ label, action = 'Add', box, focus = false, written, onWrite,
             Cancel
           </button>
         )}
-        <button type="submit" disabled={busy || !written.body.trim()}>
+        <button type="submit" disabled={!ready} title="Or press Enter. Shift+Enter starts a new line.">
           {action}
         </button>
       </div>
@@ -132,6 +141,7 @@ export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, wr
   const message = (note: CvNote, about?: ReactNode): ReactNode => (
     <div className="cv-note" style={{ borderColor: colorOf(note.author), background: paintOf(note.color) }}>
       <header>
+        <Person user={note.author} />
         <strong>{nameOf(note.author)}</strong>
         <small>
           {ago(note.createdAt)}
@@ -160,7 +170,7 @@ export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, wr
     <div className="cv-side-panel">
       {draft !== null && (
         <>
-          <blockquote className="cv-quote">{draft}</blockquote>
+          <blockquote className="cv-quote" style={{ borderColor: colorOf(me ?? null) }}>{draft}</blockquote>
           <button type="button" className="ghost small" onClick={onDropDraft}>
             Comment on the whole CV instead
           </button>
@@ -174,7 +184,7 @@ export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, wr
             note,
             <>
               {note.quote !== null && (
-                <button type="button" className="cv-quote" title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
+                <button type="button" className="cv-quote" style={{ borderColor: colorOf(note.author) }} title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
                   {note.quote}
                 </button>
               )}

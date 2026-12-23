@@ -5,6 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useCloseOutside } from './outside.ts';
 
 /** Null is a line between two groups of actions. */
 export type MenuItem = { label: string; run: () => void; danger?: boolean } | null;
@@ -34,14 +35,13 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
     list.current!.focus();
   }, [at]);
 
+  useCloseOutside(list, onClose);
   useEffect(() => {
-    const onDown = (event: Event) => !list.current?.contains(event.target as Node) && onClose();
-    window.addEventListener('pointerdown', onDown);
-    window.addEventListener('scroll', onDown, true);
+    const onScroll = (event: Event) => !list.current?.contains(event.target as Node) && onClose();
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onClose);
     return () => {
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('scroll', onDown, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onClose);
     };
   }, [onClose]);

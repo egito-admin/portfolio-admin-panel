@@ -23,6 +23,7 @@ import { CvSidebar, CvSidebarProvider, useCvSidebar, useSidebarWidth } from './u
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { cardRoute } from './content/cardRoute.ts';
 import { cvCompareRoute, cvHistoryRoute, cvRoute, historyRoute } from './content/history.ts';
+import { useSayOnline } from './people.ts';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
@@ -123,6 +124,7 @@ function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
 
 function Shell() {
   const { role } = useAuth();
+  useSayOnline();
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];

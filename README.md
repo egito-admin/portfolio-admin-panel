@@ -76,6 +76,11 @@ Nothing here touches `main` or the live site.
 
 The database enforces all of it. The panel only hides what would be refused.
 
+Everyone picks their own icon and color in the account menu (`src/ui/IconDialog.tsx`,
+`src/ui/Avatar.tsx`). Hovering someone's picture shows who they are and when they were last online
+(`src/ui/Person.tsx`). The Media page's Storage tab shows the Owner and Admins every file on
+GitHub and in Supabase, and what it takes up (`src/content/storage.ts`).
+
 ## The CV library
 
 Every CV is a [Typst](https://typst.app) text in the database, with a shared layout it
@@ -86,7 +91,9 @@ its menu (`src/ui/Menu.tsx`). A CV's category is the kind of job it's for, with 
 stands for it in the list (`src/ui/CvList.tsx`, `src/ui/CvCategories.tsx`). Layouts have
 their own list. A CV opens in an editor with the finished page beside its text, and everyone
 who has it open types in the same text at once. The button beside the back arrow opens the CVs
-in their folders, to go to another one or compare it with the open one (`src/ui/CvSidebar.tsx`).
+in their folders, to go to another one, compare it with the open one, or add one
+(`src/ui/CvSidebar.tsx`). A right-click there opens the same menu as in the library
+(`src/ui/useCvMenu.tsx`).
 The lines between the list, the text and the page can be dragged (`src/ui/Divider.tsx`), and the
 page is drawn whole unless a zoom is picked.
 
@@ -103,9 +110,18 @@ page is drawn whole unless a zoom is picked.
 - **What a name does:** the pointer over a name of the layout shows the code that defines it, with a
   button that opens the layout there (`definitionOf` in `src/cv/functions.ts`). Typst's own
   functions show what they're for.
+- **Where a look comes from:** the pointer resting on a heading, a bullet or plain words shows the
+  `set` and `show` rules that reach it, the closest first (`src/cv/styles.ts`). It reads the code
+  without running it, so a rule behind an `if` counts too, and a style passed around in a variable
+  isn't found.
+- **Colors:** `src/cv/highlight.ts`, which tells the code from the text it's in.
 - **Comments:** while the Comments tab is open, a new comment is about whatever is selected in the
   text. Its border has its author's color, which each person picks in the account menu, and its
-  background the color they gave it (`src/content/colors.ts`).
+  background the color they gave it, which its words in the text have too
+  (`src/content/colors.ts`). The circles beside a line are the people who commented there.
+  Enter adds a comment, and Shift+Enter starts a new line.
+  The lists of CVs show how many open ones each has (`src/ui/CommentCount.tsx`).
+- **The layout:** picked above the page, or in the CV's details. One that was sent keeps its own.
 - **Files and packages:** a CV can use its own pictures, fonts, data and `.typ` files, kept in
   private storage, and community packages, which come straight from `packages.typst.org`. A new
   CV can start from one of the community's CV templates.

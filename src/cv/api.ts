@@ -173,8 +173,10 @@ export async function changeCv(id: string, details: Details): Promise<void> {
   fail('Changing the CV', error);
 }
 
-/** Copies a CV or a layout, with its files. */
-export async function copyCv(from: CvDocument, change: Partial<NewCv>): Promise<CvDocument> {
+/** Copies a CV or a layout as it is now, with its files. */
+export async function copyCv({ id }: CvDocument, change: Partial<NewCv>): Promise<CvDocument> {
+  const from = await loadCv(id);
+  if (!from) throw new ApiError("It doesn't exist anymore, so there's nothing to copy.");
   const made = await createCv({ kind: from.kind, name: from.name, content: from.content, folderId: from.folderId, categoryId: from.categoryId, tags: from.tags, layoutId: from.layoutId, copiedFrom: from.id, copiedVersion: from.version, ...change });
   for (const file of filesAt(await loadFiles(from.id))) {
     const object = newObject(made.id);
@@ -340,6 +342,13 @@ export async function loadNotes(id: string): Promise<{ version: number; notes: C
     version: data?.version ?? 0,
     notes: rows.map((row) => ({ id: row.id, replyTo: row.reply_to, body: row.body, quote: row.quote, from: row.from_pos ?? 0, to: row.to_pos ?? 0, author: row.author, createdAt: row.created_at, edited: row.edited_at !== null, done: row.done, color: row.color }) as CvNote),
   };
+}
+
+/** How many open comments each CV that has any has, by its id. */
+export async function loadNoteCounts(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('cv_note_counts');
+  fail('Counting the comments', error);
+  return data ?? {};
 }
 
 /** Words of version `version` of the text that a comment is about. */

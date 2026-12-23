@@ -2,6 +2,8 @@
  * Typst's own functions, for the autocomplete and the help on hover: what each one does, in
  * my words, and its most useful options. The compiler for browsers doesn't offer this.
  */
+import { endOfStatement } from './syntax.ts';
+
 export interface TypstFunction {
   name: string;
   help: string;
@@ -120,30 +122,10 @@ export function definitions(source: string): { name: string; takes: string[] }[]
   }));
 }
 
-/** Where a piece of code that starts at `from` ends: the first line break outside of its brackets, texts and comments. */
-function endOf(source: string, from: number): number {
-  const open: string[] = [];
-  for (let at = from; at < source.length; at++) {
-    const char = source[at]!;
-    // Inside [content], quotes and lone parentheses are only text.
-    const content = open.at(-1) === '[';
-    const past = (end: string, start: number) => (source.indexOf(end, start) + 1 || source.length + 1) - 1;
-    if (char === '\\') at++;
-    else if (char === '\n' && !open.length) return at;
-    else if (source.startsWith('//', at) && source[at - 1] !== ':') at = past('\n', at) - 1;
-    else if (source.startsWith('/*', at)) at = past('*/', at) + 1;
-    else if (char === '"' && !content) {
-      for (at++; at < source.length && source[at] !== '"'; at++) if (source[at] === '\\') at++;
-    } else if (char === '[' || (/[({]/.test(char) && (!content || /#[\w.-]*$/.test(source.slice(source.lastIndexOf('\n', at) + 1, at))))) open.push(char);
-    else if (char === { '[': ']', '(': ')', '{': '}' }[open.at(-1) ?? '']) open.pop();
-  }
-  return source.length;
-}
-
 /** The code that defines a name with #let, and where the name is in the text. The last one counts, as in Typst. */
 export function definitionOf(source: string, name: string): { code: string; from: number; to: number } | null {
   const found = [...source.matchAll(/^#let ([a-zA-Z][\w-]*)/gm)].findLast((match) => match[1] === name);
   if (!found) return null;
   const from = found.index + '#let '.length;
-  return { code: source.slice(found.index, endOf(source, found.index)).trimEnd(), from, to: from + name.length };
+  return { code: source.slice(found.index, endOfStatement(source, found.index)).trimEnd(), from, to: from + name.length };
 }

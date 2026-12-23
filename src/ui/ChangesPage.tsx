@@ -25,6 +25,7 @@ import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../c
 import { ago } from '../content/time.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
@@ -248,15 +249,6 @@ export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'S
 /** A card's colored label, left out where it would only repeat the title (Code, CVs). */
 export const Label = ({ kind, title }: { kind: CardKind; title: string }) => (KIND_LABEL[kind] === title ? null : <span className={`board-label ${kind}`}>{KIND_LABEL[kind]}</span>);
 
-/** A member as a round initial, like Trello's avatars, with the full sentence on hover. */
-function Avatar({ name, title, tone }: { name: string; title: string; tone?: 'ready' | 'approved' }) {
-  return (
-    <span className={`avatar ${tone ?? ''}`} title={title} aria-label={title}>
-      {name.trim().charAt(0).toUpperCase() || '?'}
-    </span>
-  );
-}
-
 interface CardProps {
   group: Group;
   who: (id: string | null) => string;
@@ -319,7 +311,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
 
         {sent && (
           <p className="board-note">
-            <Avatar name={who(sent.by)} title={`Sent back by ${who(sent.by)}`} />
+            <Person user={sent.by} note={`Sent back by ${who(sent.by)}`} />
             <span>{sent.note ?? `${who(sent.by)} sent this back.`}</span>
           </p>
         )}
@@ -328,9 +320,9 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
 
         <footer className="board-card-foot">
           <span className="avatars">
-            <Avatar name={saver} title={`Saved by ${saver}, ${when(latest.updatedAt)}`} />
-            {column === 'review' && readyBy && <Avatar name={who(readyBy)} title={`Marked ready by ${who(readyBy)}`} tone="ready" />}
-            {column === 'approved' && approvedBy && <Avatar name={who(approvedBy)} title={`Approved by ${who(approvedBy)}`} tone="approved" />}
+            <Person user={latest.updatedBy} note={`Saved by ${saver}, ${when(latest.updatedAt)}`} />
+            {column === 'review' && readyBy && <Person user={readyBy} note={`Marked ready by ${who(readyBy)}`} tone="ready" />}
+            {column === 'approved' && approvedBy && <Person user={approvedBy} note={`Approved by ${who(approvedBy)}`} tone="approved" />}
           </span>
           <span title={when(latest.updatedAt)}>{ago(latest.updatedAt)}</span>
           <button type="button" className="board-chip" aria-expanded={filesOpen} onClick={() => setFilesOpen(!filesOpen)}>

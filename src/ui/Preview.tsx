@@ -18,6 +18,7 @@ import type { Block } from '../content/mdx.ts';
 import { GAMES_DIR, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, previewDocument, themeVariables } from '../content/preview.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
+import { watchPresses } from './outside.ts';
 
 /** The article's width on a desktop screen (856px) plus the preview's padding on each side. */
 const WIDTHS = { desktop: 896, phone: 390 } as const;
@@ -192,6 +193,7 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
   const onLoad = () => {
     const written = frame.current?.contentDocument;
     if (!written) return;
+    watchPresses(written);
     // As tall as the write-up, so the page scrolls as one. Pictures change it as they load.
     const measure = () => setFrameHeight(Math.ceil(written.documentElement.scrollHeight));
     measure();

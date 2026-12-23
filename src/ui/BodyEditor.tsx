@@ -110,7 +110,7 @@ export function BodyEditor({ slug, value, onChange, sections, problems, editor, 
           type="button"
           className={adding ? 'on' : ''}
           title="Adds a picture or clip. Selected text becomes the text beside it."
-          onClick={() => setAdding(adding ? null : { anchor: addButton.current!.getBoundingClientRect(), ...code().selection() })}
+          onClick={() => setAdding({ anchor: addButton.current!.getBoundingClientRect(), ...code().selection() })}
         >
           + Picture or clip
         </button>

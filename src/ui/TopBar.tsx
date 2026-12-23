@@ -12,8 +12,11 @@ import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
 import { usePeople } from '../people.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { Avatar } from './Avatar.tsx';
 import { HistoryButton } from './History.tsx';
+import { IconDialog } from './IconDialog.tsx';
 import { navTabs } from './navTabs.ts';
+import { Person } from './Person.tsx';
 import { Popover } from './Popover.tsx';
 import { PersonColors } from './Swatches.tsx';
 
@@ -66,14 +69,15 @@ export function AccountMenu() {
   const ws = useWorkspace();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<DOMRect | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const people = usePeople();
   const member = people.find((item) => item.userId === session?.user.id);
   const email = session?.user.email ?? '';
   const name = (session?.user.user_metadata?.full_name as string | undefined) || email;
   return (
     <>
-      <button ref={button} type="button" className="account-button" style={{ borderColor: member?.color }} aria-label="Account" title={email} onClick={() => setOpen(open ? null : button.current!.getBoundingClientRect())}>
-        {(name[0] ?? '?').toUpperCase()}
+      <button ref={button} type="button" className="account-button" aria-label="Account" onClick={() => setOpen(button.current!.getBoundingClientRect())}>
+        <Person user={session?.user.id} />
       </button>
       {open && (
         <Popover title="Account" anchor={open} onClose={() => setOpen(null)}>
@@ -84,17 +88,29 @@ export function AccountMenu() {
             {role}, editing the {ws.content?.branch ?? 'draft'} branch
           </p>
           {member && (
-            <div className="field">
-              <span>Your color</span>
-              <small>On your comments, and on your cursor when others see it.</small>
-              <PersonColors member={member} people={people} />
-            </div>
+            <>
+              <div className="field">
+                <span>Your icon</span>
+                <div className="icon-now">
+                  <Avatar user={member.userId} />
+                  <button type="button" onClick={() => (setOpen(null), setChoosing(true))}>
+                    {member.icon ? 'Change it' : 'Choose a picture'}
+                  </button>
+                </div>
+              </div>
+              <div className="field">
+                <span>Your color</span>
+                <small>On your comments, and on your cursor when others see it.</small>
+                <PersonColors member={member} people={people} />
+              </div>
+            </>
           )}
           <button type="button" onClick={signOut}>
             Sign out
           </button>
         </Popover>
       )}
+      {choosing && member && <IconDialog user={member.userId} onClose={() => setChoosing(false)} />}
     </>
   );
 }

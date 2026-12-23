@@ -5,6 +5,7 @@
  */
 import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { MARK_CSS } from './compareMarks.ts';
+import { watchPresses } from './outside.ts';
 
 export interface CvPageHandle {
   /** Scrolls to the words and blinks them. */
@@ -54,6 +55,7 @@ export function CvPage({ ref, svg, title, whole, onPick, onDrawn }: Props) {
   useEffect(() => {
     const inside = frame.current?.contentDocument;
     if (!inside || !loaded) return;
+    watchPresses(inside);
     const onClick = (event: MouseEvent) => {
       event.preventDefault();
       // Selecting words to copy isn't pointing at them.

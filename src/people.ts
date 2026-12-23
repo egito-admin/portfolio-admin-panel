@@ -3,7 +3,7 @@
  * panel, so a color changed in one place shows everywhere at once.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { loadMembers, type Member } from './api.ts';
+import { loadMembers, sayOnline, type Member } from './api.ts';
 
 const NONE: Member[] = [];
 let people = NONE;
@@ -29,4 +29,22 @@ export function usePeople(): Member[] {
     if (people === NONE) reading ??= readPeople().catch(() => {}).finally(() => (reading = null));
   }, []);
   return now;
+}
+
+/** The database counts someone as online for two minutes after each time. */
+const EVERY = 60_000;
+
+/** Tells the others you're online while the panel is on your screen. A tab left open behind others doesn't count. */
+export function useSayOnline() {
+  useEffect(() => {
+    // One that gets lost is made up for by the next.
+    const say = () => void (document.hidden || sayOnline().catch(() => {}));
+    say();
+    const timer = setInterval(say, EVERY);
+    document.addEventListener('visibilitychange', say);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', say);
+    };
+  }, []);
 }

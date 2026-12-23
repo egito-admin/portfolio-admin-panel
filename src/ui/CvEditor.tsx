@@ -10,16 +10,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cvPath } from '../content/history.ts';
-import { addNote, keptPdf, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
+import { addNote, changeCv, keptPdf, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
 import { blocks, checkCv, warns, type Check } from '../cv/checks.ts';
-import { draftOf, markAt, markOf, setActiveMark, setDraft, setMarks } from '../cv/comments.ts';
+import { draftOf, markAt, markOf, setActiveMark, setDraft, setDraftColor, setMarks } from '../cv/comments.ts';
 import { cursorOf } from '../cv/cursors.ts';
 import { download, PDF_NAME } from '../cv/download.ts';
 import { filesAt, together, type Source } from '../cv/files.ts';
 import { definitionOf, definitions } from '../cv/functions.ts';
 import { pageImages, toPng } from '../cv/images.ts';
-import type { Definition } from '../cv/language.ts';
+import type { Explain, Snippet } from '../cv/language.ts';
 import { countWords, findInSource, shownOf, stamp } from '../cv/source.ts';
+import { placeOf, stylesAt } from '../cv/styles.ts';
 import { buildPdf, inFile } from '../cv/typst.ts';
 import { useDrawing } from '../cv/useDrawing.ts';
 import { useFiles } from '../cv/useFiles.ts';
@@ -29,8 +30,9 @@ import { useLive, type Peer } from '../cv/useLive.ts';
 import { useStored } from '../cv/useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
-import { CvDetails } from './CvDetails.tsx';
+import { activeLayouts, CvDetails } from './CvDetails.tsx';
 import { CvFiles } from './CvFiles.tsx';
+import { Person } from './Person.tsx';
 import { CvNotes, UNWRITTEN, useNotes, type Written } from './CvNotes.tsx';
 import { CvPage, type CvPageHandle } from './CvPage.tsx';
 import { CvSidebarButton, useCvSidebar } from './CvSidebar.tsx';
@@ -50,11 +52,14 @@ const SIZES = [12, 13, 14, 16, 18, 20];
 /** What a computer's screen shows. A phone shows one tab at a time. */
 const SHOWS = { both: 'Text and page', text: 'Only the text', page: 'Only the page' } as const;
 
+/** What the help calls the pieces of a text. */
+const ELEMENTS: Record<string, string> = { heading: 'Heading', list: 'Bullet points', enum: 'Numbered list', terms: 'List of terms', strong: 'Bold', emph: 'Italics', link: 'Link', text: 'Text', par: 'Paragraph' };
+
 const percent = (share: number) => `${share * 100}%`;
 
 type Library = ReturnType<typeof useLibrary>;
 
-/** `at` is a name whose definition is shown when it opens. */
+/** `at` is what's shown when it opens: a name it defines, or one of the rules inside of it (placeOf). */
 export function CvEditor({ id, at }: { id: string; at: string | null }) {
   const library = useLibrary();
   const cv = library.documents?.find((item) => item.id === id);
@@ -90,6 +95,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const [sampleId, setSampleId] = useState<string | null>(null);
   const sample = users.find((item) => item.id === sampleId) ?? users[0];
   const layoutDoc = documents.find((item) => item.id === cv.layoutId);
+  const layouts = activeLayouts(documents, cv.layoutId);
   const other = isLayout ? sample : layoutDoc;
   const otherId = other?.id;
   useEffect(() => (otherId ? follow(otherId) : undefined), [otherId, follow]);
@@ -130,7 +136,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const [show, setShow] = useStored<keyof typeof SHOWS>('show', 'both');
   /** How much of the width the text takes. */
   const [split, setSplit] = useStored('split', 0.5);
-  const [look, setLook] = useStored<TextLook>('look', { size: 14, spelling: true });
+  const [look, setLook] = useStored<TextLook>('look', { size: 14, spelling: true, wrap: true });
 
   // The page in its own window, for a second screen.
   const [away, setAway] = useState<Window | null>(null);
@@ -179,11 +185,14 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       .filter((note) => !note.replyTo && !note.done && note.quote !== null)
       .flatMap((note) => {
         const place = live.place(notesVersion, note.from, note.to);
-        return place ? [{ id: note.id, ...place }] : [];
+        const thread = [note, ...allNotes.filter((answer) => answer.replyTo === note.id)];
+        const people = [...new Set(thread.map((item) => item.author))].map((user) => ({ user, name: nameOf(user), color: colorOf(user) }));
+        return place ? [{ id: note.id, color: note.color, people, ...place }] : [];
       });
     code()?.dispatch({ effects: setMarks.of(marks) });
-  }, [allNotes, notesVersion, arrived, live, code]);
+  }, [allNotes, notesVersion, arrived, live, code, nameOf, colorOf]);
   useEffect(() => code()?.dispatch({ effects: setActiveMark.of(active) }), [active, code]);
+  useEffect(() => code()?.dispatch({ effects: setDraftColor.of(written.color) }), [written.color, code]);
 
   const dropDraft = () => {
     code()?.dispatch({ effects: setDraft.of(null) });
@@ -245,17 +254,36 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
 
   // ── what the CV and its layout define ──
   const layoutText = cv.frozenAt ? (sent?.layout ?? null) : otherText;
-  const define = (name: string): Definition | null => {
+  const inLayout = (at: string) => ({ goLabel: 'Open it in the layout', go: () => void (window.location.hash = cvPath(layoutDoc!.id, at)) });
+  const inText = (from: number, to: number) => ({ goLabel: 'Go to it', go: () => goTo((text) => text.select(from, to)) });
+  const define: Explain['define'] = (name) => {
     const here = definitionOf(doc.text, name);
-    if (here) return { code: here.code, where: isLayout ? 'Defined in this layout' : 'Defined in this CV', goLabel: 'Go to it', go: () => goTo((text) => text.select(here.from, here.to)) };
+    if (here) return { code: here.code, where: isLayout ? 'Defined in this layout' : 'Defined in this CV', ...inText(here.from, here.to) };
     const there = !isLayout && layoutDoc && layoutText !== null && definitionOf(layoutText, name);
-    return there ? { code: there.code, where: `From the layout ${layoutDoc.name}`, goLabel: 'Open it in the layout', go: () => void (window.location.hash = cvPath(layoutDoc.id, name)) } : null;
+    return there ? { code: there.code, where: `From the layout ${layoutDoc.name}`, ...inLayout(name) } : null;
+  };
+  const styles: Explain['styles'] = (position, name) => {
+    const text = code()!.state.doc.toString();
+    const found = stylesAt(text, position, isLayout ? null : (layoutText ?? ''), name);
+    if (!found) return null;
+    const groups = [...new Set(found.styles.map((style) => style.element))].map((element) => ({
+      label: ELEMENTS[element] ?? element,
+      snippets: found.styles
+        .filter((style) => style.element === element)
+        .map(({ code, doc: where, from, to, within, rule, values }): Snippet => ({
+          code,
+          values,
+          where: [within, where === 'layout' ? `in the layout ${layoutDoc?.name ?? ''}` : isLayout ? 'in this layout' : 'in this CV'].filter(Boolean).join(', '),
+          ...(where === 'layout' ? inLayout(rule ? `${within}/${rule}` : within!) : inText(from, to)),
+        })),
+    }));
+    return { from: found.from, to: found.to, groups };
   };
   useEffect(() => {
     if (at === null) return;
-    const place = definitionOf(live.text, at);
+    const place = placeOf(live.text, at);
     if (place) goTo((text) => (text.select(place.from, place.to), text.focus()));
-    else setNotice(`${at} isn't defined here anymore.`);
+    else setNotice(`${at.split('/')[0]} isn't defined here anymore.`);
     // Only when it's asked for, not when the window's size changes how to get there.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, live]);
@@ -344,8 +372,8 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const peers = doc.peers.length > 0 && (
     <span className="cv-peers">
       {doc.peers.map((peer) => (
-        <button key={peer.tab} type="button" style={{ borderColor: peer.color, color: peer.color }} title={`${peer.name}. Go to where they are.`} aria-label={`${peer.name} is here. Go to where they are.`} onClick={() => goToPeer(peer)}>
-          {[...peer.name][0]}
+        <button key={peer.tab} type="button" aria-label={`${peer.name} is here. Go to where they are.`} onClick={() => goToPeer(peer)}>
+          <Person user={peer.user} note="Click to go to where they are" />
         </button>
       ))}
     </span>
@@ -369,6 +397,10 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       <label className="check-field">
         <input type="checkbox" checked={look.spelling} onChange={(event) => setLook({ ...look, spelling: event.target.checked })} />
         Check the spelling
+      </label>
+      <label className="check-field">
+        <input type="checkbox" checked={look.wrap} onChange={(event) => setLook({ ...look, wrap: event.target.checked })} />
+        Wrap long lines
       </label>
       {!narrow &&
         (Object.keys(SHOWS) as (keyof typeof SHOWS)[]).map((id) => (
@@ -420,8 +452,8 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const tabs: { id: View; label: string }[] = [
     ...(narrow ? [{ id: 'text' as const, label: 'Text' }] : []),
     { id: 'page', label: 'Page' },
-    ...(isLayout ? [] : [{ id: 'checks' as const, label: `Checks${issues ? ` (${issues})` : ''}` }]),
     { id: 'comments', label: `Comments${notes.open ? ` (${notes.open})` : ''}` },
+    ...(isLayout ? [] : [{ id: 'checks' as const, label: `Checks${issues ? ` (${issues})` : ''}` }]),
     { id: 'files', label: 'Files' },
   ];
 
@@ -450,6 +482,22 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
               ))}
             </select>
           </label>
+        )}
+        {!isLayout && layouts.length > 0 && (
+          <span className="cv-layout-choice">
+            <label>
+              Layout{' '}
+              <select value={cv.layoutId ?? ''} disabled={!canEdit} title={canEdit ? undefined : saveLabel} onChange={(event) => save(() => changeCv(cv.id, { layoutId: event.target.value }).then(reload))}>
+                {cv.layoutId === null && <option value="">None</option>}
+                {layouts.map((layout) => (
+                  <option key={layout.id} value={layout.id}>
+                    {layout.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {layoutDoc && <a href={`#/cvs/${layoutDoc.id}`}>Open it</a>}
+          </span>
         )}
         {drawing.page && (
           <small className="hint">
@@ -504,10 +552,6 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
                 <span title="Changing it changes every one of them. CVs already sent stay as they were.">
                   Layout of {users.length} {users.length === 1 ? 'CV' : 'CVs'}
                 </span>
-              ) : layoutDoc ? (
-                <>
-                  <span>{categoryName}</span> <span>Layout: <a href={`#/cvs/${layoutDoc.id}`}>{layoutDoc.name}</a></span>
-                </>
               ) : (
                 categoryName
               )}
@@ -517,7 +561,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           {saveState}
           <span className="bar-end">
             {peers}
-            <button type="button" aria-haspopup="dialog" title="Text size, spelling, and whether you see the text, the page or both" onClick={(event) => setMenu({ kind: 'look', anchor: event.currentTarget.getBoundingClientRect() })}>
+            <button type="button" aria-haspopup="dialog" title="Text size, spelling, long lines, and whether you see the text, the page or both" onClick={(event) => setMenu({ kind: 'look', anchor: event.currentTarget.getBoundingClientRect() })}>
               Editor settings
             </button>
             <button type="button" aria-haspopup="dialog" onClick={(event) => setMenu({ kind: 'download', anchor: event.currentTarget.getBoundingClientRect() })}>
@@ -561,7 +605,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           </div>
         )}
         <div className="editor-main">
-          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} define={define} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLayout={isLayout} />
+          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} explain={{ define, styles }} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLayout={isLayout} />
         </div>
         {!narrow && (
           <Divider

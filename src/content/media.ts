@@ -80,5 +80,5 @@ export function isHeavy({ path, size }: { path: string; size?: number }): boolea
 /** True for a deletion that can be put back on its own: its game's page isn't being deleted too. */
 export const canPutBack = (file: MediaFile, pageExists: (path: string) => boolean) => file.waiting === 'deleted' && (file.folder === SHARED || pageExists(pagePath(file.folder)));
 
-/** "340 kB", "3.9 MB". */
-export const sizeLabel = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
+/** "340 kB", "3.9 MB". Only nothing at all is "0 kB". */
+export const sizeLabel = (bytes: number) => (bytes < 1e6 ? `${Math.round(bytes / 1000) || Number(bytes > 0)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);

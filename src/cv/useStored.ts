@@ -5,7 +5,10 @@ export function useStored<Value>(name: string, initial: Value): [Value, (value: 
   const key = `cv-${name}`;
   const [value, setValue] = useState<Value>(() => {
     const kept = localStorage.getItem(key);
-    return kept === null ? initial : (JSON.parse(kept) as Value);
+    if (kept === null) return initial;
+    const value = JSON.parse(kept) as Value;
+    // A choice added since then starts as it does for everyone.
+    return value instanceof Object && !Array.isArray(value) ? { ...initial, ...value } : value;
   });
   return [value, (next) => (localStorage.setItem(key, JSON.stringify(next)), setValue(next))];
 }

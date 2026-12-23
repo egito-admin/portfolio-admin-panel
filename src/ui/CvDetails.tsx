@@ -40,7 +40,8 @@ export function FormModal({ title, action, onSave, onClose, children }: { title:
   );
 }
 
-const activeLayouts = (documents: CvDocument[], now?: string | null) => documents.filter((cv) => cv.kind === 'layout' && (cv.status === 'active' || cv.id === now));
+/** The layouts a CV can have, and the one it has now even if that was put away. */
+export const activeLayouts = (documents: CvDocument[], now?: string | null) => documents.filter((cv) => cv.kind === 'layout' && (cv.status === 'active' || cv.id === now));
 
 function LayoutField({ layouts, value, onChange }: { layouts: CvDocument[]; value: string; onChange: (id: string) => void }) {
   return (

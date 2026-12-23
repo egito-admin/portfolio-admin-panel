@@ -39,5 +39,14 @@ export const MAX_CLIP_BYTES = 12 * 1024 * 1024;
 export const HEAVY_PICTURE_BYTES = 500_000;
 export const HEAVY_CLIP_BYTES = 3_000_000;
 
+/**
+ * How much each place can hold. GitHub recommends at most 1 GB for a repo that Pages is built
+ * from (docs.github.com, "GitHub Pages limits"), and Supabase's free plan has 1 GB of files
+ * and 500 MB of database (supabase.com, "About billing on Supabase").
+ */
+export const REPO_ROOM = { bytes: 1e9, label: '1 GB' };
+export const FILES_ROOM = { bytes: 1e9, label: '1 GB' };
+export const DATABASE_ROOM = { bytes: 500e6, label: '500 MB' };
+
 /** Pictures are resized to at most this wide before upload, as the site's art is. */
 export const MAX_IMAGE_WIDTH = 1920;

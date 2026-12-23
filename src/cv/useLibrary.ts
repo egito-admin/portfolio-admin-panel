@@ -1,5 +1,5 @@
 /**
- * Every CV, layout, folder and category, the checks' words and who's who, for the library and the editor. It
+ * Every CV, layout, folder and category, how many comments each has, the checks' words and who's who, for the library and the editor. It
  * keeps up with what others add, rename or delete. Their texts are read again only for the
  * documents named with `follow`, since a CV that's open brings its own.
  */
@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth.tsx';
 import { NOBODY_COLOR } from '../content/colors.ts';
 import { readPeople, usePeople } from '../people.ts';
-import { loadCategories, loadCv, loadCvs, loadFolders, loadRules, type Category, type CvDocument, type Folder } from './api.ts';
+import { loadCategories, loadCv, loadCvs, loadFolders, loadNoteCounts, loadRules, type Category, type CvDocument, type Folder } from './api.ts';
 import { enter, type Seat } from './channel.ts';
 import type { Rules } from './checks.ts';
 
@@ -21,6 +21,7 @@ export function useLibrary() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [rules, setRules] = useState<Rules>({ never: [], studio: [] });
+  const [noteCounts, setNoteCounts] = useState<Record<string, number>>({});
   const people = usePeople();
   const [error, setError] = useState<string | null>(null);
 
@@ -28,11 +29,12 @@ export function useLibrary() {
     // Someone may have changed their color. Without the list, only names and colors are missing.
     readPeople().catch(() => {});
     try {
-      const [cvs, places, kinds, words] = await Promise.all([loadCvs(), loadFolders(), loadCategories(), loadRules()]);
+      const [cvs, places, kinds, words, counts] = await Promise.all([loadCvs(), loadFolders(), loadCategories(), loadRules(), loadNoteCounts()]);
       setDocuments(cvs);
       setFolders(places);
       setCategories(kinds);
       setRules(words);
+      setNoteCounts(counts);
       setError(null);
     } catch (failure) {
       setError((failure as Error).message);
@@ -88,5 +90,5 @@ export function useLibrary() {
     [people, me],
   );
   const colorOf = useCallback((user: string | null) => people.find((item) => item.userId === user)?.color ?? NOBODY_COLOR, [people]);
-  return { documents, folders, categories, rules, error, reload, follow, keep, nameOf, colorOf, me };
+  return { documents, folders, categories, rules, noteCounts, error, reload, follow, keep, nameOf, colorOf, me };
 }

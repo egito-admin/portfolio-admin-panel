@@ -13,11 +13,6 @@ export interface Cursor {
   move: number;
 }
 
-/** Bright enough on the editor's dark background, and apart from each other. */
-const COLORS = ['#ff9f5a', '#7ee08a', '#e58cff', '#5ad1e8', '#ffd84d', '#ff8fa3'];
-/** The same person always gets the same color, on everyone's screen. */
-export const colorOf = (user: string) => COLORS[[...user].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 0) % COLORS.length]!;
-
 export const setCursor = StateEffect.define<Cursor>({
   map: (cursor, changes) => ({ ...cursor, anchor: changes.mapPos(cursor.anchor), head: changes.mapPos(cursor.head) }),
 });
@@ -31,7 +26,7 @@ class Caret extends WidgetType {
     this.cursor = cursor;
   }
   override eq(other: Caret) {
-    return other.cursor.tab === this.cursor.tab && other.cursor.move === this.cursor.move && other.cursor.name === this.cursor.name;
+    return other.cursor.tab === this.cursor.tab && other.cursor.move === this.cursor.move && other.cursor.name === this.cursor.name && other.cursor.color === this.cursor.color;
   }
   toDOM() {
     const caret = document.createElement('span');

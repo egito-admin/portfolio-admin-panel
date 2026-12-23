@@ -10,10 +10,12 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import { createPortal } from 'react-dom';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
+import { usePeople } from '../people.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { HistoryButton } from './History.tsx';
 import { navTabs } from './navTabs.ts';
 import { Popover } from './Popover.tsx';
+import { PersonColors } from './Swatches.tsx';
 
 /** Where a page's own buttons go in the bar. */
 const SlotContext = createContext<HTMLElement | null>(null);
@@ -64,11 +66,13 @@ export function AccountMenu() {
   const ws = useWorkspace();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<DOMRect | null>(null);
+  const people = usePeople();
+  const member = people.find((item) => item.userId === session?.user.id);
   const email = session?.user.email ?? '';
   const name = (session?.user.user_metadata?.full_name as string | undefined) || email;
   return (
     <>
-      <button ref={button} type="button" className="account-button" aria-label="Account" title={email} onClick={() => setOpen(open ? null : button.current!.getBoundingClientRect())}>
+      <button ref={button} type="button" className="account-button" style={{ borderColor: member?.color }} aria-label="Account" title={email} onClick={() => setOpen(open ? null : button.current!.getBoundingClientRect())}>
         {(name[0] ?? '?').toUpperCase()}
       </button>
       {open && (
@@ -79,6 +83,13 @@ export function AccountMenu() {
             <br />
             {role}, editing the {ws.content?.branch ?? 'draft'} branch
           </p>
+          {member && (
+            <div className="field">
+              <span>Your color</span>
+              <small>On your comments, and on your cursor when others see it.</small>
+              <PersonColors member={member} people={people} />
+            </div>
+          )}
           <button type="button" onClick={signOut}>
             Sign out
           </button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Version } from '../src/api.ts';
-import { filesOf, firstPart, historyPath, historyRoute, versionSide, cvComparePath, cvCompareRoute, cvHistoryPath, cvHistoryRoute } from '../src/content/history.ts';
+import { filesOf, firstPart, historyPath, historyRoute, versionSide, cvComparePath, cvCompareRoute, cvHistoryPath, cvHistoryRoute, cvPath, cvRoute } from '../src/content/history.ts';
 
 const sha = 'a'.repeat(40);
 const parent = 'b'.repeat(40);
@@ -79,4 +79,11 @@ it("a CV's comparison has its own address, and nothing else reads as one", () =>
   for (const other of [`/cvs/${id}`, cvHistoryPath(id, id), `/cvs/${id}/compare/x`]) expect(cvCompareRoute(other)).toBeNull();
   expect(cvHistoryRoute(cvComparePath(id, id))).toBeNull();
   for (const other of [`/cvs/${id}`, `/cvs/${id}/history`, `/cvs/${id}/history/x`, `/history/${id}/code`]) expect(cvHistoryRoute(other)).toBeNull();
+});
+
+it('a CV opens at the definition of a name', () => {
+  const id = '3d05667d-2e30-4d44-9a37-103700c17d84';
+  expect(cvRoute(cvPath(id))).toEqual({ id, at: null });
+  expect(cvRoute(cvPath(id, 'link-blue'))).toEqual({ id, at: 'link-blue' });
+  for (const other of [cvComparePath(id, id), cvHistoryPath(id, id), `/cvs/${id}/at/`, `/cvs/${id}/at/a/b`, '/cvs']) expect(cvRoute(other)).toBeNull();
 });

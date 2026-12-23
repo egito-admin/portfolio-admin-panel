@@ -100,7 +100,7 @@ export function checkCv({ content, problems, page, rules }: { content: string; p
       ? check('never', 'block', NO_NAMES, distinct([...findWords(lines, rules.never), ...findWords([{ text: page.lines.join(' '), line: 0 }], rules.never).map(({ message }) => ({ message }))]))
       : check('never', 'warn', NO_NAMES, [EMPTY_LIST]),
     check('order', 'warn', 'A hiring system reads it in order', order),
-    check('studio', 'warn', 'Studio work follows the studio rules', studioLines.length && !rules.studio.length ? [EMPTY_LIST] : findWords(studioLines, rules.studio)),
+    check('studio', 'warn', "What it says about Ludomancer follows their rules", studioLines.length && !rules.studio.length ? [EMPTY_LIST] : findWords(studioLines, rules.studio)),
     check('shipped', 'warn', '"Shipped" is only for released games', findWords(upcomingLines, ['shipped'])),
     check('dashes', 'warn', 'No long dashes', lines.filter(({ text }) => /[\u2013\u2014]|(?<!-)---?(?!-)/.test(text.replace(/\/\/.*$/, ''))).map(({ line }) => ({ message: 'A long dash', line }))),
   ];

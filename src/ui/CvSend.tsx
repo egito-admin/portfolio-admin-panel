@@ -1,6 +1,6 @@
 /**
  * The two ways a CV leaves the panel. Putting it on the site saves its PDF as a change,
- * which is reviewed and published like every other. Marking it as sent keeps the PDF an
+ * which is reviewed and published like every other. Locking it as sent keeps the PDF an
  * employer got, and the CV never changes again. Both need every check that blocks to pass.
  */
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -135,7 +135,7 @@ export function PutOnSite(props: Props) {
       {holder && <p className="hint">It replaces {holder.name}, which stays in the library.</p>}
       {/ludomancer/i.test(text) && (
         <label className="field">
-          <span>Date the studio approved this text in writing</span>
+          <span>Date Ludomancer approved this text in writing</span>
           <input type="date" value={approved} onChange={(event) => setApproved(event.target.value)} />
           <small className="hint">Leave it empty if they haven't yet. The date stays with this version in the history.</small>
         </label>
@@ -156,12 +156,12 @@ export function MarkSent(props: Props) {
     await freezeCv(cv.id, version, recipient);
     // Built from what was frozen, so the kept PDF is always the kept text.
     await keepPdf(cv.id, 'sent', (await buildPdf(await sentSource((await loadCv(cv.id))!))).pdf);
-    onDone(`Marked as sent${recipient.trim() ? ` to ${recipient.trim()}` : ''}. To reuse it, make a copy.`);
+    onDone(`Locked as sent${recipient.trim() ? ` to ${recipient.trim()}` : ''}. To reuse it, make a copy.`);
   };
 
   return (
-    <SendForm title="Mark as sent" action="Mark as sent" ready checks={checks} submit={submit} onClose={onClose}>
-      <p>This only records it. It doesn't send anything. The text, the layout, the files and the PDF stay as they are now, and this can't be undone.</p>
+    <SendForm title="Lock as sent" action="Lock it" ready checks={checks} submit={submit} onClose={onClose}>
+      <p>For a CV you already sent to a company. It writes down who got it and keeps the text, the layout, the files and the PDF as they are now, so you can always see what that company has. It doesn't send anything, and it can't be undone. To change the CV later, make a copy.</p>
       <label className="field">
         <span>Who got it</span>
         <input autoFocus value={recipient} onChange={(event) => setRecipient(event.target.value)} maxLength={200} placeholder="Company, job title" />

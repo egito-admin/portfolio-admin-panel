@@ -260,6 +260,8 @@ export interface Member {
   role: Role;
   email: string | null;
   displayName: string;
+  /** Like #ff9f5a. */
+  color: string;
 }
 
 export interface AccessRequest {
@@ -276,9 +278,15 @@ export async function myRole(): Promise<Role | null> {
 }
 
 export async function loadMembers(): Promise<Member[]> {
-  const { data, error } = await supabase.from('portfolio_members').select('user_id, role, email, display_name').order('role');
+  const { data, error } = await supabase.from('portfolio_members').select('user_id, role, email, display_name, color').order('role');
   fail('Reading members', error);
-  return (data ?? []).map((row) => ({ userId: row.user_id, role: row.role, email: row.email, displayName: row.display_name ?? '' }));
+  return (data ?? []).map((row) => ({ userId: row.user_id, role: row.role, email: row.email, displayName: row.display_name ?? '', color: row.color }));
+}
+
+/** Changes a member's color: your own, or that of someone with a role below yours. */
+export async function setMemberColor(userId: string, color: string): Promise<void> {
+  const { error } = await supabase.rpc('portfolio_set_color', { target: userId, new_color: color });
+  fail('Changing the color', error);
 }
 
 export async function loadRequests(): Promise<AccessRequest[]> {

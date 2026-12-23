@@ -1,7 +1,8 @@
 /** Typst in the code editor: the colors, the autocomplete, and what each function does. */
 import { autocompletion, snippetCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
-import { StreamLanguage } from '@codemirror/language';
-import { hoverTooltip } from '@codemirror/view';
+import { highlightingFor, StreamLanguage } from '@codemirror/language';
+import { hoverTooltip, type EditorView } from '@codemirror/view';
+import { highlightCode } from '@lezer/highlight';
 import { definitions, FUNCTIONS, KEYWORDS } from './functions.ts';
 import { BLOCKS } from './source.ts';
 
@@ -89,32 +90,72 @@ const complete = (names: () => Named[]) => (context: CompletionContext): Complet
   };
 };
 
-/** What the function under the pointer does. */
-const help = hoverTooltip((view, position) => {
-  const word = view.state.wordAt(position);
-  if (!word) return null;
-  // A dash is part of a Typst name.
-  const line = view.state.doc.lineAt(position);
-  const before = /[\w-]*$/.exec(line.text.slice(0, position - line.from))![0];
-  const after = /^[\w-]*/.exec(line.text.slice(position - line.from))![0];
-  const name = before + after;
-  const from = position - before.length;
-  const known = FUNCTIONS.find((item) => item.name === name);
-  const isCode = view.state.sliceDoc(from - 1, from) === '#' || view.state.sliceDoc(from + name.length, from + name.length + 1) === '(';
-  if (!known || !isCode) return null;
-  return {
-    pos: from,
-    end: from + name.length,
-    above: true,
-    create: () => {
-      const dom = document.createElement('div');
-      dom.className = 'cv-help';
-      dom.append(Object.assign(document.createElement('p'), { textContent: known.help }));
-      if (known.options.length) dom.append(Object.assign(document.createElement('small'), { textContent: `Options: ${known.options.join(', ')}` }));
-      return { dom };
-    },
-  };
-});
+/** The code that defines a name of the CV or its layout. */
+export interface Definition {
+  code: string;
+  /** Where it's defined, like "Defined in the layout One page". */
+  where: string;
+  /** What the button that goes there says. */
+  goLabel: string;
+  go: () => void;
+}
 
-/** `names` is read each time the list opens, since a layout can change while a CV is open. */
-export const typstEditing = (names: () => Named[]) => [typst, autocompletion({ override: [complete(names)], icons: false }), help];
+/** Whether the name at a place in a line is code, and not a word of the text or of a "string". */
+function isCode(text: string, from: number, to: number, before: string): boolean {
+  if ((before.slice(before.lastIndexOf('\n') + 1).match(/(?<!\\)"/g)?.length ?? 0) % 2) return false;
+  if (text[from - 1] === '#' || text[to] === '(') return true;
+  // An option's name, like the "size" of size: 11pt, isn't the function with that name.
+  if (text[to] === ':') return false;
+  return /^\.with\b/.test(text.slice(to)) || /^\s*#(let|show|set|if|for|context)\b[^[\]]*$/.test(text.slice(0, from)) || callAt(before) !== null;
+}
+
+/** Code with the editor's own colors. */
+function colored(view: EditorView, code: string): HTMLElement {
+  const pre = document.createElement('pre');
+  highlightCode(
+    code,
+    typst.parser.parse(code),
+    { style: (tags) => highlightingFor(view.state, tags) },
+    (text, classes) => pre.append(classes ? Object.assign(document.createElement('span'), { className: classes, textContent: text }) : text),
+    () => pre.append('\n'),
+  );
+  return pre;
+}
+
+/** What the name under the pointer does: the code that defines it, or what Typst's own function is for. */
+const help = (define: (name: string) => Definition | null) =>
+  hoverTooltip((view, position) => {
+    const line = view.state.doc.lineAt(position);
+    // A dash is part of a Typst name.
+    const before = /[\w-]*$/.exec(line.text.slice(0, position - line.from))![0];
+    const after = /^[\w-]*/.exec(line.text.slice(position - line.from))![0];
+    const name = before + after;
+    const from = position - before.length;
+    if (!name || !isCode(line.text, from - line.from, from - line.from + name.length, view.state.sliceDoc(0, from))) return null;
+    const own = define(name);
+    const known = FUNCTIONS.find((item) => item.name === name);
+    if (!own && !known) return null;
+    return {
+      pos: from,
+      end: from + name.length,
+      above: true,
+      create: () => {
+        const dom = document.createElement('div');
+        dom.className = 'cv-help';
+        if (own) {
+          const head = dom.appendChild(document.createElement('header'));
+          head.append(Object.assign(document.createElement('small'), { textContent: own.where }));
+          const go = head.appendChild(Object.assign(document.createElement('button'), { type: 'button', textContent: own.goLabel }));
+          go.addEventListener('click', own.go);
+          dom.append(colored(view, own.code));
+        } else {
+          dom.append(Object.assign(document.createElement('p'), { textContent: known!.help }));
+          if (known!.options.length) dom.append(Object.assign(document.createElement('small'), { textContent: `Options: ${known!.options.join(', ')}` }));
+        }
+        return { dom };
+      },
+    };
+  });
+
+/** Both are asked each time, since a layout can change while a CV is open. */
+export const typstEditing = (names: () => Named[], define: (name: string) => Definition | null) => [typst, autocompletion({ override: [complete(names)], icons: false }), help(define)];

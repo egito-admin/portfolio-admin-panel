@@ -1,10 +1,13 @@
 /**
  * The comments on a CV: about the words someone selected, or about the whole CV, each with
- * its answers, and settled once it's dealt with.
+ * its answers, and settled once it's dealt with. A comment's border has its author's color,
+ * and its background the color they gave it.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { NOTE_COLORS, paintOf, type NoteColor } from '../content/colors.ts';
 import { ago } from '../content/time.ts';
 import { addNote, deleteNote, editNote, finishNote, loadNotes, type CvNote } from '../cv/api.ts';
+import { Swatches } from './Swatches.tsx';
 
 export function useNotes(id: string) {
   const [read, setRead] = useState<{ version: number; notes: CvNote[] }>({ version: 0, notes: [] });
@@ -34,26 +37,48 @@ export function useNotes(id: string) {
   return { ...read, error, run, reload, open: read.notes.filter((note) => !note.replyTo && !note.done).length };
 }
 
-function NoteForm({ label, action = 'Add', start = '', focus = false, onAdd, onCancel }: { label: string; action?: string; start?: string; focus?: boolean; onAdd: (body: string) => Promise<boolean>; onCancel?: () => void }) {
-  const [body, setBody] = useState(start);
+/** A comment being written. */
+export interface Written {
+  body: string;
+  color: NoteColor | null;
+}
+export const UNWRITTEN: Written = { body: '', color: null };
+
+const COLORS = [{ value: null, label: 'No color' }, ...NOTE_COLORS];
+
+interface FormProps {
+  label: string;
+  action?: string;
+  box?: RefObject<HTMLTextAreaElement | null>;
+  focus?: boolean;
+  written: Written;
+  onWrite: (written: Written) => void;
+  onAdd: () => Promise<unknown>;
+  onCancel?: () => void;
+}
+
+function NoteForm({ label, action = 'Add', box, focus = false, written, onWrite, onAdd, onCancel }: FormProps) {
   const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    if (await onAdd(body.trim())) setBody('');
+    await onAdd();
     setBusy(false);
   };
   return (
-    <form className="note-form" onSubmit={submit}>
-      <textarea aria-label={label} placeholder={label} rows={2} maxLength={2000} autoFocus={focus} value={body} onChange={(event) => setBody(event.target.value)} />
-      <button type="submit" disabled={busy || !body.trim()}>
-        {action}
-      </button>
-      {onCancel && (
-        <button type="button" className="ghost" onClick={onCancel}>
-          Cancel
+    <form className="cv-note-form" onSubmit={submit}>
+      <textarea ref={box} style={{ background: paintOf(written.color) }} aria-label={label} placeholder={label} rows={2} maxLength={2000} autoFocus={focus} value={written.body} onChange={(event) => onWrite({ ...written, body: event.target.value })} />
+      <div className="row">
+        <Swatches label="The comment's color" colors={COLORS} value={written.color} onChange={(color) => onWrite({ ...written, color })} />
+        {onCancel && (
+          <button type="button" className="ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" disabled={busy || !written.body.trim()}>
+          {action}
         </button>
-      )}
+      </div>
     </form>
   );
 }
@@ -62,21 +87,28 @@ interface Props {
   id: string;
   me: string | undefined;
   nameOf: (user: string | null) => string;
+  colorOf: (user: string | null) => string;
   state: ReturnType<typeof useNotes>;
   /** The words a new comment is about, or null when it's about the whole CV. */
   draft: string | null;
   onDropDraft: () => void;
+  /** The new comment, kept by the editor so another tab or selection doesn't lose it. */
+  written: Written;
+  onWrite: (written: Written) => void;
+  /** Its text box. */
+  box: RefObject<HTMLTextAreaElement | null>;
   /** Adds the comment being written. */
-  onAdd: (body: string) => Promise<void>;
+  onAdd: (written: Written) => Promise<void>;
   /** The comment being looked at. */
   active: string | null;
   /** Shows a comment's words in the text. False when they aren't there anymore. */
   onShow: (id: string) => boolean;
 }
 
-export function CvNotes({ id, me, nameOf, state, draft, onDropDraft, onAdd, active, onShow }: Props) {
+export function CvNotes({ id, me, nameOf, colorOf, state, draft, onDropDraft, written, onWrite, box, onAdd, active, onShow }: Props) {
   const { notes, error, run } = state;
-  const [writing, setWriting] = useState<{ answer?: string; edit?: string }>({});
+  /** The answer or the change being written, and to which comment. */
+  const [other, setOther] = useState<{ to: string; kind: 'answer' | 'edit'; written: Written } | null>(null);
   const [resolved, setResolved] = useState(false);
   const [gone, setGone] = useState<string | null>(null);
   const card = useRef<HTMLElement>(null);
@@ -84,28 +116,41 @@ export function CvNotes({ id, me, nameOf, state, draft, onDropDraft, onAdd, acti
     card.current?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
-  const line = (note: CvNote): ReactNode => (
-    <>
-      <small>
-        {nameOf(note.author)} · {ago(note.createdAt)}
-        {note.edited && ' · edited'}
+  const otherForm = (label: string, action: string, save: (written: Written) => Promise<void>) =>
+    other && (
+      <NoteForm
+        label={label}
+        action={action}
+        focus
+        written={other.written}
+        onWrite={(next) => setOther({ ...other, written: next })}
+        onAdd={async () => (await run(save({ ...other.written, body: other.written.body.trim() }))) && setOther(null)}
+        onCancel={() => setOther(null)}
+      />
+    );
+
+  const message = (note: CvNote, about?: ReactNode): ReactNode => (
+    <div className="cv-note" style={{ borderColor: colorOf(note.author), background: paintOf(note.color) }}>
+      <header>
+        <strong>{nameOf(note.author)}</strong>
+        <small>
+          {ago(note.createdAt)}
+          {note.edited && ', edited'}
+        </small>
         {note.author === me && (
-          <>
-            <button type="button" className="ghost small" onClick={() => setWriting({ edit: note.id })}>
+          <span className="row">
+            <button type="button" className="ghost small" onClick={() => setOther({ to: note.id, kind: 'edit', written: { body: note.body, color: note.color } })}>
               Edit
             </button>
             <button type="button" className="ghost small" onClick={() => run(deleteNote(note.id))}>
               Delete
             </button>
-          </>
+          </span>
         )}
-      </small>
-      {writing.edit === note.id ? (
-        <NoteForm label="Your comment" action="Save" focus start={note.body} onAdd={async (body) => (await run(editNote(note.id, body))) && (setWriting({}), true)} onCancel={() => setWriting({})} />
-      ) : (
-        <p>{note.body}</p>
-      )}
-    </>
+      </header>
+      {about}
+      {other?.kind === 'edit' && other.to === note.id ? otherForm('Your comment', 'Save', (next) => editNote(note.id, next)) : <p>{note.body}</p>}
+    </div>
   );
   const threads = notes.filter((note) => !note.replyTo);
   const settled = threads.filter((note) => note.done).length;
@@ -114,46 +159,50 @@ export function CvNotes({ id, me, nameOf, state, draft, onDropDraft, onAdd, acti
   return (
     <div className="cv-side-panel">
       {draft !== null && (
-        <blockquote className="cv-quote">
-          {draft}{' '}
+        <>
+          <blockquote className="cv-quote">{draft}</blockquote>
           <button type="button" className="ghost small" onClick={onDropDraft}>
             Comment on the whole CV instead
           </button>
-        </blockquote>
+        </>
       )}
-      <NoteForm key={draft} focus={draft !== null} label={draft === null ? 'A comment about the whole CV' : 'A comment about these words'} onAdd={(body) => run(onAdd(body))} />
+      <NoteForm box={box} label={draft === null ? 'A comment about the whole CV' : 'A comment about the selected words'} written={written} onWrite={onWrite} onAdd={() => run(onAdd({ ...written, body: written.body.trim() }))} />
       {error && <p className="error">{error}</p>}
       {shown.map((note) => (
-        <article key={note.id} ref={note.id === active ? card : undefined} className={`cv-note${note.done ? ' done' : ''}${note.id === active ? ' active' : ''}`}>
-          {note.quote !== null && (
-            <button type="button" className="cv-quote" title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
-              {note.quote}
-            </button>
+        <article key={note.id} ref={note.id === active ? card : undefined} className={`cv-thread${note.done ? ' done' : ''}${note.id === active ? ' active' : ''}`}>
+          {message(
+            note,
+            <>
+              {note.quote !== null && (
+                <button type="button" className="cv-quote" title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
+                  {note.quote}
+                </button>
+              )}
+              {gone === note.id && <p className="hint">These words aren't in the text anymore.</p>}
+            </>,
           )}
-          {gone === note.id && <p className="hint">These words aren't in the text anymore.</p>}
-          {line(note)}
-          {notes
-            .filter((answer) => answer.replyTo === note.id)
-            .map((answer) => (
-              <div key={answer.id} className="cv-answer">
-                {line(answer)}
+          <div className="cv-answers">
+            {notes
+              .filter((answer) => answer.replyTo === note.id)
+              .map((answer) => (
+                <div key={answer.id}>{message(answer)}</div>
+              ))}
+            {other?.kind === 'answer' && other.to === note.id ? (
+              otherForm('Your answer', 'Add', ({ body, color }) => addNote(id, body, { replyTo: note.id, color }))
+            ) : (
+              <div className="row">
+                <button type="button" className="ghost small" onClick={() => setOther({ to: note.id, kind: 'answer', written: UNWRITTEN })}>
+                  Answer
+                </button>
+                <button type="button" className="ghost small" onClick={() => run(finishNote(note.id, !note.done))}>
+                  {note.done ? 'Open again' : 'Resolve'}
+                </button>
               </div>
-            ))}
-          {writing.answer === note.id ? (
-            <NoteForm label="Your answer" focus onAdd={async (body) => (await run(addNote(id, body, { replyTo: note.id }))) && (setWriting({}), true)} onCancel={() => setWriting({})} />
-          ) : (
-            <div className="row">
-              <button type="button" className="ghost small" onClick={() => setWriting({ answer: note.id })}>
-                Answer
-              </button>
-              <button type="button" className="ghost small" onClick={() => run(finishNote(note.id, !note.done))}>
-                {note.done ? 'Open again' : 'Resolve'}
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </article>
       ))}
-      {!threads.length && <p className="empty">No comments yet. Select some words in the text and press Comment, or write about the whole CV here.</p>}
+      {!threads.length && <p className="empty">No comments yet. Select some words in the text to comment on them, or write about the whole CV here.</p>}
       {settled > 0 && (
         <button type="button" className="ghost small" aria-pressed={resolved} onClick={() => setResolved(!resolved)}>
           {resolved ? 'Hide' : 'Show'} the {settled} resolved

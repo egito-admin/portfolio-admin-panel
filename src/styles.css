@@ -756,12 +756,45 @@ main:has(> .analytics) { padding: 0; }
 .cv-checks .warn .cv-check-mark { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
 .cv-checks .block .cv-check-mark { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
 .note-form { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0.2rem 0 0.7rem; }
-.note-form textarea, .note-form input { flex: 1; width: auto; }
-.cv-note { margin: 0.5rem 0; padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--raised); }
-.cv-note.done { opacity: 0.6; }
-.cv-note p { margin: 0.2rem 0 0.3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cv-note small { color: var(--muted); }
-.cv-answer { margin: 0.4rem 0 0.4rem 0.6rem; padding-left: 0.6rem; border-left: 2px solid var(--line); }
+.note-form input { flex: 1; width: auto; }
+.cv-note-form { margin: 0.4rem 0 0.8rem; }
+.cv-note-form textarea { display: block; width: 100%; }
+.cv-note-form .row { justify-content: flex-end; margin-top: 0.4rem; }
+.cv-note-form .swatches { margin-right: auto; }
+.cv-thread { margin: 0.7rem 0; border-radius: 10px; }
+.cv-thread.done { opacity: 0.6; }
+.cv-thread.active { outline: 2px solid var(--warn); outline-offset: 3px; }
+/* The border is the author's color, and the background the comment's own, when it has one. */
+.cv-note { padding: 0.45rem 0.7rem; border: 2px solid var(--line); border-radius: 8px; background: var(--raised); }
+.cv-note header { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: baseline; }
+.cv-note header .row { gap: 0.2rem; margin-left: auto; }
+.cv-note p { margin: 0.2rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-note :is(small, .cv-quote, .ghost) { color: color-mix(in srgb, var(--text) 75%, transparent); }
+.cv-answers { display: grid; gap: 0.4rem; margin: 0.4rem 0 0 1rem; }
+.swatches { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; }
+.swatches button, .person-color { --size: 1.4rem; width: var(--size); min-width: 0; height: var(--size); min-height: 0; padding: 0; }
+.swatches button { border: 1px solid rgb(255 255 255 / 0.25); border-radius: 999px; }
+.swatches button[aria-pressed='true'] { outline: 2px solid var(--text); outline-offset: 1px; }
+/* A line across it, for no color. */
+.swatches .none { background: linear-gradient(to top right, var(--raised) 46%, var(--muted) 46% 54%, var(--raised) 54%); }
+@media (max-width: 899px) { .swatches button, button.person-color { --size: 1.75rem; } }
+.person { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.person-color { border: 0; border-radius: 999px; }
+button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+.words { margin: 1.1rem 0; }
+.words h3 { margin: 0; }
+.words .hint { margin: 0.2rem 0 0.5rem; }
+.words ul { display: flex; flex-wrap: wrap; gap: 0.35rem; max-height: 30vh; margin: 0.5rem 0; padding: 0; overflow: auto; list-style: none; }
+.words > input { width: 100%; }
+.word { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); }
+.word button { min-width: 0; min-height: 0; border: 0; background: none; overflow-wrap: anywhere; }
+.word button:first-child { padding: 0.2em 0 0.2em 0.8em; text-align: left; }
+.word .word-remove { padding: 0.2em 0.65em 0.2em 0.4em; color: var(--muted); font-size: 0.8em; }
+.word .word-remove:is(:hover, :focus-visible) { color: var(--danger); }
+.word:hover { border-color: var(--accent); }
+@media (hover: hover) { .word:not(:hover, :focus-within) .word-remove { opacity: 0; } }
+.word.editing { border-color: var(--accent); }
+.word.editing input { width: auto; max-width: 100%; padding: 0.2em 0.8em; border: 0; border-radius: inherit; background: none; }
 .cv-editor.narrow .cv-notices { margin: 0; }
 .cv-editor.narrow .editor-tabs { gap: 0.3rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .cv-editor.narrow .editor-tabs button { flex: 1 0 auto; padding: 0 0.6rem; font-size: 0.85rem; white-space: nowrap; }
@@ -795,7 +828,7 @@ main:has(> .analytics) { padding: 0; }
 .cv-files .row { flex-wrap: wrap; }
 .cv-file-text { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 14px; }
 .cv-quote { display: block; width: 100%; margin: 0 0 0.4rem; padding: 0.1rem 0 0.1rem 0.6rem; border: 0; border-left: 3px solid var(--warn); border-radius: 0; background: none; color: var(--muted); font-size: 0.9em; text-align: left; overflow-wrap: anywhere; }
-.cv-note.active { outline: 2px solid var(--warn); }
+blockquote.cv-quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 .cv-comment { background: rgb(255 213 77 / 0.16); border-bottom: 1px solid rgb(255 213 77 / 0.7); }
 .cv-comment.active { background: rgb(255 213 77 / 0.36); }
 .cm-tooltip.cv-comment-offer { border: 0; background: none; }
@@ -812,9 +845,12 @@ main:has(> .analytics) { padding: 0; }
 .cv-caret > span { position: absolute; z-index: 5; bottom: 100%; left: -2px; padding: 0 0.4em; border-radius: 4px 4px 4px 0; background: var(--who); color: #111; font: 600 11px/1.5 system-ui, sans-serif; white-space: nowrap; pointer-events: none; animation: cv-name 3s forwards; }
 .cm-line:first-child .cv-caret > span { top: 100%; bottom: auto; border-radius: 0 4px 4px 4px; }
 @keyframes cv-name { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
-.cv-help { max-width: 24rem; padding: 0.4rem 0.6rem; }
+.cv-help { max-width: min(40rem, 90vw); border: 1px solid var(--line); padding: 0.4rem 0.6rem; }
 .cv-help p { margin: 0 0 0.2rem; }
 .cv-help small { color: var(--muted); }
+.cv-help header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.cv-help header button { flex: none; padding: 0.2em 0.65em; font-size: 0.85em; }
+.cv-help pre { max-height: 16rem; margin: 0.4rem 0 0; overflow: auto; font: 12.5px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv-text .cm-panels { border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .cv-text .cm-search { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; padding: 0.4rem 2rem 0.4rem 0.5rem; font-size: 0.9rem; }
 .cv-text .cm-search br { flex-basis: 100%; }

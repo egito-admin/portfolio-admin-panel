@@ -6,11 +6,12 @@ import { blocks, checkCv, entriesOf, warns, type Rules } from '../src/cv/checks.
 import { categoryOfFile, inOrder, isIn, libraryFiles, matches, nameOfFile, pathName, readTags, siteIsBehind } from '../src/cv/library.ts';
 import { pathProblem, useOf, type CvFile } from '../src/cv/files.ts';
 import { applyFix, guess, helped } from '../src/cv/fixes.ts';
-import { definitions } from '../src/cv/functions.ts';
+import { definitionOf, definitions } from '../src/cv/functions.ts';
 import { callAt } from '../src/cv/language.ts';
 import type { DrawnPage } from '../src/cv/page.ts';
 import { BLANK, BLOCKS, blocksFor, blockText, countWords, findInSource, isLayoutText, outlineOf, placeBlock, placeBullet, readStamp, shownOf, stamp } from '../src/cv/source.ts';
 import { cvTemplates, startFrom, untar } from '../src/cv/universe.ts';
+import { addWords, removeWord, renameWord, wordsIn } from '../src/cv/words.ts';
 import { fileNames, zip } from '../src/cv/zip.ts';
 
 const TEXT = `#import "layout.typ": *
@@ -346,5 +347,47 @@ describe('putting a CV on the site', () => {
     await putCv(at, 'writer', new Blob());
     expect(at.saved).toEqual({ 'public/Roger_Egito_CV_Writer.pdf': 'pdf', 'src/config/cvs.json': { general: '/Roger_Egito_CV.pdf', writer: '/Roger_Egito_CV_Writer.pdf' } });
     expect(cvFile({}, 'general', 'General')).toBe('Roger_Egito_CV.pdf');
+  });
+});
+
+describe('the code that defines a name', () => {
+  const code = (source: string, name: string) => definitionOf(source, name)?.code;
+
+  test('is its whole #let, however many lines it takes', () => {
+    const layout = '#let small = 9pt\n#let entry(left, body) = item(6pt)[\n  *#left* (a smile :( and a "quote\n  #body\n]\n#let last(x) = {\n  // a } here\n  link("https://a.b/)", [#x])\n}\nWords';
+    expect(code(layout, 'small')).toBe('#let small = 9pt');
+    expect(code(layout, 'entry')).toBe('#let entry(left, body) = item(6pt)[\n  *#left* (a smile :( and a "quote\n  #body\n]');
+    expect(code(layout, 'last')).toBe('#let last(x) = {\n  // a } here\n  link("https://a.b/)", [#x])\n}');
+    expect(code(layout, 'body')).toBeUndefined();
+  });
+
+  test('has comments, escapes, and an end when a bracket is missing', () => {
+    expect(code('#let a = [\n  x \\] /* ] */ y // ]\n]\nz', 'a')).toBe('#let a = [\n  x \\] /* ] */ y // ]\n]');
+    expect(code('#let a = (1,\n2', 'a')).toBe('#let a = (1,\n2');
+    expect(code('#let a = 1 // the end', 'a')).toBe('#let a = 1 // the end');
+    expect(code('#let a = 1 /* no end', 'a')).toBe('#let a = 1 /* no end');
+  });
+
+  test('says where the name is, and the last one counts', () => {
+    const source = '#let a = 1\n#let a-b = 2\n#let a = 3';
+    const found = definitionOf(source, 'a')!;
+    expect(found.code).toBe('#let a = 3');
+    expect(source.slice(0, found.from)).toBe('#let a = 1\n#let a-b = 2\n#let ');
+    expect(source.slice(found.from, found.to)).toBe('a');
+  });
+});
+
+describe('the words to avoid', () => {
+  test('are added once, whatever their capitals', () => {
+    expect(addWords(['  Moon   Farm ', 'moon farm', ''])(['Sun'])).toEqual(['Sun', 'Moon Farm']);
+    expect(wordsIn('- One\r\n* two words\n\nthree\none')).toEqual(['One', 'two words', 'three']);
+  });
+
+  test('change in their place, and go when emptied', () => {
+    expect(renameWord('b', 'B 2')(['a', 'b', 'c'])).toEqual(['a', 'B 2', 'c']);
+    expect(renameWord('b', 'B')(['a', 'b'])).toEqual(['a', 'B']);
+    expect(renameWord('b', 'A')(['a', 'b', 'c'])).toEqual(['A', 'c']);
+    expect(renameWord('b', ' ')(['a', 'b'])).toEqual(['a']);
+    expect(removeWord('B')(['a', 'b'])).toEqual(['a']);
   });
 });

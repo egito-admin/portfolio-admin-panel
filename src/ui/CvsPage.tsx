@@ -14,11 +14,12 @@ import { useStored } from '../cv/useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import { useConfirm } from './Confirm.tsx';
 import { CategoriesForm } from './CvCategories.tsx';
-import { CvDetails, FolderForm, NewCv, PARTS, WordsToAvoid, type DetailsPart } from './CvDetails.tsx';
+import { CvDetails, FolderForm, NewCv, PARTS, type DetailsPart } from './CvDetails.tsx';
 import { CvList, CategoryIcon } from './CvList.tsx';
 import { useHistory } from './History.tsx';
 import { Menu, pointOf, type MenuItem, type Point } from './Menu.tsx';
 import { BarActions } from './TopBar.tsx';
+import { WordsToAvoid } from './WordsToAvoid.tsx';
 
 const KINDS = { cv: 'CVs', layout: 'Layouts' } as const;
 

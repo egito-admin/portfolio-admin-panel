@@ -4,10 +4,13 @@
  * that (portfolio_set_role), so the choices here only hide what would be refused.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { loadMembers, loadRequests, setRole, type AccessRequest, type Member } from '../api.ts';
+import { loadRequests, setRole, type AccessRequest, type Member } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { readPeople, usePeople } from '../people.ts';
 import { useConfirm } from './Confirm.tsx';
 import { ROLES, type Role } from '../content/paths.ts';
+import { Popover } from './Popover.tsx';
+import { PersonColors } from './Swatches.tsx';
 
 const RANK: Record<Role, number> = { owner: 4, admin: 3, moderator: 2, editor: 1 };
 const LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', editor: 'Editor' };
@@ -15,14 +18,14 @@ const LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator:
 export function PeoplePage() {
   const [confirmDialog, confirm] = useConfirm();
   const { role: mine, session } = useAuth();
-  const [members, setMembers] = useState<Member[]>([]);
+  const members = usePeople();
+  const [coloring, setColoring] = useState<{ member: string; anchor: DOMRect } | null>(null);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [nextMembers, nextRequests] = await Promise.all([loadMembers(), loadRequests()]);
-      setMembers(nextMembers);
+      const [, nextRequests] = await Promise.all([readPeople(), loadRequests()]);
       setRequests(nextRequests);
       setError(null);
     } catch (failure) {
@@ -33,6 +36,9 @@ export function PeoplePage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const closeColors = useCallback(() => setColoring(null), []);
+  const colored = members.find((member) => member.userId === coloring?.member);
 
   if (!mine) return null;
   const below = ROLES.filter((role) => RANK[role] < RANK[mine]);
@@ -80,10 +86,12 @@ export function PeoplePage() {
         <h2>Members</h2>
         <ul className="plain-list">
           {members.map((member) => {
-            const manageable = RANK[member.role] < RANK[mine] && member.userId !== session?.user.id;
+            const isMe = member.userId === session?.user.id;
+            const manageable = RANK[member.role] < RANK[mine] && !isMe;
             return (
               <li key={member.userId}>
-                <span>
+                <span className="person">
+                  <ColorDot member={member} canChange={manageable || isMe} onOpen={(anchor) => setColoring({ member: member.userId, anchor })} />
                   <strong>{member.displayName || member.email}</strong> <small>{member.email}</small>
                 </span>
                 {manageable ? (
@@ -110,6 +118,17 @@ export function PeoplePage() {
           })}
         </ul>
       </section>
+      {colored && (
+        <Popover title={`${colored.displayName || colored.email}'s color`} anchor={coloring!.anchor} onClose={closeColors}>
+          <PersonColors member={colored} people={members} />
+        </Popover>
+      )}
     </div>
   );
+}
+
+/** Someone's color, which opens the others when it can be changed. */
+function ColorDot({ member, canChange, onOpen }: { member: Member; canChange: boolean; onOpen: (anchor: DOMRect) => void }) {
+  if (!canChange) return <span className="person-color" style={{ background: member.color }} />;
+  return <button type="button" className="person-color" style={{ background: member.color }} title="Change this color" aria-label={`Change ${member.displayName || member.email}'s color`} onClick={(event) => onOpen(event.currentTarget.getBoundingClientRect())} />;
 }

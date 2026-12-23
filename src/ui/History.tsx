@@ -22,6 +22,7 @@ import { filesOf, firstPart, historyPath, inPart, rawUrl, versionSide, type Part
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, pagePath, roleFor } from '../content/paths.ts';
 import { ago, byMonth, versionTime } from '../content/time.ts';
+import { usePeople } from '../people.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
 import { GameCompare, isSettingsView, SettingsCompare } from './Compare.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -92,9 +93,9 @@ export function HistoryButton({ slug = null, cv = null }: { slug?: string | null
   );
 }
 
-/** A color for each author's dot, the same every time, as Docs gives each editor one. */
+/** For an author who isn't a member of the panel, the same color every time. */
 const AUTHOR_COLORS = ['#26a69a', '#9575cd', '#ffa726', '#4fc3f7', '#f06292', '#9ccc65'];
-function authorColor(name: string) {
+function strangerColor(name: string) {
   let hash = 0;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return AUTHOR_COLORS[hash % AUTHOR_COLORS.length];
@@ -130,17 +131,22 @@ export function HistoryMonths<T extends { date: string }>({ entries, children }:
   ));
 }
 
+interface Author {
+  name: string;
+  color: string;
+}
+
 /** What the drawer says about a version: when, what, and who. */
-export function HistoryText({ date, current, message, authors }: { date: string; current: boolean; message?: string; authors: string[] }) {
+export function HistoryText({ date, current, message, authors }: { date: string; current: boolean; message?: string; authors: Author[] }) {
   return (
     <>
       <strong>{versionTime(date)}</strong>
       {current && <em>Current version</em>}
       {message && <span className="history-message">{message}</span>}
-      {authors.map((author) => (
-        <span key={author} className="history-author">
-          <span className="history-dot" style={{ background: authorColor(author) }} />
-          {author}
+      {authors.map(({ name, color }) => (
+        <span key={name} className="history-author">
+          <span className="history-dot" style={{ background: color }} />
+          {name}
         </span>
       ))}
     </>
@@ -164,6 +170,7 @@ export function CompareModes<Mode extends string>({ label, modes, value, onChang
 export function HistoryDrawer({ hash }: { hash: string }) {
   const ws = useWorkspace();
   const history = useHistory();
+  const people = usePeople();
   const { slug, setEntries } = history;
   const [list, setList] = useState<History | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -211,7 +218,7 @@ export function HistoryDrawer({ hash }: { hash: string }) {
             const open = expanded === entry.sha;
             const current = hash.startsWith(`/history/${entry.sha}/`);
             const first = slug ? ({ kind: 'game', slug } as const) : firstPart(entry.touched);
-            const body = <HistoryText date={entry.date} current={entry === list.entries[0]} message={entry.message.split('\n')[0]} authors={[entry.author]} />;
+            const body = <HistoryText date={entry.date} current={entry === list.entries[0]} message={entry.message.split('\n')[0]} authors={[{ name: entry.author, color: people.find((member) => member.displayName === entry.author)?.color ?? strangerColor(entry.author) }]} />;
             return (
               <li key={entry.sha} className={current ? 'current' : ''}>
                 <div className="history-row">

@@ -100,6 +100,12 @@ page is drawn whole unless a zoom is picked.
   (`cv_pull`). Nothing is ever written over. Edits, comments and cursors are announced on a
   private Realtime channel per CV (`src/cv/channel.ts`). Without it, saving still works and the
   editor asks for news every few seconds.
+- **What a name does:** the pointer over a name of the layout shows the code that defines it, with a
+  button that opens the layout there (`definitionOf` in `src/cv/functions.ts`). Typst's own
+  functions show what they're for.
+- **Comments:** while the Comments tab is open, a new comment is about whatever is selected in the
+  text. Its border has its author's color, which each person picks in the account menu, and its
+  background the color they gave it (`src/content/colors.ts`).
 - **Files and packages:** a CV can use its own pictures, fonts, data and `.typ` files, kept in
   private storage, and community packages, which come straight from `packages.typst.org`. A new
   CV can start from one of the community's CV templates.
@@ -113,7 +119,7 @@ page is drawn whole unless a zoom is picked.
   they look for are in the database, since this code is public, and are edited with "Words to
   avoid" on the CVs page or in a CV's Checks tab.
 - **Leaving the panel:** "Put on the site" saves the PDF as a change like any other upload.
-  "Mark as sent" freezes the CV with its layout, files and packages, and keeps the PDF.
+  "Lock as sent" freezes the CV with its layout, files and packages, and keeps the PDF.
 - **Fonts:** Latin Modern, in `src/cv/fonts` with its license. A template that needs another font
   has to get it uploaded in the CV's Files.
 

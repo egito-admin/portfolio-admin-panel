@@ -22,7 +22,7 @@ import { CvComparePage, CvHistoryDrawer } from './ui/CvHistory.tsx';
 import { CvSidebar, CvSidebarProvider, useCvSidebar, useSidebarWidth } from './ui/CvSidebar.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { cardRoute } from './content/cardRoute.ts';
-import { cvCompareRoute, cvHistoryRoute, historyRoute } from './content/history.ts';
+import { cvCompareRoute, cvHistoryRoute, cvRoute, historyRoute } from './content/history.ts';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
@@ -126,7 +126,7 @@ function Shell() {
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
-  const cv = atLeast(role, 'admin') ? /^\/cvs\/([0-9a-f-]{36})$/.exec(hash)?.[1] : undefined;
+  const cv = atLeast(role, 'admin') ? cvRoute(hash) : null;
   const compared = atLeast(role, 'admin') ? cvHistoryRoute(hash) : null;
   const pair = atLeast(role, 'admin') ? cvCompareRoute(hash) : null;
   const version = historyRoute(hash);
@@ -139,7 +139,7 @@ function Shell() {
   if (ws.loading && !ws.content) page = <p className="empty">Reading the site…</p>;
   else if (ws.error && !ws.content) page = <p className="error">{ws.error}</p>;
   else if (game) page = <GameEditor key={game} slug={game} />;
-  else if (cv) page = <CvEditor id={cv} />;
+  else if (cv) page = <CvEditor {...cv} />;
   else if (compared) page = <CvComparePage key={hash} {...compared} />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
@@ -166,7 +166,7 @@ function Shell() {
   // And the list of CVs on the left of an open CV and of a comparison.
   const cvs = useCvSidebar();
   const sidebarWidth = useSidebarWidth();
-  const openCv = cv ?? compared?.id ?? pair?.id;
+  const openCv = cv?.id ?? compared?.id ?? pair?.id;
   const sidebar = openCv !== undefined && cvs.open && ws.content && <CvSidebar id={openCv} other={pair?.other ?? null} />;
   const shell = `shell${drawer ? ' history-open' : ''}${sidebar ? ' cvs-open' : ''}`;
 

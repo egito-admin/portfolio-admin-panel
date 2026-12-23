@@ -43,10 +43,10 @@ function useVersions(id: string) {
   return { ...library, cv, versions, reload, error: error ?? library.error, canEdit: cv !== undefined && cv.frozenAt === null && cv.status !== 'trashed' };
 }
 
-const approved = (day: string) => `Approved by the studio on ${new Date(`${day}T00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
+const approved = (day: string) => `Approved by Ludomancer on ${new Date(`${day}T00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
 
 export function CvHistoryDrawer({ id, hash }: { id: string; hash: string }) {
-  const { cv, documents, versions, error, reload, canEdit, nameOf } = useVersions(id);
+  const { cv, documents, versions, error, reload, canEdit, nameOf, colorOf } = useVersions(id);
   const [naming, setNaming] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const original = documents?.find((item) => item.id === cv?.copiedFrom);
@@ -89,7 +89,7 @@ export function CvHistoryDrawer({ id, hash }: { id: string; hash: string }) {
                 <div className="history-row">
                   <span className="history-chevron" />
                   <a className="history-entry" href={`#${path}`}>
-                    <HistoryText date={item.date} current={item.id === versions[0]!.id} message={[item.label, item.approvedOn && approved(item.approvedOn)].filter(Boolean).join(' · ')} authors={[...new Set(item.authors.map(nameOf))]} />
+                    <HistoryText date={item.date} current={item.id === versions[0]!.id} message={[item.label, item.approvedOn && approved(item.approvedOn)].filter(Boolean).join(' · ')} authors={[...new Set(item.authors)].map((author) => ({ name: nameOf(author), color: colorOf(author) }))} />
                   </a>
                 </div>
               </li>

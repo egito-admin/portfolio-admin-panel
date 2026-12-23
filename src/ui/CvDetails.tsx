@@ -1,7 +1,6 @@
-/** The forms of the CV library: a CV's details, a new one, a folder, and the words the checks look for. */
+/** The forms of the CV library: a CV's details, a new one and a folder. */
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { changeCv, copyCv, createCv, putFile, saveFolder, saveRules, type Category, type CvDocument, type Folder } from '../cv/api.ts';
-import type { Rules } from '../cv/checks.ts';
+import { changeCv, copyCv, createCv, putFile, saveFolder, type Category, type CvDocument, type Folder } from '../cv/api.ts';
 import { byWhom, pathName, pathOf, readTags } from '../cv/library.ts';
 import { BLANK } from '../cv/source.ts';
 import { loadTemplates, openTemplate, type Template } from '../cv/universe.ts';
@@ -286,37 +285,6 @@ export function NewCv({ documents, folders, categories, openFolder, openCategory
       </label>
       {from === COMMUNITY && <Templates chosen={community} onChoose={setCommunity} />}
       {!source && from !== COMMUNITY && <LayoutField layouts={layouts} value={layoutId} onChange={setLayoutId} />}
-    </FormModal>
-  );
-}
-
-const lines = (text: string) => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))];
-
-export function WordsToAvoid({ rules, onSaved, onClose }: { rules: Rules; onSaved: () => void; onClose: () => void }) {
-  const [never, setNever] = useState(rules.never.join('\n'));
-  const [studio, setStudio] = useState(rules.studio.join('\n'));
-  return (
-    <FormModal
-      title="Words to avoid"
-      action="Save"
-      onClose={onClose}
-      onSave={async () => {
-        await saveRules({ never: lines(never), studio: lines(studio) });
-        onSaved();
-      }}
-    >
-      <p>These lists catch a mistake before it reaches an employer. The panel looks for their words in every CV and shows what it finds in the CV's Checks tab.</p>
-      <p className="hint">One word or phrase per line. Only the Owner and Admins can see these lists.</p>
-      <label className="field">
-        <span>Never on any CV</span>
-        <small>For names that have to stay private, like a confidential client. A CV with one of these can't be put on the site or marked as sent until it's taken out.</small>
-        <textarea rows={6} value={never} onChange={(event) => setNever(event.target.value)} />
-      </label>
-      <label className="field">
-        <span>Not in what a CV says about Ludomancer</span>
-        <small>For words the studio's rules leave out. They're only looked for in the entries that mention Ludomancer, and they give a warning that you can go past.</small>
-        <textarea rows={6} value={studio} onChange={(event) => setStudio(event.target.value)} />
-      </label>
     </FormModal>
   );
 }

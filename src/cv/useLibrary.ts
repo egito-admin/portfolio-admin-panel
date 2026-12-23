@@ -4,8 +4,9 @@
  * documents named with `follow`, since a CV that's open brings its own.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { loadMembers } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { NOBODY_COLOR } from '../content/colors.ts';
+import { readPeople, usePeople } from '../people.ts';
 import { loadCategories, loadCv, loadCvs, loadFolders, loadRules, type Category, type CvDocument, type Folder } from './api.ts';
 import { enter, type Seat } from './channel.ts';
 import type { Rules } from './checks.ts';
@@ -20,10 +21,12 @@ export function useLibrary() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [rules, setRules] = useState<Rules>({ never: [], studio: [] });
-  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const people = usePeople();
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
+    // Someone may have changed their color. Without the list, only names and colors are missing.
+    readPeople().catch(() => {});
     try {
       const [cvs, places, kinds, words] = await Promise.all([loadCvs(), loadFolders(), loadCategories(), loadRules()]);
       setDocuments(cvs);
@@ -38,10 +41,6 @@ export function useLibrary() {
 
   useEffect(() => {
     reload();
-    loadMembers().then(
-      (members) => setNames(new Map(members.map((member) => [member.userId, member.displayName || member.email || 'Someone']))),
-      () => {},
-    );
   }, [reload]);
 
   useEffect(() => {
@@ -81,6 +80,13 @@ export function useLibrary() {
   }, []);
 
   const me = session?.user.id;
-  const nameOf = useCallback((user: string | null) => (user === null ? 'Someone' : user === me ? 'You' : (names.get(user) ?? 'Someone')), [names, me]);
-  return { documents, folders, categories, rules, error, reload, follow, keep, nameOf, me };
+  const nameOf = useCallback(
+    (user: string | null) => {
+      const member = people.find((item) => item.userId === user);
+      return user !== null && user === me ? 'You' : member?.displayName || member?.email || 'Someone';
+    },
+    [people, me],
+  );
+  const colorOf = useCallback((user: string | null) => people.find((item) => item.userId === user)?.color ?? NOBODY_COLOR, [people]);
+  return { documents, folders, categories, rules, error, reload, follow, keep, nameOf, colorOf, me };
 }

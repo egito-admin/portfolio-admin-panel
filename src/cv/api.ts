@@ -4,10 +4,12 @@
  * the edits of everyone typing in it in order (live.ts).
  */
 import { ApiError } from '../api.ts';
+import type { NoteColor } from '../content/colors.ts';
 import { supabase } from '../supabase.ts';
 import type { Rules } from './checks.ts';
 import { filesAt, LARGEST, packagePath, together, type CvFile, type Source } from './files.ts';
 import { LiveText, type Missed, type Transport } from './live.ts';
+import type { WordsChange } from './words.ts';
 
 export type Status = 'active' | 'archived' | 'trashed';
 
@@ -84,6 +86,8 @@ export interface CvNote {
   createdAt: string;
   edited: boolean;
   done: boolean;
+  /** Its background, or null for the plain one. */
+  color: NoteColor | null;
 }
 
 const FILES = 'cv-files';
@@ -334,7 +338,7 @@ export async function loadNotes(id: string): Promise<{ version: number; notes: C
   const rows = (data?.notes ?? []) as Record<string, unknown>[];
   return {
     version: data?.version ?? 0,
-    notes: rows.map((row) => ({ id: row.id, replyTo: row.reply_to, body: row.body, quote: row.quote, from: row.from_pos ?? 0, to: row.to_pos ?? 0, author: row.author, createdAt: row.created_at, edited: row.edited_at !== null, done: row.done }) as CvNote),
+    notes: rows.map((row) => ({ id: row.id, replyTo: row.reply_to, body: row.body, quote: row.quote, from: row.from_pos ?? 0, to: row.to_pos ?? 0, author: row.author, createdAt: row.created_at, edited: row.edited_at !== null, done: row.done, color: row.color }) as CvNote),
   };
 }
 
@@ -346,14 +350,14 @@ export interface Place {
   quote: string;
 }
 
-export async function addNote(id: string, body: string, about: { replyTo?: string; place?: Place } = {}): Promise<void> {
-  const { replyTo = null, place } = about;
-  const { error } = await supabase.rpc('cv_add_note', { doc: id, body, reply_to: replyTo, ...(place && { base: place.version, from_pos: place.from, to_pos: place.to, quote: place.quote }) });
+export async function addNote(id: string, body: string, about: { replyTo?: string; place?: Place; color?: NoteColor | null } = {}): Promise<void> {
+  const { replyTo = null, place, color = null } = about;
+  const { error } = await supabase.rpc('cv_add_note', { doc: id, body, reply_to: replyTo, color, ...(place && { base: place.version, from_pos: place.from, to_pos: place.to, quote: place.quote }) });
   fail('Adding the comment', error);
 }
 
-export async function editNote(note: string, body: string): Promise<void> {
-  const { error } = await supabase.from('cv_notes').update({ body }).eq('id', note);
+export async function editNote(note: string, { body, color }: { body: string; color: NoteColor | null }): Promise<void> {
+  const { error } = await supabase.from('cv_notes').update({ body, color }).eq('id', note);
   fail('Changing the comment', error);
 }
 
@@ -402,19 +406,19 @@ export async function loadRules(): Promise<Rules> {
   return { never: words('never'), studio: words('studio') };
 }
 
-export async function saveRules(rules: Rules): Promise<void> {
-  for (const kind of ['never', 'studio'] as const) {
-    const { error } = await supabase.from('cv_rules').update({ words: rules[kind] }).eq('kind', kind);
-    fail("Saving the checks' words", error);
-  }
+/** Changes a list as it is now, which may have words someone else just added. */
+export async function changeRules(kind: keyof Rules, change: WordsChange): Promise<void> {
+  const words = change((await loadRules())[kind]);
+  const { error } = await supabase.from('cv_rules').update({ words }).eq('kind', kind);
+  fail("Saving the checks' words", error);
 }
 
 // ── PDFs that went somewhere ─────────────────────────────────────────────────────────
 
-/** Marks a CV as sent: from here on its text and its layout stay as they are now. */
+/** Locks a CV as sent: from here on its text and its layout stay as they are now. */
 export async function freezeCv(id: string, version: number, recipient: string): Promise<void> {
   const { error } = await supabase.rpc('cv_freeze', { doc: id, expected: version, recipient });
-  fail('Marking it as sent', error);
+  fail('Locking it as sent', error);
 }
 
 /** Keeps a PDF beside its CV. One already kept under this name stays as it is. */

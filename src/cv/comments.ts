@@ -89,8 +89,12 @@ const glyph = () => {
   return svg;
 };
 
-/** A faint symbol in the text's right margin, beside the words someone just selected, like Google Docs has. */
-const offer = (onComment: () => void) => {
+/**
+ * A faint symbol in the text's right margin, beside the words someone just selected, like
+ * Google Docs has. `onSelect` hears about each selection first, and true means a comment
+ * about it is already being written.
+ */
+const offer = (onComment: () => void, onSelect: () => boolean) => {
   const create = (view: EditorView): TooltipView => {
     const dom = document.createElement('div');
     dom.className = 'cv-comment-offer';
@@ -135,7 +139,7 @@ const offer = (onComment: () => void) => {
         if (!transactions.some((transaction) => transaction.isUserEvent('select') && !transaction.isUserEvent('select.search'))) return;
         timer = setTimeout(() => {
           const { empty, head } = view.state.selection.main;
-          if (!empty) view.dispatch({ effects: setOffer.of(head) });
+          if (!onSelect() && !empty) view.dispatch({ effects: setOffer.of(head) });
         }, STILL);
       },
       destroy: () => clearTimeout(timer),
@@ -145,9 +149,9 @@ const offer = (onComment: () => void) => {
 };
 
 /** `onOpen` gets the first comment of a line whose mark in the margin was clicked. */
-export const comments = (onOpen: (id: string) => void, onComment: () => void) => [
+export const comments = (onOpen: (id: string) => void, onComment: () => void, onSelect: () => boolean) => [
   field,
-  offer(onComment),
+  offer(onComment, onSelect),
   gutter({
     class: 'cv-comment-gutter',
     markers: (view) => {

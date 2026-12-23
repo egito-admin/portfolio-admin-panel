@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { comments } from '../cv/comments.ts';
 import { cursors } from '../cv/cursors.ts';
 import type { Fix } from '../cv/fixes.ts';
-import { typstEditing, type Named } from '../cv/language.ts';
+import { typstEditing, type Definition, type Named } from '../cv/language.ts';
 import { BLOCKS, blocksFor, blockText, outlineOf, placeBlock, placeBullet } from '../cv/source.ts';
 import type { SourceProblem } from '../cv/typst.ts';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor.tsx';
@@ -32,10 +32,14 @@ interface Props {
   fixes: Map<number, Fix[]>;
   /** What the CV and its layout define, for the autocomplete. */
   names: Named[];
+  /** The code that defines one of those names, for the help on hover. */
+  define: (name: string) => Definition | null;
   look: TextLook;
   onPointer: (line: number, position: number) => void;
   /** Starts a comment about what's selected. */
   onComment: () => void;
+  /** Hears about each selection once it stays still. True when a comment about it is being written. */
+  onSelect: () => boolean;
   onOpenComment: (id: string) => void;
   readOnly: boolean;
   /** A layout has no projects or jobs to add. */
@@ -52,16 +56,16 @@ const SEARCH = [
   EditorState.phrases.of({ next: '\u2193', previous: '\u2191', all: 'Select all', 'match case': 'Match case', regexp: 'Pattern', 'by word': 'Whole word', replace: 'Replace', 'replace all': 'Replace all', Replace: 'Replace with' }),
 ];
 
-export function CvText({ editor, value, onChange, live, problems, fixes, names, look, onPointer, onComment, onOpenComment, readOnly, isLayout }: Props) {
+export function CvText({ editor, value, onChange, live, problems, fixes, names, define, look, onPointer, onComment, onSelect, onOpenComment, readOnly, isLayout }: Props) {
   const [outline, setOutline] = useState<DOMRect | null>(null);
   const narrow = useNarrow();
   const code = () => editor.current!;
-  const latest = useRef({ names, onComment, onOpenComment });
-  latest.current = { names, onComment, onOpenComment };
+  const latest = useRef({ names, define, onComment, onSelect, onOpenComment });
+  latest.current = { names, define, onComment, onSelect, onOpenComment };
 
   // Made once, like the editor itself.
   const [looks] = useState(() => new Compartment());
-  const [extensions] = useState(() => [live, cursors, comments((id) => latest.current.onOpenComment(id), () => latest.current.onComment()), typstEditing(() => latest.current.names), SEARCH, looks.of(textLook(look))]);
+  const [extensions] = useState(() => [live, cursors, comments((id) => latest.current.onOpenComment(id), () => latest.current.onComment(), () => latest.current.onSelect()), typstEditing(() => latest.current.names, (name) => latest.current.define(name)), SEARCH, looks.of(textLook(look))]);
   const { size, spelling } = look;
   useEffect(() => {
     editor.current?.view()?.dispatch({ effects: looks.reconfigure(textLook({ size, spelling })) });

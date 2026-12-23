@@ -7,7 +7,7 @@ import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { pullCv, pushCv, type CvDocument } from './api.ts';
 import { enter, TAB, type Seat } from './channel.ts';
-import { colorOf, keepCursors, setCursor } from './cursors.ts';
+import { keepCursors, setCursor } from './cursors.ts';
 import { LiveText, type Announced } from './live.ts';
 
 /** How often to ask what's new with the channel down, and how often to make sure with it up. */
@@ -39,15 +39,15 @@ function finish(live: LiveText) {
 }
 const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 
-export function useLive({ cv, me, nameOf, view, onNotes }: { cv: CvDocument; me: string | undefined; nameOf: (user: string | null) => string; view: () => EditorView | null; onNotes: () => void }) {
+export function useLive({ cv, me, nameOf, colorOf, view, onNotes }: { cv: CvDocument; me: string | undefined; nameOf: (user: string | null) => string; colorOf: (user: string | null) => string; view: () => EditorView | null; onNotes: () => void }) {
   const [live] = useState(() => new LiveText({ content: cv.content, version: cv.version, transport: { push: (...edit) => pushCv(cv.id, ...edit), pull: (base) => pullCv(cv.id, base) } }));
   const status = useSyncExternalStore(live.subscribe, live.status);
   const [text, setText] = useState(cv.content);
   const [tabs, setTabs] = useState<Map<string, string>>(new Map());
   const [up, setUp] = useState(true);
   const seat = useRef<Seat | null>(null);
-  const latest = useRef({ nameOf, onNotes, view });
-  latest.current = { nameOf, onNotes, view };
+  const latest = useRef({ nameOf, colorOf, onNotes, view });
+  latest.current = { nameOf, colorOf, onNotes, view };
 
   useEffect(() => {
     if (!me) return;
@@ -61,7 +61,7 @@ export function useLive({ cv, me, nameOf, view, onNotes }: { cv: CvDocument; me:
       const [anchor, head] = cursor.anchor <= cursor.head ? [place.from, place.to] : [place.to, place.from];
       early.delete(cursor.tab);
       const name = cursor.user === me ? 'You, in another tab' : latest.current.nameOf(cursor.user);
-      editor.dispatch({ effects: setCursor.of({ tab: cursor.tab, name, color: colorOf(cursor.user), anchor, head, move: ++moves }) });
+      editor.dispatch({ effects: setCursor.of({ tab: cursor.tab, name, color: latest.current.colorOf(cursor.user), anchor, head, move: ++moves }) });
     };
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -139,7 +139,7 @@ export function useLive({ cv, me, nameOf, view, onNotes }: { cv: CvDocument; me:
 
   const peers = useMemo(
     () => [...tabs].map(([tab, user]): Peer => ({ tab, user, name: user === me ? 'You, in another tab' : nameOf(user), color: colorOf(user) })),
-    [tabs, me, nameOf],
+    [tabs, me, nameOf, colorOf],
   );
   return { live, text, setText, ...status, peers, up };
 }

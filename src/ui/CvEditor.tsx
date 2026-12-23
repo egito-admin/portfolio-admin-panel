@@ -9,14 +9,16 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { cvPath } from '../content/history.ts';
 import { addNote, keptPdf, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
 import { blocks, checkCv, warns, type Check } from '../cv/checks.ts';
 import { draftOf, markAt, markOf, setActiveMark, setDraft, setMarks } from '../cv/comments.ts';
 import { cursorOf } from '../cv/cursors.ts';
 import { download, PDF_NAME } from '../cv/download.ts';
 import { filesAt, together, type Source } from '../cv/files.ts';
-import { definitions } from '../cv/functions.ts';
+import { definitionOf, definitions } from '../cv/functions.ts';
 import { pageImages, toPng } from '../cv/images.ts';
+import type { Definition } from '../cv/language.ts';
 import { countWords, findInSource, shownOf, stamp } from '../cv/source.ts';
 import { buildPdf, inFile } from '../cv/typst.ts';
 import { useDrawing } from '../cv/useDrawing.ts';
@@ -27,9 +29,9 @@ import { useLive, type Peer } from '../cv/useLive.ts';
 import { useStored } from '../cv/useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
-import { CvDetails, WordsToAvoid } from './CvDetails.tsx';
+import { CvDetails } from './CvDetails.tsx';
 import { CvFiles } from './CvFiles.tsx';
-import { CvNotes, useNotes } from './CvNotes.tsx';
+import { CvNotes, UNWRITTEN, useNotes, type Written } from './CvNotes.tsx';
 import { CvPage, type CvPageHandle } from './CvPage.tsx';
 import { CvSidebarButton, useCvSidebar } from './CvSidebar.tsx';
 import { MarkSent, PutOnSite } from './CvSend.tsx';
@@ -39,6 +41,7 @@ import { HistoryButton, useHistory } from './History.tsx';
 import { Popover } from './Popover.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
+import { WordsToAvoid } from './WordsToAvoid.tsx';
 
 type View = 'text' | 'page' | 'checks' | 'comments' | 'files';
 /** The whole CV in its box, or that many times the box's width. */
@@ -51,7 +54,8 @@ const percent = (share: number) => `${share * 100}%`;
 
 type Library = ReturnType<typeof useLibrary>;
 
-export function CvEditor({ id }: { id: string }) {
+/** `at` is a name whose definition is shown when it opens. */
+export function CvEditor({ id, at }: { id: string; at: string | null }) {
   const library = useLibrary();
   const cv = library.documents?.find((item) => item.id === id);
   if (!library.documents) return library.error ? <p className="error">{library.error}</p> : <p className="empty">Opening…</p>;
@@ -63,11 +67,11 @@ export function CvEditor({ id }: { id: string }) {
     );
   }
   // Opened anew once it's sent or restored, since that changes what can be done with it.
-  return <Editing key={`${cv.id}-${cv.frozenAt}-${cv.status === 'trashed'}`} cv={cv} documents={library.documents} library={library} />;
+  return <Editing key={`${cv.id}-${cv.frozenAt}-${cv.status === 'trashed'}`} cv={cv} at={at} documents={library.documents} library={library} />;
 }
 
-function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocument[]; library: Library }) {
-  const { folders, categories, rules, reload, follow, keep, nameOf, me } = library;
+function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | null; documents: CvDocument[]; library: Library }) {
+  const { folders, categories, rules, reload, follow, keep, nameOf, colorOf, me } = library;
   const isLayout = cv.kind === 'layout';
   const category = categories.find((item) => item.id === cv.categoryId);
   const categoryName = category ? `${category.name} CV` : 'CV';
@@ -76,7 +80,7 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
   const page = useRef<CvPageHandle>(null);
   const code = useCallback(() => editor.current?.view() ?? null, []);
   const notes = useNotes(cv.id);
-  const doc = useLive({ cv, me, nameOf, view: code, onNotes: notes.reload });
+  const doc = useLive({ cv, me, nameOf, colorOf, view: code, onNotes: notes.reload });
   const { live } = doc;
   useEffect(() => () => keep(cv.id, live.saved), [keep, cv.id, live]);
 
@@ -164,6 +168,8 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
   // ── comments ──
   const [active, setActive] = useState<string | null>(null);
   const [draft, setDraftWords] = useState<string | null>(null);
+  const [written, setWritten] = useState<Written>(UNWRITTEN);
+  const noteBox = useRef<HTMLTextAreaElement>(null);
   const { notes: allNotes, version: notesVersion } = notes;
   // The comments' places are for one version of the text, which may still be on its way here.
   const arrived = notesVersion <= doc.version;
@@ -183,16 +189,38 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
     code()?.dispatch({ effects: setDraft.of(null) });
     setDraftWords(null);
   };
-  const startComment = () => {
+  /** Makes the comment being written one about what's selected, if anything is. */
+  const aboutSelection = () => {
     const { state } = code()!;
     const { from, to } = state.selection.main;
-    code()!.dispatch({ effects: setDraft.of(from < to ? { from, to } : null) });
-    setDraftWords(from < to ? state.sliceDoc(from, to) : null);
+    if (from === to) return dropDraft();
+    code()!.dispatch({ effects: setDraft.of({ from, to }) });
+    setDraftWords(state.sliceDoc(from, to));
+  };
+  const startComment = () => {
+    aboutSelection();
     if (show === 'text') setShow('both');
     setView('comments');
+    // Once its tab is on the screen.
+    requestAnimationFrame(() => requestAnimationFrame(() => noteBox.current?.focus()));
   };
-  const addComment = async (body: string) => {
-    if (draft === null) return addNote(cv.id, body);
+  const openTab = (next: View) => {
+    if (next === 'comments' && view !== 'comments' && !code()!.state.selection.main.empty) aboutSelection();
+    setView(next);
+  };
+  const commentsShown = side === 'comments' && (narrow || show === 'both');
+  /** With the comments open, what's selected is what a new one is about. */
+  const onSelect = () => {
+    if (!commentsShown) return false;
+    // A click in the text, on the way to something else, doesn't change what's already written about some words.
+    if (!code()!.state.selection.main.empty || !written.body.trim()) aboutSelection();
+    return true;
+  };
+  const addComment = async ({ body, color }: Written) => {
+    if (draft === null) {
+      await addNote(cv.id, body, { color });
+      return setWritten(UNWRITTEN);
+    }
     // Its place is told in a version everyone has, so what's typed here goes out first.
     do await live.flush();
     while (live.status().pending);
@@ -200,7 +228,8 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
     if (!range || range.from === range.to) throw new Error("The words you selected aren't in the text anymore. Select others, or comment on the whole CV.");
     // Never half of an emoji.
     const quote = code()!.state.sliceDoc(range.from, range.to).slice(0, 500).replace(/[\ud800-\udbff]$/, '');
-    await addNote(cv.id, body, { place: { version: live.version, ...range, quote } });
+    await addNote(cv.id, body, { place: { version: live.version, ...range, quote }, color });
+    setWritten(UNWRITTEN);
     dropDraft();
   };
 
@@ -213,6 +242,23 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
     },
     [narrow, show, setShow],
   );
+
+  // ── what the CV and its layout define ──
+  const layoutText = cv.frozenAt ? (sent?.layout ?? null) : otherText;
+  const define = (name: string): Definition | null => {
+    const here = definitionOf(doc.text, name);
+    if (here) return { code: here.code, where: isLayout ? 'Defined in this layout' : 'Defined in this CV', goLabel: 'Go to it', go: () => goTo((text) => text.select(here.from, here.to)) };
+    const there = !isLayout && layoutDoc && layoutText !== null && definitionOf(layoutText, name);
+    return there ? { code: there.code, where: `From the layout ${layoutDoc.name}`, goLabel: 'Open it in the layout', go: () => void (window.location.hash = cvPath(layoutDoc.id, name)) } : null;
+  };
+  useEffect(() => {
+    if (at === null) return;
+    const place = definitionOf(live.text, at);
+    if (place) goTo((text) => (text.select(place.from, place.to), text.focus()));
+    else setNotice(`${at} isn't defined here anymore.`);
+    // Only when it's asked for, not when the window's size changes how to get there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, live]);
 
   const onPick = (words: string, nth: number) => {
     setNotice(null);
@@ -360,10 +406,10 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
       </button>
       {!isLayout && canEdit && (
         <>
-          <button type="button" onClick={() => open('sent')}>
-            Mark as sent
+          <button type="button" title="For a CV you already sent to a company: it writes down who got it, and keeps it exactly as they have it" onClick={() => open('sent')}>
+            Lock as sent
           </button>
-          <button type="button" className="primary" onClick={() => open('site')}>
+          <button type="button" className="primary" title="Makes this the CV people download from the portfolio, once it's published" onClick={() => open('site')}>
             Put on the site
           </button>
         </>
@@ -471,8 +517,8 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
           {saveState}
           <span className="bar-end">
             {peers}
-            <button type="button" aria-haspopup="dialog" onClick={(event) => setMenu({ kind: 'look', anchor: event.currentTarget.getBoundingClientRect() })}>
-              View
+            <button type="button" aria-haspopup="dialog" title="Text size, spelling, and whether you see the text, the page or both" onClick={(event) => setMenu({ kind: 'look', anchor: event.currentTarget.getBoundingClientRect() })}>
+              Editor settings
             </button>
             <button type="button" aria-haspopup="dialog" onClick={(event) => setMenu({ kind: 'download', anchor: event.currentTarget.getBoundingClientRect() })}>
               Download
@@ -491,7 +537,7 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
             </button>
             <div className="editor-tabs" role="tablist">
               {tabs.map((tab) => (
-                <button key={tab.id} type="button" role="tab" aria-selected={view === tab.id} className={view === tab.id ? 'on' : ''} onClick={() => setView(tab.id)}>
+                <button key={tab.id} type="button" role="tab" aria-selected={view === tab.id} className={view === tab.id ? 'on' : ''} onClick={() => openTab(tab.id)}>
                   {tab.label}
                 </button>
               ))}
@@ -515,7 +561,7 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
           </div>
         )}
         <div className="editor-main">
-          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} look={look} onPointer={onPointer} onComment={startComment} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLayout={isLayout} />
+          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} define={define} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLayout={isLayout} />
         </div>
         {!narrow && (
           <Divider
@@ -539,7 +585,7 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
           {!narrow && (
             <div className="preview-modes" role="tablist">
               {tabs.map((tab) => (
-                <button key={tab.id} type="button" role="tab" aria-selected={side === tab.id} className={side === tab.id ? 'on' : ''} onClick={() => setView(tab.id)}>
+                <button key={tab.id} type="button" role="tab" aria-selected={side === tab.id} className={side === tab.id ? 'on' : ''} onClick={() => openTab(tab.id)}>
                   {tab.label}
                 </button>
               ))}
@@ -547,7 +593,7 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
           )}
           {side === 'page' && pageView}
           {side === 'checks' && <Checks checks={checks} onGo={(line) => goTo((code) => code.goTo(code.lineStart(line)))} onWords={() => setForm('words')} />}
-          {side === 'comments' && <CvNotes id={cv.id} me={me} nameOf={nameOf} state={notes} draft={draft} onDropDraft={dropDraft} onAdd={addComment} active={active} onShow={showComment} />}
+          {side === 'comments' && <CvNotes id={cv.id} me={me} nameOf={nameOf} colorOf={colorOf} state={notes} draft={draft} onDropDraft={dropDraft} written={written} onWrite={setWritten} box={noteBox} onAdd={addComment} active={active} onShow={showComment} />}
           {side === 'files' && (
             <CvFiles
               id={cv.id}
@@ -570,7 +616,7 @@ function Editing({ cv, documents, library }: { cv: CvDocument; documents: CvDocu
 
       {away && createPortal(pageBox, away.document.body)}
       {menu && (
-        <Popover title={{ all: cv.name, look: 'View', download: 'Download' }[menu.kind]} anchor={menu.anchor} sheet={narrow} onClose={() => setMenu(null)}>
+        <Popover title={{ all: cv.name, look: 'Editor settings', download: 'Download' }[menu.kind]} anchor={menu.anchor} sheet={narrow} onClose={() => setMenu(null)}>
           {menu.kind === 'all' && <p>{saveState}</p>}
           {menu.kind !== 'download' && lookChoices}
           {menu.kind !== 'look' && (
@@ -627,7 +673,7 @@ function Checks({ checks, onGo, onWords }: { checks: Check[]; onGo: (line: numbe
           </li>
         ))}
       </ul>
-      <p className="hint">The ones marked ✕ stop the CV from going to the site or being marked as sent. They never stop you from saving. Nothing here can tell whether a claim is true, so read it once before it goes out.</p>
+      <p className="hint">The ones marked ✕ stop the CV from going to the site or being locked as sent. They never stop you from saving. Nothing here can tell whether a claim is true, so read it once before it goes out.</p>
       <button type="button" onClick={onWords}>
         Words to avoid
       </button>

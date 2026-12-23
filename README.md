@@ -67,12 +67,12 @@ Nothing here touches `main` or the live site.
 
 ## What each role sees
 
-| Role | Games | Site (colors, info, CVs, background) | CV library | People |
-| --- | --- | --- | --- | --- |
-| Owner | Yes | Yes | Yes | Manages admins, moderators, editors |
-| Admin | Yes | Yes | Yes | Manages moderators, editors |
-| Moderator | Yes | No | No | Manages editors |
-| Editor | Yes | No | No | No |
+| Role | Games | Site (colors, info, CVs, background) | CV library | Context | People |
+| --- | --- | --- | --- | --- | --- |
+| Owner | Yes | Yes | Yes | Edits and approves | Manages admins, moderators, editors |
+| Admin | Yes | Yes | Yes | Reads and proposes | Manages moderators, editors |
+| Moderator | Yes | No | No | No | Manages editors |
+| Editor | Yes | No | No | No | No |
 
 The database enforces all of it. The panel only hides what would be refused.
 
@@ -80,6 +80,14 @@ Everyone picks their own icon and color in the account menu (`src/ui/IconDialog.
 `src/ui/Avatar.tsx`). Hovering someone's picture shows who they are and when they were last online
 (`src/ui/Person.tsx`). The Media page's Storage tab shows the Owner and Admins every file on
 GitHub and in Supabase, and what it takes up (`src/content/storage.ts`).
+
+## The career context
+
+The Context page (`src/ui/ContextPage.tsx`) has the files Claude reads before it writes about
+my work, and the changes waiting for the Owner's approval. Claude reaches the same files
+through a connector, set up in
+[egito-backend](https://github.com/Roger-Egito/egito-backend)'s README. Someone who adds it to
+their Claude account lands here to allow it (`src/ui/ConnectPage.tsx`).
 
 ## The CV library
 

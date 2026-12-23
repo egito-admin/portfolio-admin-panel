@@ -11,6 +11,7 @@ import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
+import { ContextPage } from './ui/ContextPage.tsx';
 import { LiveComparePage } from './ui/LiveCompare.tsx';
 import { CvPairPage } from './ui/CvCompare.tsx';
 import { CvEditor } from './ui/CvEditor.tsx';
@@ -145,6 +146,7 @@ function Shell() {
   else if (compared) page = <CvComparePage key={hash} {...compared} />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
+  else if (hash === '/context' && atLeast(role, 'admin')) page = <ContextPage />;
   else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
   else if (hash === '/media') page = <MediaPage />;

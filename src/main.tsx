@@ -2,12 +2,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { AuthProvider } from './auth.tsx';
+import { ConnectPage } from './ui/ConnectPage.tsx';
 import './styles.css';
+
+/** Set when Supabase sent the browser here to allow Claude's connector, and not to use the panel. */
+const authorizationId = new URLSearchParams(window.location.search).get('authorization_id');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthProvider>
-      <App />
+      {authorizationId ? <ConnectPage authorizationId={authorizationId} /> : <App />}
     </AuthProvider>
   </StrictMode>,
 );

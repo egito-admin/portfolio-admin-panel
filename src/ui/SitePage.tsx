@@ -31,7 +31,10 @@ function useJson<T>(path: string): [T | null, (next: T) => void, string | null] 
     } catch {
       same = false;
     }
-    return ws.saveText(path, same ? branch! : asJson(next)).then(() => setError(null), (failure: Error) => setError(failure.message));
+    return ws.saveText(path, same ? branch! : asJson(next)).then(
+      (met) => setError(met?.both.length ? `Someone else also changed ${met.both.join(', ')} a moment ago. Yours was kept.` : null),
+      (failure: Error) => setError(failure.message),
+    );
   };
   return [value, save, error];
 }

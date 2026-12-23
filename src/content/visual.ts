@@ -17,8 +17,10 @@ import type { Editor as CoreEditor, JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import type { Node as PMNode, ResolvedPos, Schema } from '@tiptap/pm/model';
 import type { EditorState, Selection, Transaction } from '@tiptap/pm/state';
+import type { Transform } from '@tiptap/pm/transform';
 import MarkdownIt from 'markdown-it';
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from 'prosemirror-markdown';
+import { common } from './diff.ts';
 import { attrText, parseAttrs, type Attr } from './mdx.ts';
 
 /** Where a block came from. None of it is shown or survives a split: a split-off half is a new block. */
@@ -433,3 +435,49 @@ export function fromVisual(doc: PMNode, tail: string): string {
 
 /** The document from toVisual as ProseMirror nodes, the way the editor loads it. */
 export const visualDoc = (json: JSONContent) => visualSchema.nodeFromJSON(json);
+
+/** What a block says, without where it came from, to find the same one in another version. */
+const saysOf = (node: PMNode): string => JSON.stringify([node.type.name, node.attrs.attrs, node.attrs.section, node.attrs.level, node.isTextblock ? node.content.toJSON() : node.type.name === 'raw' ? node.attrs.src : node.children.map(saysOf)]);
+
+/**
+ * Turns the document into another version of it by changing only what differs, so a cursor
+ * anywhere else stays where it was while someone else's edits come in.
+ */
+export function updateDoc(transform: Transform, next: PMNode): void {
+  updateChildren(transform, transform.doc, next, 0);
+}
+
+/** `start` is where the content of `old` begins. Goes from the last child to the first, so the places before stay right. */
+function updateChildren(transform: Transform, old: PMNode, next: PMNode, start: number) {
+  const [before, after] = [old.children, next.children];
+  const starts = before.map(() => 0);
+  let end = start;
+  before.forEach((child, index) => {
+    starts[index] = end;
+    end += child.nodeSize;
+  });
+  let [i, j] = [before.length, after.length];
+  for (const [keptOld, keptNext] of [...common(before.map(saysOf), after.map(saysOf)).reverse(), [-1, -1]]) {
+    const [removed, added] = [before.slice(keptOld + 1, i), after.slice(keptNext + 1, j)];
+    if (removed.length === added.length && removed.every((node, index) => node.type === added[index].type)) {
+      for (let index = removed.length - 1; index >= 0; index--) updateNode(transform, removed[index], added[index], starts[keptOld + 1 + index]);
+    } else transform.replaceWith(starts[keptOld + 1] ?? end, i < before.length ? starts[i] : end, added);
+    if (keptOld >= 0) updateNode(transform, before[keptOld], after[keptNext], starts[keptOld]);
+    [i, j] = [keptOld, keptNext];
+  }
+}
+
+/** The same block in both versions, at `at`. */
+function updateNode(transform: Transform, old: PMNode, next: PMNode, at: number) {
+  if (old.eq(next)) return;
+  if (old.isTextblock) {
+    const from = old.content.findDiffStart(next.content);
+    if (from !== null) {
+      const { a, b } = old.content.findDiffEnd(next.content)!;
+      // The same letter on both sides of an edit counts for only one of them.
+      const over = Math.max(0, from - Math.min(a, b));
+      transform.replace(at + 1 + from, at + 1 + a + over, next.slice(from, b + over));
+    }
+  } else if (!old.isLeaf) updateChildren(transform, old, next, at + 1);
+  if (JSON.stringify(old.attrs) !== JSON.stringify(next.attrs)) transform.setNodeMarkup(at, undefined, next.attrs);
+}

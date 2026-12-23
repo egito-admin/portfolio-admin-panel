@@ -4,7 +4,7 @@ import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it } from 'vitest';
 import { splitBody, splitMdx } from '../src/content/mdx.ts';
-import { fromVisual, startSection, toVisual, visualDoc, visualSchema } from '../src/content/visual.ts';
+import { fromVisual, startSection, toVisual, updateDoc, visualDoc, visualSchema } from '../src/content/visual.ts';
 
 /** The body through the visual document and back, untouched. */
 const roundTrip = (body: string) => {
@@ -142,4 +142,33 @@ describe.skipIf(games.length === 0)('every game page through the visual editor',
       console.log(name, JSON.stringify({ raw: counts.raw ?? 0, paragraph: counts.paragraph ?? 0, heading: counts.heading ?? 0, list: counts.bulletList ?? 0, media: counts.media ?? 0 }));
     });
   }
+});
+
+describe("someone else's edits in the visual document", () => {
+  /** The post after the other version came in, with the cursor put before `at`. */
+  const takeIn = (before: string, after: string, at: string) => {
+    const [old, next] = [toVisual(before)!, toVisual(after)!];
+    const doc = visualDoc(old.doc);
+    let cursor = -1;
+    doc.descendants((node, pos) => {
+      if (node.isText && node.text!.includes(at)) cursor = pos + node.text!.indexOf(at);
+    });
+    const { tr } = EditorState.create({ doc, selection: TextSelection.create(doc, cursor) });
+    updateDoc(tr, visualDoc(next.doc));
+    const { $from } = tr.selection;
+    return { text: fromVisual(tr.doc, next.tail), after: $from.parent.textBetween($from.parentOffset, $from.parent.content.size) };
+  };
+  const EDITS: [string, (post: string) => string][] = [
+    ['a paragraph before and one after', (post) => post.replace('### The project\n', '### The project\n\nA new start.\n').replace('*empty*', '**full**')],
+    ['another word of the same paragraph', (post) => post.replace('ends in a puzzle', 'ends in a hard puzzle')],
+    ['a word before it in the same paragraph', (post) => post.replace('Each corridor', 'Every single corridor')],
+    ['pictures and sections', (post) => post.replace('side="left"', 'side="right"').replace('designer', 'writer').replace('- Designed every level.\n', '')],
+    ['a picture taken out', (post) => post.replace(/<Media image="destrua\/boot[\s\S]*?<\/Media>\n\n/, '')],
+  ];
+  it.each(EDITS)('keeps the cursor in its place: %s', (_, edit) => {
+    const { text, after } = takeIn(POST, edit(POST), 'ends in a');
+    expect(text).toBe(edit(POST));
+    expect(edit(POST)).toContain(after);
+    expect(after).toMatch(/^ends in a/);
+  });
 });

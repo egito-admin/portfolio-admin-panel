@@ -55,7 +55,10 @@ npm run dev        # http://localhost:4321, which .env.development points at
 
 1. **Edits save themselves** to a shared list of changes in the database a moment after
    you stop typing. Closing the tab loses nothing, and everyone with access sees the same
-   list.
+   list. When someone else saved the same file in between, both edits go in
+   (`src/saving.ts`, `src/content/merge.ts`): field by field, paragraph by paragraph, then
+   word by word. A paragraph both rewrote is kept both ways, a setting both changed keeps the
+   last one saved, and the panel says which to look at.
 2. **Commit to draft** (Changes page) sends the ticked changes to the `draft` branch as one
    commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
    card or one of its files compares it before and after. A game's files are ticked together, and a new or deleted game goes

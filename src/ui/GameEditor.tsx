@@ -1,7 +1,8 @@
 /**
  * One game: its details, its write-up as one text box, and a live preview. Every edit is
  * saved to the shared list of changes a moment after typing stops, so nothing is lost by
- * closing the tab, and nothing reaches the site until someone commits.
+ * closing the tab, and nothing reaches the site until someone commits. What someone else
+ * saves to the same game meanwhile comes into the text, next to what's being typed.
  *
  * The text and the preview follow each other. A click in the text scrolls the preview to
  * that part and blinks it. A click in the preview puts the cursor where it landed. A click
@@ -11,15 +12,18 @@
  * On a phone the text and the preview are tabs. The text never opens anything by itself
  * there, and pictures and sections are changed by tapping them in the preview.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SITE_ORIGIN } from '../config.ts';
 import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset } from '../content/body.ts';
 import { headerModel } from '../content/gameHeader.ts';
+import { mergeFile } from '../content/merge.ts';
 import { joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines } from '../content/mdx.ts';
 import { gameOf, pagePath, THEME_PATH } from '../content/paths.ts';
 import { themeVariableMap, themeVariables } from '../content/preview.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { useAuth } from '../auth.tsx';
+import { usePeople } from '../people.ts';
+import type { Met } from '../saving.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
@@ -65,6 +69,11 @@ export function GameEditor({ slug }: { slug: string }) {
   const [saving, setSaving] = useState<'saved' | 'saving' | 'error'>('saved');
   const [saveError, setSaveError] = useState<string | null>(null);
   const dirty = useRef(false);
+  /** The file as this text last took it in, or sent it out: what's typed since is the difference. */
+  const shared = useRef('');
+  /** Someone else's edits that came in next to the ones made here. */
+  const [met, setMet] = useState<Met | null>(null);
+  const people = usePeople();
 
   const editor = useRef<CodeEditorHandle>(null);
   const preview = useRef<PreviewHandle>(null);
@@ -82,39 +91,68 @@ export function GameEditor({ slug }: { slug: string }) {
   // The site's stylesheet for the page around the write-up, with the colors as saved now.
   const shadowCss = useShadowCss(themeVariables(textOf(THEME_PATH)));
 
-  // Opens the page once per game. Later reloads don't overwrite what's being typed.
-  useEffect(() => {
-    if (original === undefined || loadedSlug === slug) return;
-    const file = splitMdx(original);
+  const text = useMemo(() => joinMdx({ frontmatter, body: joinBody(lead, body) }), [frontmatter, lead, body]);
+  const typed = useRef(text);
+  typed.current = text;
+
+  // Opens the page, and takes in every newer version of it: what someone else saved, or one
+  // restored from the history. What's typed here and not sent yet is redone on top. It runs
+  // before anything else can be typed, so no letter falls between the two versions.
+  const savedBy = changeOf(path)?.updatedBy ?? null;
+  const me = session?.user.id ?? null;
+  useLayoutEffect(() => {
+    if (original === undefined) return;
+    const isOpen = loadedSlug === slug;
+    if (isOpen && original === shared.current) return;
+    let next = original;
+    if (!isOpen) {
+      dirty.current = false;
+      setMet(null);
+      setSaving('saved');
+    } else if (dirty.current && typed.current !== shared.current) {
+      const merged = mergeFile(path, shared.current, typed.current, original);
+      next = merged.text;
+      // This person's own save coming back put together with someone else's: `send` says whose.
+      if (savedBy !== me || merged.both.length) setMet((before) => ({ by: savedBy === me ? (before?.by ?? null) : savedBy, both: [...new Set([...(before?.both ?? []), ...merged.both])] }));
+    }
+    shared.current = original;
+    const file = splitMdx(next);
     const split = splitBody(file.body);
     setFrontmatter(file.frontmatter);
     setLead(split.lead);
     setBody(split.text);
     setLoadedSlug(slug);
-    dirty.current = false;
-  }, [original, slug, loadedSlug]);
+  }, [original, slug, path, loadedSlug, savedBy, me]);
 
-  const text = useMemo(() => joinMdx({ frontmatter, body: joinBody(lead, body) }), [frontmatter, lead, body]);
   const blocks = useMemo(() => parseBody(body), [body]);
   const sections = useMemo(() => schema?.workSections ?? [], [schema]);
   const problems = useMemo(() => checkWriteUp(body), [body, checkWriteUp]);
 
-  // Saves when the text changes, and only then. saveText itself changes with every saved
-  // change in the workspace, so it's read from a ref rather than listed below, or a revert
-  // discarding this game's changes would schedule the edited text to be saved again.
-  const save = useRef(saveText);
-  save.current = saveText;
+  /** Saves a text, and says so when it had to be put together with someone else's. */
+  const send = useCallback(
+    async (next: string) => {
+      const seen = shared.current;
+      shared.current = next;
+      const ran = await saveText(path, next, seen);
+      if (ran) setMet((before) => ({ by: ran.by, both: [...new Set([...(before?.both ?? []), ...ran.both])] }));
+    },
+    [saveText, path],
+  );
   /** The edit the timer below hasn't saved yet. */
   const waiting = useRef<string | null>(null);
   useEffect(() => {
     if (!dirty.current || loadedSlug !== slug) return;
+    if (text === shared.current) {
+      waiting.current = null;
+      return;
+    }
     setSaving('saving');
     waiting.current = text;
     let latest = true;
     const timer = setTimeout(() => {
       waiting.current = null;
       if (!dirty.current) return; // reverted while it waited
-      save.current(path, text).then(
+      send(text).then(
         () => {
           if (!latest) return;
           setSaving('saved');
@@ -123,7 +161,7 @@ export function GameEditor({ slug }: { slug: string }) {
         (failure: Error) => {
           if (!latest) return;
           setSaving('error');
-          setSaveError(failure.message);
+          setSaveError(`Not saved: ${failure.message}`);
         },
       );
     }, 700);
@@ -132,16 +170,16 @@ export function GameEditor({ slug }: { slug: string }) {
     return () => {
       latest = false;
       clearTimeout(timer);
-      setSaving('saved');
+      setSaving((now) => (now === 'saving' ? 'saved' : now));
     };
-  }, [text, path, loadedSlug, slug]);
+  }, [text, send, loadedSlug, slug]);
 
   // Opening another page right after an edit saves it now, since its timer goes with this one.
   useEffect(
     () => () => {
-      if (waiting.current !== null && dirty.current) save.current(path, waiting.current).catch(() => {});
+      if (waiting.current !== null && dirty.current) send(waiting.current).catch(() => {});
     },
-    [path],
+    [send],
   );
 
   // Saving is quiet: the label only says so when a save takes long enough to notice.
@@ -229,7 +267,16 @@ export function GameEditor({ slug }: { slug: string }) {
     // Nothing typed before this point is saved any more, so the revert can't be undone by
     // an edit still waiting to save.
     dirty.current = false;
-    await revertGame(slug);
+    try {
+      await revertGame(slug);
+    } catch (failure) {
+      dirty.current = true;
+      setSaving('error');
+      setSaveError((failure as Error).message);
+      return;
+    }
+    setMet(null);
+    setSaving('saved');
     if (isNew) window.location.hash = '/games';
     else {
       dirty.current = false;
@@ -245,7 +292,8 @@ export function GameEditor({ slug }: { slug: string }) {
   const title = useLines(fields.title, (value) => setFieldValue('title', value));
   const description = useLines(fields.description, (value) => setFieldValue('description', value));
 
-  if (original === undefined) return <p className="empty">There's no game called {slug}.</p>;
+  // A game deleted by someone else stays on the screen, so what was typed can still be copied.
+  if (original === undefined && loadedSlug !== slug) return <p className="empty">There's no game called {slug}.</p>;
   if (loadedSlug !== slug) return <p className="empty">Opening…</p>;
 
   const setBodyValue = (next: string) => {
@@ -267,7 +315,7 @@ export function GameEditor({ slug }: { slug: string }) {
   const boardLabel = !gameChanges.length
     ? change ? 'Saved' : 'No changes'
     : { editing: sentBack ? `Sent back${sentBack.note ? `: ${sentBack.note}` : ''}` : 'Saved', review: 'In review', approved: 'Approved' }[columnOf(gameChanges)];
-  const saveLabel = saving === 'error' ? `Not saved: ${saveError}` : slow ? 'Still saving…' : boardLabel;
+  const saveLabel = saving === 'error' ? saveError : slow ? 'Still saving…' : boardLabel;
   const revertButton = (
     <button type="button" className="danger" disabled={!gameChanges.length || saving === 'saving'} onClick={revertAll} title="Throws away every saved change to this game">
       Revert all changes
@@ -276,6 +324,18 @@ export function GameEditor({ slug }: { slug: string }) {
   // The rest of the game's page around the write-up, from the fields as they are now.
   const pageModel = headerModel(fields, schema, themeVariableMap(textOf(THEME_PATH))['--color-bg']);
   const pickHeaderPart = (part: HeaderPart, element: HTMLElement, fact?: string) => setHeaderPart({ part, element, fact });
+  const metName = people.find((person) => person.userId === met?.by)?.displayName ?? 'Someone else';
+  const metNotice = met && (
+    <p className="notice-bar met-notice" role="status">
+      <span>
+        {metName} changed this game while you were editing it, and both of your edits are in it now.
+        {met.both.length > 0 && ` You both changed ${met.both.join(', ')}. Where only one version fits, yours was kept, so give ${met.both.length === 1 ? 'it' : 'them'} a look.`}
+      </span>
+      <button type="button" className="small ghost" onClick={() => setMet(null)}>
+        Got it
+      </button>
+    </p>
+  );
   const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} body={body} />;
 
   return (
@@ -310,6 +370,7 @@ export function GameEditor({ slug }: { slug: string }) {
     {!narrow && <CatchUpNotice />}
     <div className={narrow ? `editor narrow show-${view}` : visual ? 'editor visual' : 'editor'}>
       {confirmDialog}
+      {metNotice}
       {narrow ? (
         // On a phone the panel's own bar is hidden while editing (App.tsx), and this bar
         // takes its place: the menu, then the two tabs, always in reach.
@@ -327,6 +388,7 @@ export function GameEditor({ slug }: { slug: string }) {
         </div>
       ) : null}
       {narrow && <CatchUpNotice />}
+
 
       <div className="editor-main">
         {!narrow && (

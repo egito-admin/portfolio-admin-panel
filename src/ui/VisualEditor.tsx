@@ -19,7 +19,7 @@ import prosemirrorCss from 'prosemirror-view/style/prosemirror.css?raw';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Attr } from '../content/mdx.ts';
 import { GAMES_DIR } from '../content/paths.ts';
-import { fromVisual, Media, startSection, toVisual, visualExtensions, Work } from '../content/visual.ts';
+import { fromVisual, Media, startSection, toVisual, updateDoc, visualExtensions, Work } from '../content/visual.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { ShadowPart } from './GameHeader.tsx';
 import { attrOf, MediaFields } from './MediaFields.tsx';
@@ -294,13 +294,16 @@ export function VisualEditor({ value, onChange, slug, narrow, sections, css, abo
   });
   editorRef.current = editor;
 
-  // Text changed somewhere else: load it, without counting it as an edit.
+  // Text changed somewhere else, like another person's edits: only what differs goes in, so the
+  // cursor stays where it was. It's no edit of this person's, so it isn't saved or undone as one.
   useEffect(() => {
     if (!editor || !mounted || value === written.current || !visual) return;
     written.current = value;
     tail.current = visual.tail;
     setPicked(null);
-    editor.commands.setContent(visual.doc, { emitUpdate: false });
+    const { tr } = editor.state;
+    updateDoc(tr, editor.schema.nodeFromJSON(visual.doc));
+    editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false));
   }, [editor, mounted, value, visual]);
 
   // Section names arrive with the site's schema, which can be after the first draw.

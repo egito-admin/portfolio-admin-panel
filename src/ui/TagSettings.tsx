@@ -100,7 +100,7 @@ export function TagSettings({ id, tags, schema, games, anchor, narrow, onClose }
       setBusy(false);
     }
   };
-  const savePage = (slug: string, text: string) => ws.saveText(pagePath(slug), settled(text, ws.branchText(pagePath(slug))));
+  const savePage = async (slug: string, text: string) => void await ws.saveText(pagePath(slug), settled(text, ws.branchText(pagePath(slug))));
   const set = (next: Partial<Tag>) => run(() => ws.saveTags(putTag(tags, id, { ...tag, ...next })));
 
   /** Takes away an uploaded logo no other tag uses. The site's older PNG and SVG ones stay in its repo. */

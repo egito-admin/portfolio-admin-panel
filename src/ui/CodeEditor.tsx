@@ -5,25 +5,27 @@
  * click in the preview).
  *
  * The editor keeps its own copy of the text. Every change is reported through onChange,
- * and a change from outside goes in through setText as the smallest edit that turns one
- * text into the other, so the cursor stays put and Ctrl+Z still takes it back.
+ * and a change from outside goes in as the smallest edits that turn one text into the
+ * other, so the cursor stays put. Ctrl+Z takes back the ones made here (setText), and not
+ * the ones that come in with a new value, which can be another person's.
  */
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
-import { EditorSelection, EditorState, type Extension } from '@codemirror/state';
+import { EditorSelection, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, lineNumbers, type Command, type KeyBinding } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import type { Problem } from '../content/body.ts';
+import { editsBetween } from '../content/diff.ts';
 
 export interface CodeEditorHandle {
   text: () => string;
   selection: () => { start: number; end: number };
   /** Replaces a range and selects part of the new text, given relative to its start. */
   replace: (from: number, to: number, insert: string, select?: [number, number]) => void;
-  /** Turns the text into `next` with the smallest edit, keeping the cursor where it was. */
+  /** Turns the text into `next` with the smallest edits, keeping the cursor where it was. */
   setText: (next: string) => void;
   /** Puts the cursor at a position, in the middle of the box, and focuses it. */
   goTo: (position: number) => void;
@@ -139,22 +141,15 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = N
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** The smallest edit from the editor's text to `next`: what differs between the shared start and end. */
-  const setText = (next: string) => {
+  const setText = (next: string, undoable = true) => {
     const editor = view.current;
-    if (!editor) return;
-    const current = editor.state.doc.toString();
-    if (current === next) return;
-    let start = 0;
-    while (start < current.length && start < next.length && current[start] === next[start]) start++;
-    let end = 0;
-    while (end < current.length - start && end < next.length - start && current[current.length - 1 - end] === next[next.length - 1 - end]) end++;
-    editor.dispatch({ changes: { from: start, to: current.length - end, insert: next.slice(start, next.length - end) } });
+    if (!editor || editor.state.doc.toString() === next) return;
+    editor.dispatch({ changes: editsBetween(editor.state.doc.toString(), next), annotations: Transaction.addToHistory.of(undoable) });
   };
 
-  // A value from outside that isn't what the editor holds, like a page opened again.
+  // A value from outside that isn't what the editor holds, like a page opened again or someone else's edits.
   useEffect(() => {
-    if (!live) setText(value);
+    if (!live) setText(value, false);
   }, [value, live]);
 
   useEffect(() => {
@@ -174,7 +169,7 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = N
       editor.dispatch({ changes: { from, to, insert }, selection: EditorSelection.range(from + start, from + end), scrollIntoView: true, userEvent: 'input' });
       editor.focus();
     },
-    setText,
+    setText: (next) => setText(next),
     goTo: (position) => {
       const editor = view.current!;
       const at = Math.min(position, editor.state.doc.length);

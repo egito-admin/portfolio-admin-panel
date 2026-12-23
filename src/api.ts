@@ -7,6 +7,7 @@
 import { MEDIA_BUCKET, REPO } from './config.ts';
 import type { ExportPage } from './analytics/live.ts';
 import type { Role } from './content/paths.ts';
+import type { ChangeStore } from './saving.ts';
 import { supabase } from './supabase.ts';
 
 export class ApiError extends Error {
@@ -167,25 +168,70 @@ export interface Change {
   notedAt: string | null;
 }
 
-export async function loadChanges(): Promise<Change[]> {
-  const { data, error } = await supabase.from('portfolio_changes').select('path, kind, content, base_sha, updated_by, updated_at, ready_at, ready_by, approved_at, approved_by, review_note, noted_by, noted_at').order('updated_at');
-  fail('Reading saved changes', error);
-  return (data ?? []).map((row) => ({
-    path: row.path as string,
-    kind: row.kind as ChangeKind,
-    content: row.content as string | null,
-    baseSha: row.base_sha as string | null,
-    updatedBy: row.updated_by as string | null,
-    updatedAt: row.updated_at as string,
-    readyAt: row.ready_at as string | null,
-    readyBy: row.ready_by as string | null,
-    approvedAt: row.approved_at as string | null,
-    approvedBy: row.approved_by as string | null,
-    reviewNote: row.review_note as string | null,
-    notedBy: row.noted_by as string | null,
-    notedAt: row.noted_at as string | null,
-  }));
-}
+const CHANGE = 'path, kind, content, base_sha, updated_by, updated_at, ready_at, ready_by, approved_at, approved_by, review_note, noted_by, noted_at';
+const toChange = (row: Record<string, unknown>): Change => ({
+  path: row.path as string,
+  kind: row.kind as ChangeKind,
+  content: row.content as string | null,
+  baseSha: row.base_sha as string | null,
+  updatedBy: row.updated_by as string | null,
+  updatedAt: row.updated_at as string,
+  readyAt: row.ready_at as string | null,
+  readyBy: row.ready_by as string | null,
+  approvedAt: row.approved_at as string | null,
+  approvedBy: row.approved_by as string | null,
+  reviewNote: row.review_note as string | null,
+  notedBy: row.noted_by as string | null,
+  notedAt: row.noted_at as string | null,
+});
+
+/** What Postgres answers when a row with this path is there already. */
+const TAKEN = '23505';
+
+/**
+ * The saved changes in the database. `updated_at` tells one version of a change from the
+ * next: the database sets it on every edit, and leaves it alone on a review step.
+ */
+export const changeStore: ChangeStore = {
+  async all() {
+    const { data, error } = await supabase.from('portfolio_changes').select(CHANGE).order('updated_at');
+    fail('Reading saved changes', error);
+    return (data ?? []).map(toChange);
+  },
+  async one(path) {
+    const { data, error } = await supabase.from('portfolio_changes').select(CHANGE).eq('path', path);
+    fail(`Reading ${path}`, error);
+    return data?.length ? toChange(data[0]) : null;
+  },
+  async write({ path, kind, content, baseSha }, over) {
+    const table = supabase.from('portfolio_changes');
+    const { data, error } = await (over
+      ? table.update({ kind, content, base_sha: baseSha }).eq('path', path).eq('updated_at', over.updatedAt)
+      : table.insert({ path, kind, content, base_sha: baseSha })
+    ).select(CHANGE);
+    if (error?.code === TAKEN) return null;
+    fail(`Saving ${path}`, error);
+    return data?.length ? toChange(data[0]) : null;
+  },
+  // Saves an upload under its repo path, over any other: a picture can't be merged.
+  async upload(path, file, contentType, baseSha) {
+    // supabase-js sends a Blob as form data, where Storage reads the type off the Blob itself
+    // and ignores the contentType option, so the Blob has to carry it.
+    const typed = file.type === contentType ? file : file.slice(0, file.size, contentType);
+    const { error: uploading } = await supabase.storage.from(MEDIA_BUCKET).upload(path, typed, { contentType, upsert: true });
+    fail(`Uploading ${path}`, uploading);
+    const { data, error } = await supabase.from('portfolio_changes').upsert({ path, kind: 'file', content: null, base_sha: baseSha }, { onConflict: 'path' }).select(CHANGE).single();
+    fail(`Saving ${path}`, error);
+    return toChange(data!);
+  },
+  async drop({ path, kind, updatedAt }) {
+    const { data, error } = await supabase.from('portfolio_changes').delete().eq('path', path).eq('updated_at', updatedAt).select('path');
+    fail(`Discarding ${path}`, error);
+    if (!data?.length) return false;
+    if (kind === 'file') await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+    return true;
+  },
+};
 
 /** Marks saved changes ready for an Admin to review, or takes the mark (and any approval) off. */
 export async function setReady(paths: string[], ready: boolean): Promise<void> {
@@ -203,29 +249,6 @@ export async function setApproved(paths: string[], approved: boolean): Promise<v
 export async function sendBack(paths: string[], note: string): Promise<void> {
   const { error } = await supabase.rpc('portfolio_send_back', { paths, note });
   fail('Sending changes back', error);
-}
-
-/** Saves one change, replacing any saved change to the same path. */
-export async function saveChange(path: string, kind: ChangeKind, content: string | null, baseSha: string | null): Promise<void> {
-  const { error } = await supabase.from('portfolio_changes').upsert({ path, kind, content, base_sha: baseSha }, { onConflict: 'path' });
-  fail(`Saving ${path}`, error);
-}
-
-/** Uploads a picture or clip under its repo path, then saves it as a change. */
-export async function saveUpload(path: string, file: Blob, contentType: string, baseSha: string | null): Promise<void> {
-  // supabase-js sends a Blob as form data, where Storage reads the type off the Blob itself
-  // and ignores the contentType option, so the Blob has to carry it.
-  const typed = file.type === contentType ? file : file.slice(0, file.size, contentType);
-  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, typed, { contentType, upsert: true });
-  fail(`Uploading ${path}`, error);
-  await saveChange(path, 'file', null, baseSha);
-}
-
-/** Throws a saved change away, and its upload if it had one. */
-export async function discardChange(change: Change): Promise<void> {
-  const { error } = await supabase.from('portfolio_changes').delete().eq('path', change.path);
-  fail(`Discarding ${change.path}`, error);
-  if (change.kind === 'file') await supabase.storage.from(MEDIA_BUCKET).remove([change.path]);
 }
 
 /** A short-lived link to an upload that isn't committed yet, for previews. */

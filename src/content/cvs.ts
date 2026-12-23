@@ -25,7 +25,7 @@ interface Site {
   schema: Schema | null;
   textOf: (path: string) => string | undefined;
   upload: (path: string, file: Blob, contentType: string) => Promise<void>;
-  saveText: (path: string, text: string) => Promise<void>;
+  saveText: (path: string, text: string) => Promise<unknown>;
 }
 
 /** Saves a CV's PDF as a change to the site, and lists it if the site didn't have it. */

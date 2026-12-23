@@ -5,19 +5,7 @@
  * what the branch has stops counting as a change.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  discardChange,
-  loadChanges,
-  loadContent,
-  saveChange,
-  sendBack,
-  setApproved,
-  setReady,
-  saveUpload,
-  uploadUrl,
-  type Change,
-  type Content,
-} from './api.ts';
+import { changeStore, draftStatus, loadContent, sendBack, setApproved, setReady, uploadUrl, type Change, type Content } from './api.ts';
 import { LOCAL_SITE_URL, REPO } from './config.ts';
 import { GAMES_DIR, GAME_PAGE, HERO_PATH, ORDER_PATH, TAGS_PATH, folderOf, gameOf, pagePath } from './content/paths.ts';
 import { useAuth } from './auth.tsx';
@@ -25,6 +13,7 @@ import { checkBody, type Problem } from './content/body.ts';
 import { gameOfCard, heroWithoutChanges, orderWithoutMoves, putBack } from './content/discard.ts';
 import type { Group } from './content/groups.ts';
 import type { Schema } from './content/schema.ts';
+import { SavedChanges, type BranchFile, type Met } from './saving.ts';
 import { loadSiteAssets } from './content/siteAssets.ts';
 import { readTags, withTags, writeTags, type Tags } from './content/tags.ts';
 
@@ -66,7 +55,12 @@ interface Workspace {
   /** True when the path exists, as a file on the branch or a saved upload, and isn't deleted. */
   exists: (path: string) => boolean;
   changeOf: (path: string) => Change | undefined;
-  saveText: (path: string, text: string) => Promise<void>;
+  /**
+   * Saves a file's text, together with what others saved to it since. `seen` is the version
+   * it was typed over, when that can be older than what textOf gives now. Answers with whose
+   * edits it ran into, or null.
+   */
+  saveText: (path: string, text: string, seen?: string) => Promise<Met | null>;
   upload: (path: string, file: Blob, contentType: string) => Promise<void>;
   remove: (paths: string[]) => Promise<void>;
   discard: (change: Change) => Promise<void>;
@@ -110,6 +104,9 @@ interface Workspace {
 /** How long the panel keeps looking for a commit's build before it says the build may have failed. */
 export const BUILD_WAIT = 3 * 60 * 1000;
 
+/** The least time between two looks at whether the draft has a newer commit. Each one is a few calls to GitHub. */
+const BRANCH_CHECK = 60 * 1000;
+
 const slugsIn = (text: string | undefined): string[] => {
   try {
     const list = JSON.parse(text ?? '[]') as unknown;
@@ -128,6 +125,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
+  const [saved] = useState(() => {
+    const store: SavedChanges = new SavedChanges({
+      store: changeStore,
+      readBranch: async () => {
+        const loaded = await loadContent();
+        setContent(loaded);
+        return new Map<string, BranchFile>([...loaded.media, ...loaded.files].map((file) => [file.path, file]));
+      },
+      tell: () => setChanges(store.changes),
+    });
+    return store;
+  });
+  saved.me = userId;
   const [builtSchema, setSchema] = useState<Schema | null>(null);
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [articleCss, setArticleCss] = useState<string | null>(null);
@@ -140,12 +150,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    let nextContent: Content;
     try {
-      const [loaded, nextChanges] = await Promise.all([loadContent(), loadChanges()]);
-      nextContent = loaded;
-      setContent(loaded);
-      setChanges(nextChanges);
+      await saved.load();
       setError(null);
     } catch (failure) {
       setError((failure as Error).message);
@@ -153,21 +159,52 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-    try {
-      const assets = await loadSiteAssets(nextContent);
-      setSchema(assets.schema);
-      setArticleCss(assets.articleCss);
-      setSchemaError(null);
-      waitFor(assets.builtFrom !== null && assets.builtFrom !== nextContent.sha ? nextContent.sha : null);
-    } catch (failure) {
-      setSchemaError((failure as Error).message);
-      waitFor(LOCAL_SITE_URL ? null : nextContent.sha);
-    }
-  }, []);
+  }, [saved]);
 
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // The tags and styles built from the branch, each time the branch is read.
+  useEffect(() => {
+    if (!content) return;
+    let latest = true;
+    loadSiteAssets(content).then(
+      (assets) => {
+        if (!latest) return;
+        setSchema(assets.schema);
+        setArticleCss(assets.articleCss);
+        setSchemaError(null);
+        waitFor(assets.builtFrom !== null && assets.builtFrom !== content.sha ? content.sha : null);
+      },
+      (failure: Error) => {
+        if (!latest) return;
+        setSchemaError(failure.message);
+        waitFor(LOCAL_SITE_URL ? null : content.sha);
+      },
+    );
+    return () => {
+      latest = false;
+    };
+  }, [content]);
+
+  // Coming back to the panel: what others saved since, and what they published, so the next
+  // edit starts from there. A failure doesn't matter, since every save checks again.
+  const branchSha = content?.sha;
+  useEffect(() => {
+    if (!branchSha) return;
+    let checked = Date.now();
+    const back = async () => {
+      await saved.look();
+      if (Date.now() - checked < BRANCH_CHECK) return;
+      checked = Date.now();
+      const { draft } = await draftStatus();
+      if (draft && draft !== branchSha) await reload();
+    };
+    const onFocus = () => void back().catch(() => {});
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [saved, branchSha, reload]);
 
   // While the draft's newest commit builds, look again every 20 seconds, so its tags and
   // styles come in by themselves once the build is done (it takes under a minute). Only
@@ -217,99 +254,39 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [byPath, files, media],
   );
 
-  /**
-   * A change as an edit leaves it, ahead of the database answering: saved by you now, with
-   * ready and approval cleared and a send-back note kept, as the stamp trigger does.
-   */
-  const edited = (path: string, kind: Change['kind'], content: string | null, baseSha: string | null): Change => {
-    const existing = byPath.get(path);
-    return {
-      path, kind, content, baseSha,
-      updatedBy: userId, updatedAt: new Date().toISOString(),
-      readyAt: null, readyBy: null, approvedAt: null, approvedBy: null,
-      reviewNote: existing?.reviewNote ?? null, notedBy: existing?.notedBy ?? null, notedAt: existing?.notedAt ?? null,
-    };
-  };
-
-  /** Puts a change in the local list right away, ahead of the database answering. */
-  const putLocal = (path: string, change: Change | null) =>
-    setChanges((list) => {
-      const rest = list.filter((item) => item.path !== path);
-      return change ? [...rest, change] : rest;
-    });
-
-  const baseOf = useCallback((path: string) => (byPath.has(path) ? byPath.get(path)!.baseSha : shaOf(path)), [byPath, shaOf]);
-
-  const saveText = useCallback(
-    async (path: string, text: string) => {
-      const existing = byPath.get(path);
-      // Already saved like this. Saving it again would change nothing, ready mark included.
-      if (existing?.kind === 'text' && existing.content === text) return;
-      // Back to exactly what the branch has: no longer a change.
-      if (files.get(path)?.content === text) {
-        if (existing) {
-          putLocal(path, null);
-          await discardChange(existing);
-        }
-        return;
-      }
-      const base = baseOf(path);
-      putLocal(path, edited(path, 'text', text, base));
-      await saveChange(path, 'text', text, base);
-    },
-    [byPath, files, baseOf, userId],
-  );
+  const saveText = useCallback((path: string, text: string, seen?: string) => saved.save(path, text, seen), [saved]);
 
   const upload = useCallback(
     async (path: string, file: Blob, contentType: string) => {
-      const base = baseOf(path);
-      await saveUpload(path, file, contentType, base);
+      await saved.upload(path, file, contentType);
       signed.current.delete(path);
-      putLocal(path, edited(path, 'file', null, base));
     },
-    [baseOf, userId],
+    [saved],
   );
 
   const remove = useCallback(
     async (paths: string[]) => {
-      for (const path of paths) {
-        const existing = byPath.get(path);
-        if (existing?.kind === 'delete') continue;
-        if (!shaOf(path)) {
-          // Never committed: dropping the saved change is the whole deletion.
-          if (existing) {
-            putLocal(path, null);
-            await discardChange(existing);
-          }
-          continue;
-        }
-        const base = baseOf(path);
-        putLocal(path, edited(path, 'delete', null, base));
-        await saveChange(path, 'delete', null, base);
-      }
+      for (const path of paths) await saved.remove(path);
     },
-    [byPath, shaOf, baseOf, userId],
+    [saved],
   );
 
-  const discard = useCallback(async (change: Change) => {
-    putLocal(change.path, null);
-    await discardChange(change);
-  }, []);
+  const discard = useCallback((change: Change) => saved.discard(change), [saved]);
 
   // A review step changes only the review columns, by rules the database keeps (the
   // board migration), so the changes are read back rather than worked out here.
   const markReady = useCallback(async (paths: string[], ready: boolean) => {
     await setReady(paths, ready);
-    setChanges(await loadChanges());
-  }, []);
+    await saved.look();
+  }, [saved]);
   const approve = useCallback(async (paths: string[], approved: boolean) => {
     await setApproved(paths, approved);
-    setChanges(await loadChanges());
-  }, []);
+    await saved.look();
+  }, [saved]);
   const sendBackChanges = useCallback(async (paths: string[], note: string) => {
     await sendBack(paths, note);
-    setChanges(await loadChanges());
-  }, []);
+    await saved.look();
+  }, [saved]);
 
   /** A list of slugs saved as JSON, like the order and the hero's games. */
   const listOf = useCallback((path: string) => slugsIn(textOf(path)), [textOf]);
@@ -358,16 +335,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const branchText = useCallback((path: string) => files.get(path)?.content, [files]);
 
-  const saveOrder = useCallback((list: string[]) => saveText(ORDER_PATH, `${JSON.stringify(list, null, 2)}\n`), [saveText]);
-  const saveTags = useCallback((next: Tags) => saveText(TAGS_PATH, writeTags(next)), [saveText]);
-  const saveHero = useCallback((list: string[]) => saveText(HERO_PATH, `${JSON.stringify(list, null, 2)}\n`), [saveText]);
+  const saveOrder = useCallback(async (list: string[]) => void (await saveText(ORDER_PATH, `${JSON.stringify(list, null, 2)}\n`)), [saveText]);
+  const saveTags = useCallback(async (next: Tags) => void (await saveText(TAGS_PATH, writeTags(next))), [saveText]);
+  const saveHero = useCallback(async (list: string[]) => void (await saveText(HERO_PATH, `${JSON.stringify(list, null, 2)}\n`)), [saveText]);
 
   const revertGame = useCallback(
     async (slug: string) => {
       // A game that only exists as saved changes goes away with them, so it leaves both
       // lists too. One being deleted comes back, so it goes back in the ones it was in.
-      const isNew = !files.has(pagePath(slug));
-      const deleted = byPath.get(pagePath(slug))?.kind === 'delete';
+      const page = pagePath(slug);
+      const isNew = !files.has(page);
+      const deleted = byPath.get(page)?.kind === 'delete';
+      // The page first: when someone changed it a moment ago this stops there, with nothing else touched.
+      const mine = changes.filter((item) => gameOf(item.path) === slug).sort((a, b) => Number(b.path === page) - Number(a.path === page));
+      for (const change of mine) await discard(change);
       if (isNew || deleted) {
         for (const [path, save] of [[ORDER_PATH, saveOrder], [HERO_PATH, saveHero]] as const) {
           const list = listOf(path);
@@ -375,7 +356,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           if (next.join() !== list.join()) await save(next);
         }
       }
-      for (const change of changes.filter((item) => gameOf(item.path) === slug)) await discard(change);
     },
     [files, byPath, listOf, branchListOf, saveOrder, saveHero, changes, discard],
   );
@@ -407,10 +387,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const paths = [...new Set([...(content?.files ?? []), ...(content?.media ?? []), ...changes].map((file) => file.path))].filter(
         (path) => gameOf(path) === slug && (path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}/`)),
       );
+      // The page first: when someone changed it a moment ago this stops there, with nothing else touched.
+      await remove(paths.sort((a, b) => Number(b === pagePath(slug)) - Number(a === pagePath(slug))));
       await saveOrder(listOf(ORDER_PATH).filter((item) => item !== slug));
       // The site's build stops on a hero game with no page.
       if (listOf(HERO_PATH).includes(slug)) await saveHero(listOf(HERO_PATH).filter((item) => item !== slug));
-      await remove(paths);
     },
     [content, changes, listOf, saveOrder, saveHero, remove],
   );

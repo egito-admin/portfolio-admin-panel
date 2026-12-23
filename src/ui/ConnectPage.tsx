@@ -3,8 +3,8 @@
  * sign in here and allow it, and go back to Claude. The database decides what the connection
  * reaches, which is only the career context (the context migration in egito-backend).
  *
- * Any app can register with Supabase under any name, so the name alone proves nothing. Where the
- * access gets sent does, and only Claude's own addresses can be allowed.
+ * Supabase only knows the apps added in its dashboard. An app's name there is just text, so what
+ * counts is where the access gets sent, and only Claude's own addresses can be allowed.
  */
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth.tsx';

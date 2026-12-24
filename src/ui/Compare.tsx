@@ -32,6 +32,7 @@ import { canReview, columnOf, sendBackOf } from '../content/review.ts';
 import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange, type Tags } from '../content/tags.ts';
 import type { Change } from '../api.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
+import { ClaudeAnswers } from './ClaudeAnswer.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, useListed, type ListedChange } from './ChangeList.tsx';
 import { CvCard } from './CvCard.tsx';
@@ -181,6 +182,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
         </p>
       )}
 
+      {slug && <ClaudeAnswers subject={{ game: slug }} />}
       <div className="compare-body" ref={body}>
         <ChangeList />
         {code && (slug || settings) && (

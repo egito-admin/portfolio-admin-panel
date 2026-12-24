@@ -30,6 +30,8 @@ import { companiesOf, type FoundWord } from '../content/avoid.ts';
 import { useNews } from '../news.ts';
 import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { ClaudeUndecided, HistoryLink } from './ClaudeActions.tsx';
+import { ClaudeAnswers, OutcomeTag } from './ClaudeAnswer.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -207,8 +209,11 @@ export function ChangesPage() {
         <h1>Changes</h1>
         <p>One card per game, CV or setting. Anyone allowed can still edit a card until it's published. Edits to a CV's code are done once they're approved.</p>
         <WordsButton onSaved={wordCheck.again} />
+        <HistoryLink />
       </div>
       <RefusalBox error={error} />
+      <ClaudeAnswers />
+      <ClaudeUndecided />
       {wordCheck.error && <p className="hint">The words to avoid couldn't be looked for: {wordCheck.error}</p>}
 
       <div className="board">
@@ -357,8 +362,10 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
         {claudes && (
           <p className="board-claude">
             <ClaudeIcon />
-            <span>Claude edited this, for {who(claudes.askedBy)}.</span>
-            <a className="button small" href={`#${claudePath(claudes.id)}`}>
+            <span>
+              Claude edited this, for {who(claudes.askedBy)}. {claudes.finishedAt && claudes.outcome && claudes.outcome !== 'done' && <OutcomeTag outcome={claudes.outcome} />}
+            </span>
+            <a className="button small" href={`#${claudePath(claudes.id)}?${cv ?? slug}`}>
               See what changed
             </a>
           </p>

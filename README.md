@@ -121,7 +121,7 @@ someone comes back to it, then offers to reload (`src/ui/UpdateNotice.tsx`).
 
 ## Edit with Claude
 
-The CV and game editors have a button that asks Claude for a change, for the Owner and Admins
+The CV, layout and game editors have a button that asks Claude for a change, for the Owner and Admins
 (`src/ui/ClaudeButton.tsx`). It's written in a box over the page, so the text and the preview stay
 in use behind it. The box is dragged by its header and resized from its edges, and this browser
 keeps where it was left (`src/ui/useFloating.tsx`). It saves the request in the database, and the
@@ -145,14 +145,22 @@ never runs Claude by itself: nothing starts until that person sends the message.
   edit, with Claude's cursor. A notice says who asked and for what, and has Stop
   (`src/ui/ClaudeBar.tsx`).
 - **If it stops halfway** (its limit, a closed chat): nothing tells the panel, so silence is the
-  sign. After 2 minutes the notice points to Stop, and after 5 the text unlocks. Each save is
-  whole, so what's there stays. The notice then offers to go on, to undo it, or to keep it, and
-  the card on the Changes page says that something may be missing. Going on in a new chat uses the
-  same request, which then comes with the text from before Claude's edits, so it does only what's
-  left. A request that Claude never opened says so after 15 minutes, for a day.
-- **After:** its edits wait under Editing on the Changes page like any other. `#/claude/<id>`
-  compares the text with and without what Claude changed, and undoes only that, keeping what
-  people wrote (`withoutClaude` in `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).
+  sign. After 2 minutes the notice points to Stop, and after 5 the text unlocks and it shows as
+  "Interrupted", with what Claude wrote was left to do and a Continue button. Each save is whole, so
+  what's there stays. Continuing uses the same request, in any chat. A request that Claude never
+  opened says so after 15 minutes, for a day.
+- **Its answer** is at the top of what it's about and on the Changes page, until the person closes
+  it (`src/ui/ClaudeAnswer.tsx`). It's done, partly done, blocked or a question, and the last two
+  have a reply box right there.
+- **What it did:** every action is listed with its answer, and in "Claude's history" on the Changes
+  page (`src/ui/ClaudeActions.tsx`). Each one, or the whole request, can be reverted
+  (`src/useRevert.tsx`). Texts and games also have their usual card on the board. The rest, like a
+  new name, waits there for Keep or Revert. If someone changed the item since, that's shown first
+  and never written over without a yes.
+- **`#/claude/<id>`** compares each text with and without what Claude changed (`undoClaude` in
+  `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).
+- **Checks:** an open panel draws each CV Claude saves and tells it the page count and the errors
+  (`src/useClaudeChecks.ts`).
 
 Commits name the person Claude worked for. Claude is never an author of one, or named in it.
 

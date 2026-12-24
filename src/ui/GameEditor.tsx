@@ -35,6 +35,7 @@ import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
 import { UpdateNotice } from './UpdateNotice.tsx';
 import { ChangesButton } from './ChangesButton.tsx';
+import { ClaudeAnswers } from './ClaudeAnswer.tsx';
 import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
 import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
 import { Details, HeaderSettings, useLines } from './GameFields.tsx';
@@ -379,13 +380,6 @@ export function GameEditor({ slug }: { slug: string }) {
     await send(next);
   };
 
-  /** Saves what's typed and gives the page as the draft has it, for Claude to start from. */
-  const readyForClaude = async () => {
-    await saveNow();
-    const file = branchFile(path);
-    return file ? { content: file.content, sha: file.sha } : null;
-  };
-
   /** Throws away every saved change to this game, once confirmed, and opens the page again as the branch has it. */
   const revertAll = async () => {
     setMenuOpen(false);
@@ -539,13 +533,14 @@ export function GameEditor({ slug }: { slug: string }) {
       </header>
     )}
     {!narrow && <CatchUpNotice />}
-    <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ game: slug }} name={plainTitle} comments={comments.openCount} ready={readyForClaude} />
+    {!narrow && <ClaudeAnswers subject={{ game: slug }} />}
+    <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ game: slug }} name={plainTitle} comments={comments.openCount} ready={saveNow} />
     <div className={`editor${narrow ? ` narrow show-${view}` : visual ? ` visual${commentsOpen ? ' commenting' : ''}` : ''}${isLocked ? ' locked' : ''}`} style={splitOf(visual ? pageShare : split)}>
       {confirmDialog}
       <div className="editor-notices">
         <UpdateNotice />
         {metNotice}
-        <ClaudeBar on={claude} step={claudeStep} onGoOn={(request) => setClaudeStep({ goOn: request })} />
+        <ClaudeBar on={claude} isAsking={claudeStep === 'ask'} />
       </div>
       {narrow ? (
         // On a phone the panel's own bar is hidden while editing (App.tsx), and this bar
@@ -565,6 +560,7 @@ export function GameEditor({ slug }: { slug: string }) {
         </div>
       ) : null}
       {narrow && <CatchUpNotice />}
+      {narrow && <ClaudeAnswers subject={{ game: slug }} />}
       {narrow && peers}
 
       <div className="editor-main">

@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { namesInRow } from '../content/claude.ts';
 import { cvCard, editCard } from '../content/groups.ts';
 import { cvPath } from '../content/history.ts';
 import { addNote, changeCv, cvNotes, keptPdf, loadNotes, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
@@ -32,6 +33,7 @@ import { useStored } from './useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { ChangesButton } from './ChangesButton.tsx';
+import { ClaudeAnswers } from './ClaudeAnswer.tsx';
 import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
 import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
 import { activeLayouts, CvDetails } from './CvDetails.tsx';
@@ -107,6 +109,11 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   // A layout is drawn with a CV that uses it, and a CV with its layout. One that was sent is
   // drawn with everything as it was then.
   const users = useMemo(() => documents.filter((item) => item.layoutId === cv.id && item.status !== 'trashed' && item.frozenAt === null), [documents, cv.id]);
+  const claudeNote = cv.frozenAt
+    ? 'This CV was sent, so Claude never changes it. Ask for a copy, and it changes that one.'
+    : isLayout && users.length
+      ? `${users.length} ${users.length === 1 ? 'CV uses' : 'CVs use'} this layout, and a change to it changes ${users.length === 1 ? 'it' : 'all of them'}: ${namesInRow(users.map((item) => item.name))}.`
+      : undefined;
   const [sampleId, setSampleId] = useState<string | null>(null);
   const sample = users.find((item) => item.id === sampleId) ?? users[0];
   const layoutDoc = documents.find((item) => item.id === cv.layoutId);
@@ -426,9 +433,9 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
         Details
       </button>
       <ChangesButton card={card} ready={() => live.flush()} />
+      {cv.status !== 'trashed' && <ClaudeButton isWorking={claude.isWorking} onOpen={(step) => (setMenu(null), setClaudeStep(step))} />}
       {!isLayout && canEdit && (
         <>
-          <ClaudeButton isWorking={claude.isWorking} onOpen={(step) => (setMenu(null), setClaudeStep(step))} />
           <button type="button" disabled={isLocked} title={lockedLabel ?? 'For a CV you already sent to a company: it writes down who got it, and keeps it exactly as they have it'} onClick={() => open('sent')}>
             Lock as sent
           </button>
@@ -579,8 +586,9 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
             </div>
           </div>
         )}
-        {(notice || failure || (narrow && (peers || doc.error))) && (
+        {(notice || failure || claude.shown.length > 0 || (narrow && (peers || doc.error))) && (
           <div className="cv-notices">
+            <ClaudeAnswers subject={{ documentId: cv.id }} />
             {narrow && peers}
             {notice && (
               <p className="notice-bar">
@@ -636,7 +644,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
 
       <div className="editor-notices">
         <UpdateNotice />
-        <ClaudeBar on={claude} step={claudeStep} onGoOn={(request) => setClaudeStep({ goOn: request })} />
+        <ClaudeBar on={claude} isAsking={claudeStep === 'ask'} />
       </div>
       {away && createPortal(pageBox, away.document.body)}
       {menu && (
@@ -662,7 +670,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           )}
         </Popover>
       )}
-      <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ documentId: cv.id }} name={cv.name} comments={notes.open} ready={() => live.flush().then(() => null)} />
+      <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ documentId: cv.id }} name={cv.name} comments={notes.open} ready={() => live.flush()} note={claudeNote} />
       {form === 'details' && <CvDetails cv={cv} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'site' && source && <PutOnSite cv={cv} rules={rules} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}

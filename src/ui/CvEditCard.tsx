@@ -11,6 +11,7 @@ import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { ChangeList, ChangeListButton, Comparison, showElement, useListed } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
+import { ClaudeAnswers } from './ClaudeAnswer.tsx';
 import { COLUMN_NAME } from './Compare.tsx';
 import { TextDiff } from './DiffView.tsx';
 import { DiffLegend } from './History.tsx';
@@ -75,6 +76,7 @@ export function CvEditPage({ id }: { id: string }) {
           <span>{sent.note ? `: ${sent.note}` : '.'}</span>
         </p>
       )}
+      <ClaudeAnswers subject={{ documentId: id }} />
       <div className="compare-body">
         <ChangeList />
         <div className="compare-main">

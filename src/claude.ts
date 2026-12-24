@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiError } from './api.ts';
 import { useAuth } from './auth.tsx';
-import type { ClaudeApp, ClaudeEdit, ClaudeRequest, SentFile, Subject } from './content/claude.ts';
+import type { Action, ClaudeApp, ClaudeEdit, ClaudeRequest, SentFile, Subject } from './content/claude.ts';
+import { MEDIA_BUCKET } from './config.ts';
 import { useNews } from './news.ts';
 import { supabase } from './supabase.ts';
 
@@ -15,11 +16,23 @@ const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
 };
 
-const COLUMNS = 'id, document_id, game, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, saves, stopped_at';
-const asRequest = (row: Record<string, unknown>) =>
+const COLUMNS = 'id, document_id, game, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do';
+const ACTION = 'id, action, kind, item, name, affects, made_at, settled_at, reverted_at, reverted_by, before, after';
+type Row = Record<string, unknown>;
+
+const hasText = (row: Row) => [row.before, row.after].every((side) => typeof (side as Row | null)?.content === 'string');
+/** From claude_done, which leaves the texts out and says so, or as the table has it. */
+const asAction = (row: Row) =>
+  ({
+    id: row.id, action: row.action, kind: row.kind, item: row.item, name: row.name, affects: row.affects, madeAt: row.made_at, settledAt: row.settled_at, revertedAt: row.reverted_at, revertedBy: row.reverted_by,
+    isGone: row.is_gone ?? (row.before === null && row.after === null), isText: row.is_text ?? hasText(row), forJob: row.for_job ?? false, before: row.before, after: row.after,
+  }) as Action;
+const asRequest = (row: Row) =>
   ({
     id: row.id, documentId: row.document_id, game: row.game, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
-    startedAt: row.started_at, heardAt: row.heard_at, finishedAt: row.finished_at, summary: row.summary, saves: row.saves, stoppedAt: row.stopped_at,
+    startedAt: row.started_at, heardAt: row.heard_at, finishedAt: row.finished_at, summary: row.summary, outcome: row.outcome, saves: row.saves, stoppedAt: row.stopped_at,
+    repliedAt: row.replied_at, settledAt: row.settled_at, name: row.name ?? null, reply: row.reply ?? null, dismissedAt: row.dismissed_at ?? null,
+    leftToDo: row.left_to_do ?? null, done: ((row.done ?? []) as Row[]).map(asAction),
   }) as ClaudeRequest;
 
 // ── the requests ─────────────────────────────────────────────────────────────────────
@@ -31,12 +44,16 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** Reads the requests whose edits are still waiting, newest first. */
-async function readRequests(): Promise<void> {
-  const { data, error } = await supabase.from('claude_requests').select(COLUMNS).is('settled_at', null).order('asked_at', { ascending: false }).limit(50);
-  fail("Reading Claude's requests", error);
-  requests = (data ?? []).map(asRequest);
+const show = (now: ClaudeRequest[]) => {
+  requests = now;
   for (const listener of listeners) listener();
+};
+
+/** Reads the requests that still have something waiting, and the answers this person hasn't closed, newest first. */
+async function readRequests(): Promise<void> {
+  const { data, error } = await supabase.rpc('claude_current');
+  fail("Reading Claude's requests", error);
+  show(((data ?? []) as Record<string, unknown>[]).map(asRequest));
 }
 
 /** Keeps the requests up to date. Once, for the whole panel. */
@@ -49,18 +66,26 @@ export function useClaudeNews() {
 
 export const useRequests = () => useSyncExternalStore(subscribe, () => requests);
 
-/** A request with what Claude did for it, also once its edits aren't waiting anymore. */
-export async function loadRequest(id: string): Promise<{ request: ClaudeRequest; edits: ClaudeEdit[] } | null> {
-  const { data, error } = await supabase.from('claude_requests').select(`${COLUMNS}, claude_edits (id, before, after)`).eq('id', id).maybeSingle();
-  fail('Reading what Claude did', error);
-  if (!data) return null;
-  const edits = data.claude_edits as (ClaudeEdit & { id: number })[];
-  return { request: asRequest(data), edits: edits.sort((a, b) => a.id - b.id) };
+/** A request with what Claude did for it, also once nothing of it is waiting anymore. */
+export async function loadRequest(id: string): Promise<ClaudeRequest | null> {
+  const [request, actions] = await Promise.all([
+    supabase.from('claude_requests').select(COLUMNS).eq('id', id).maybeSingle(),
+    supabase.from('claude_actions').select(ACTION).eq('request_id', id).order('id'),
+  ]);
+  fail('Reading what Claude did', request.error ?? actions.error);
+  return request.data && asRequest({ ...request.data, done: actions.data });
 }
 
-/** Saves a request, to be opened in Claude by its id. `original` is a game's page on the draft branch, with its SHA. */
-export async function ask(id: string, subject: Subject, instructions: string, files: SentFile[], original: { content: string; sha: string } | null): Promise<void> {
-  const { error } = await supabase.from('claude_requests').insert({ id, document_id: subject.documentId ?? null, game: subject.game ?? null, instructions, files, original: original?.content ?? null, original_sha: original?.sha ?? null });
+/** Everything Claude did, the newest requests first, a page at a time. */
+export async function loadHistory(olderThan: string | null, many: number): Promise<ClaudeRequest[]> {
+  const { data, error } = await supabase.rpc('claude_history', { older_than: olderThan, many });
+  fail('Reading what Claude did', error);
+  return ((data ?? []) as Row[]).map(asRequest);
+}
+
+/** Saves a request, to be opened in Claude by its id. */
+export async function ask(id: string, subject: Subject, instructions: string, files: SentFile[]): Promise<void> {
+  const { error } = await supabase.from('claude_requests').insert({ id, document_id: subject.documentId ?? null, game: subject.game ?? null, instructions, files });
   fail('Saving the request', error);
   await readRequests().catch(() => {});
 }
@@ -75,6 +100,78 @@ export async function stop(id: string): Promise<void> {
 export async function reopen(id: string): Promise<void> {
   fail('Going on with the request', (await supabase.from('claude_requests').update({ stopped_at: null }).eq('id', id)).error);
   await readRequests().catch(() => {});
+}
+
+/** Closes an answer or a notice for this person, on all of their computers, until Claude is heard from again. */
+export async function dismiss(id: string): Promise<void> {
+  show(requests.map((request) => (request.id === id ? { ...request, dismissedAt: new Date(Math.max(Date.now(), Date.parse(request.heardAt ?? request.askedAt))).toISOString() } : request)));
+  fail('Closing it', (await supabase.rpc('claude_dismiss', { request: id })).error);
+}
+
+/** Answers Claude back. It reads that when the request is opened in it again. */
+export async function answerBack(id: string, body: string): Promise<void> {
+  fail('Saving your reply', (await supabase.rpc('claude_reply', { request: id, body })).error);
+  await readRequests().catch(() => {});
+}
+
+// ── what Claude did ──────────────────────────────────────────────────────────────────
+
+const idsOf = (actions: Action[]) => actions.map(({ id }) => id);
+/** Uploads that no saved change has anymore. One that stays behind only takes up room, and Storage lists it. */
+const dropUploads = async (paths: string[]) => void (paths.length && (await supabase.storage.from(MEDIA_BUCKET).remove(paths).catch(() => {})));
+
+/** Lets what Claude did stay, so it doesn't wait for anyone anymore. It's still in the history. */
+export async function keep(actions: Action[]): Promise<void> {
+  const { data, error } = await supabase.rpc('claude_close', { actions: idsOf(actions) });
+  fail('Keeping it', error);
+  await dropUploads(data as string[]);
+  await readRequests().catch(() => {});
+}
+
+/** Something that isn't how Claude left it, so reverting would go over what someone did since. */
+export interface Conflict {
+  action: number;
+  name: string;
+  what: Action['action'] | 'content';
+  now?: Record<string, unknown>;
+}
+
+/** Takes back whole actions, anything but texts. With something in the way it changes nothing and says what, unless it's forced. */
+export async function revertWhole(actions: Action[], force = false): Promise<Conflict[]> {
+  if (!actions.length) return [];
+  const { data, error } = await supabase.rpc('claude_revert', { actions: idsOf(actions), force });
+  fail('Reverting it', error);
+  const { conflicts, uploads } = data as { conflicts: Conflict[]; uploads: string[] };
+  await dropUploads(uploads);
+  return conflicts;
+}
+
+/** Says that Claude's part of these texts was taken out of them. */
+export async function markReverted(actions: Action[]): Promise<void> {
+  if (actions.length) fail('Writing down what was reverted', (await supabase.rpc('claude_close', { actions: idsOf(actions), reverted: true })).error);
+}
+
+/** The texts of some actions, before and after, oldest first. */
+export async function loadTexts(actions: Action[]): Promise<ClaudeEdit[]> {
+  const { data, error } = await supabase.from('claude_actions').select('id, before, after').in('id', idsOf(actions)).order('id');
+  fail('Reading what Claude wrote', error);
+  return (data ?? []).filter(hasText).map(({ before, after }) => ({ before: before.content, after: after.content }));
+}
+
+export const readClaude = () => readRequests().catch(() => {});
+
+// ── drawing what Claude saved ────────────────────────────────────────────────────────
+
+/** The CVs Claude just changed, itself or through their layout, that no panel has drawn yet. */
+export async function toCheck(): Promise<string[]> {
+  const { data, error } = await supabase.rpc('claude_to_check');
+  fail('Reading what Claude saved', error);
+  return data as string[];
+}
+
+/** Leaves how a CV came out, for Claude to read. No pages means that it doesn't compile. */
+export async function reportCheck(cv: { id: string; version: number }, layoutVersion: number | null, pages: number | null, problems: string[]): Promise<void> {
+  fail('Saving the check', (await supabase.rpc('claude_checked', { doc: cv.id, version: cv.version, layout_version: layoutVersion, pages, problems })).error);
 }
 
 // ── where this person works with Claude ──────────────────────────────────────────────

@@ -1,15 +1,17 @@
 /** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
 import { describe, expect, test } from 'vitest';
 import { mediaReference, readAttachment } from '../src/attachments.ts';
-import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, isInPortfolio, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, toShow, UNSENT, withoutClaude, type ClaudeRequest } from '../src/content/claude.ts';
+import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, detailsOf, isAbout, isAnswered, isInPortfolio, isRevertible, isUndecided, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const ID = '83bb5852-384d-4c64-92cf-696283d83998';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
   id: ID, documentId: null, game: 'snake', instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
-  startedAt: null, heardAt: null, finishedAt: null, summary: null, saves: 0, stoppedAt: null, ...change,
+  startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, done: [], ...change,
 });
+
+const withoutClaude = (text: string, edits: { before: string; after: string }[]) => undoClaude(text, edits).text;
 
 describe('who made an edit', () => {
   test("Claude's edits go by whoever asked, and are never mistaken for them", () => {
@@ -60,6 +62,32 @@ describe('where a request stands', () => {
   });
 });
 
+describe('an answer', () => {
+  const answered = (change: Partial<ClaudeRequest> = {}) => request({ startedAt: ago(9e5), heardAt: ago(5000), finishedAt: ago(5000), summary: 'Which one?', outcome: 'question', ...change });
+  const shown = (change: Partial<ClaudeRequest>, me = 'ana') => toShow([answered(change)], null, me, NOW).length === 1;
+
+  test('stays until it is closed, also after the edits were approved, and shows again with a newer one', () => {
+    expect(shown({})).toBe(true);
+    expect(shown({ saves: 2, settledAt: ago(1000) })).toBe(true);
+    expect(shown({ dismissedAt: ago(1000) })).toBe(false);
+    expect(shown({ dismissedAt: ago(9000) })).toBe(true);
+    // Someone else's is only told where it changed something.
+    expect(shown({}, 'bia')).toBe(false);
+    expect(shown({ saves: 1 }, 'bia')).toBe(true);
+    expect(shown({ saves: 1, dismissedAt: ago(1000) }, 'bia')).toBe(false);
+  });
+
+  test('that was replied to waits to be sent, and is over once Claude opens it again', () => {
+    const replied = answered({ repliedAt: ago(1000) });
+    expect(standingOf(replied, NOW)).toBe('waiting');
+    expect(isAnswered(replied)).toBe(true);
+    expect(standingOf(answered({ repliedAt: ago(UNSENT), heardAt: ago(UNSENT + 5000), finishedAt: ago(UNSENT + 5000) }), NOW)).toBe('unopened');
+    const opened = answered({ repliedAt: ago(4000), heardAt: ago(1000), finishedAt: null });
+    expect(standingOf(opened, NOW)).toBe('working');
+    expect(isAnswered(opened)).toBe(false);
+  });
+});
+
 describe('the links', () => {
   test('hold only the id and the name of the connector', () => {
     expect(chatLink('desktop', ID)).toMatch(/^claude:\/\/claude\.ai\/new\?q=/);
@@ -70,7 +98,8 @@ describe('the links', () => {
   });
 
   test('the comparison is found by its address', () => {
-    expect(claudeRoute(claudePath(ID))).toBe(ID);
+    expect(claudeRoute(claudePath(ID))).toEqual({ id: ID, item: null });
+    expect(claudeRoute(`${claudePath(ID)}?snake-2`)).toEqual({ id: ID, item: 'snake-2' });
     expect(claudeRoute('/claude/')).toBeNull();
     expect(claudeRoute('/changes')).toBeNull();
   });
@@ -135,5 +164,44 @@ describe('an attachment', () => {
     expect(isInPortfolio(clip)).toBe(true);
     expect(isInPortfolio(await readAttachment(new File(['x'], 'snake/win.mp4')))).toBe(false);
     await expect(mediaReference('src/content/games/snake/a.webp', null)).rejects.toThrow(/snake\/a\.webp couldn't be read/);
+  });
+});
+
+describe('what it did', () => {
+  const action = (change: Partial<Action> = {}): Action => ({
+    id: 1, action: 'rename', kind: 'cv', item: ID, name: 'Designer', affects: [], madeAt: ago(1000), settledAt: null, revertedAt: null, revertedBy: null,
+    isGone: false, isText: false, forJob: false, before: { name: 'Designer' }, after: { name: 'Main' }, ...change,
+  });
+
+  test('ties a request to everything it touched, and not only to what it was asked about', () => {
+    const both = request({ done: [action(), action({ kind: 'post', item: 'pong' })] });
+    expect([{ game: 'snake' }, { game: 'pong' }, { documentId: ID }, { documentId: 'pong' }, { game: ID }].map((subject) => isAbout(both, subject))).toEqual([true, true, true, false, false]);
+  });
+
+  test('waits for a person when no card asks about it', () => {
+    expect(isUndecided(action())).toBe(true);
+    expect(isUndecided(action({ isText: true }))).toBe(false);
+    // Texts of a job's CV have no card on the Changes page.
+    expect(isUndecided(action({ isText: true, forJob: true }))).toBe(true);
+    expect(isUndecided(action({ kind: 'post', action: 'delete' }))).toBe(false);
+    expect(isUndecided(action({ settledAt: ago(1) }))).toBe(false);
+    expect([isRevertible(action({ settledAt: ago(1) })), isRevertible(action({ revertedAt: ago(1) })), isRevertible(action({ isGone: true }))]).toEqual([true, false, false]);
+  });
+
+  test('says details in words, without the ids', () => {
+    expect(detailsOf({ category: ID, category_name: 'Designer', folder: null, folder_name: null, tags: ['a', 'b'], template: false })).toEqual([
+      { label: 'Type', value: 'Designer' }, { label: 'Folder', value: 'none' }, { label: 'Tags', value: 'a, b' }, { label: 'Template', value: 'no' },
+    ]);
+  });
+
+  test('tells which of its words someone changed since, as both have them', () => {
+    const edits = [{ before: 'One.\nTwo.\nThree.\n', after: 'One.\nTwo, by Claude.\nThree, by Claude.\n' }];
+    expect(undoClaude('Zero.\nOne.\nTwo, by Clara.\nThree, by Claude.\n', edits)).toEqual({
+      text: 'Zero.\nOne.\nTwo, by Clara.\nThree.\n', kept: [{ claude: 'Two, by Claude.', now: 'Two, by Clara.' }],
+    });
+    expect(undoClaude(edits[0]!.after, edits).kept).toEqual([]);
+    // Taken out by someone already, or put back as it was: nothing to show.
+    expect(undoClaude('One.\nThree, by Claude.\n', edits).kept).toEqual([]);
+    expect(undoClaude(edits[0]!.before, edits).kept).toEqual([]);
   });
 });

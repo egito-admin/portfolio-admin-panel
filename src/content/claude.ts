@@ -26,10 +26,15 @@ export const saverOf = ({ updatedBy, throughClaude }: { updatedBy: string | null
 /** What a request is about: a CV, or a game's page. */
 export type Subject = { documentId: string; game?: undefined } | { game: string; documentId?: undefined };
 
+/** How a request went, as Claude says at the end. The last two need the person. */
+export type Outcome = 'done' | 'partly' | 'blocked' | 'question';
+
 export interface ClaudeRequest {
   id: string;
   documentId: string | null;
   game: string | null;
+  /** The CV's or the layout's. */
+  name: string | null;
   instructions: string;
   askedBy: string;
   askedAt: string;
@@ -37,12 +42,74 @@ export interface ClaudeRequest {
   /** When Claude was last heard from. */
   heardAt: string | null;
   finishedAt: string | null;
-  /** What Claude said it did. */
+  /** Claude's last answer, and how it went. */
   summary: string | null;
+  outcome: Outcome | null;
+  /** What the person answered to that, and when. */
+  reply: string | null;
+  repliedAt: string | null;
   /** How many times it saved. */
   saves: number;
   stoppedAt: string | null;
+  /** When what it changed was approved, committed or thrown away. */
+  settledAt: string | null;
+  /** When this person last closed it. */
+  dismissedAt: string | null;
+  /** What Claude said was left to do, at its last save. */
+  leftToDo: string | null;
+  /** What it did, oldest first, whatever became of it since. */
+  done: Action[];
 }
+
+/** One thing Claude did to a CV, a layout or a game. The database writes it down as it happens. */
+export interface Action {
+  id: number;
+  action: 'edit' | 'create' | 'rename' | 'details' | 'layout' | 'delete';
+  kind: 'cv' | 'layout' | 'post';
+  /** The CV's or the layout's id, or the game's address. */
+  item: string;
+  /** What it was called then. */
+  name: string;
+  /** The CVs that used the layout then. */
+  affects: string[];
+  madeAt: string;
+  /** Nobody has to decide about it anymore: approved, published, kept or reverted. */
+  settledAt: string | null;
+  revertedAt: string | null;
+  revertedBy: string | null;
+  /** Its item was deleted for good, so there's nothing to go back to. */
+  isGone: boolean;
+  /** It changed a text, which can be reverted around what people wrote since. */
+  isText: boolean;
+  /** Of a CV made for a job, which has no card on the Changes page. */
+  forJob: boolean;
+  /** The name or the details, as they were and as Claude left them. */
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+}
+
+const VERB: Record<Action['action'], string> = { edit: 'Edited', create: 'Created', rename: 'Renamed', details: 'Changed details', layout: 'Changed layout', delete: 'Deleted' };
+export const verbOf = ({ action }: Pick<Action, 'action'>) => VERB[action];
+export const KIND_NAME: Record<Action['kind'], string> = { cv: 'CV', layout: 'layout', post: 'game' };
+/** Where to open what an action was about. */
+export const itemPath = ({ kind, item }: Pick<Action, 'kind' | 'item'>) => (kind === 'post' ? `/games/${item}` : `/cvs/${item}`);
+export const subjectOf = ({ kind, item }: Pick<Action, 'kind' | 'item'>): Subject => (kind === 'post' ? { game: item } : { documentId: item });
+
+const DETAIL: Record<string, string> = { name: 'Name', category_name: 'Type', folder_name: 'Folder', tags: 'Tags', template: 'Template', layout_name: 'Layout', status: 'Status' };
+const asWords = (value: unknown) => (Array.isArray(value) ? value.join(', ') : value === true ? 'yes' : value === false ? 'no' : String(value ?? '')) || 'none';
+/** A name or details in words, like "Type" with "Designer". */
+export const detailsOf = (values: Record<string, unknown> | null | undefined) => Object.entries(values ?? {}).flatMap(([key, value]) => (key in DETAIL ? [{ label: DETAIL[key]!, value: asWords(value) }] : []));
+
+/**
+ * Whether someone still has to say if it stays. Texts and games have their card on the Changes
+ * page for that, and the rest is decided where Claude's actions are listed.
+ */
+export const isUndecided = ({ kind, isText, forJob, settledAt, revertedAt }: Action) => settledAt === null && revertedAt === null && kind !== 'post' && (!isText || forJob);
+export const countActions = (count: number) => (count === 0 ? 'Nothing was changed' : `${count} ${count === 1 ? 'change' : 'changes'}`);
+/** Names in a row, quoted since they can have commas of their own. */
+export const namesInRow = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
+/** Whether it can still be taken back. */
+export const isRevertible = ({ revertedAt, isGone }: Action) => revertedAt === null && !isGone;
 
 /** What someone sends along with a request: a text as it is, or an image in base64. */
 export interface SentFile {
@@ -76,36 +143,50 @@ export const UNSENT = 15 * 60_000;
 export const FORGOTTEN = 24 * 60 * 60_000;
 
 /**
- * waiting: not sent in Claude yet. unopened: Claude never got to it, because it wasn't sent or its
+ * waiting: not sent in Claude yet, or the reply to its answer isn't. unopened: Claude never got to it, because it wasn't sent or its
  * chat was closed right away. quiet: it went silent without saying it's done, because it reached
  * its limit or its chat was closed. Claude can't tell, so silence is all there is to go by.
  */
 export type Standing = 'waiting' | 'unopened' | 'working' | 'done' | 'quiet' | 'stopped';
 
-export function standingOf({ askedAt, startedAt, heardAt, finishedAt, stoppedAt }: Pick<ClaudeRequest, 'askedAt' | 'startedAt' | 'heardAt' | 'finishedAt' | 'stoppedAt'>, now: number): Standing {
+type Times = Pick<ClaudeRequest, 'askedAt' | 'startedAt' | 'heardAt' | 'finishedAt' | 'stoppedAt' | 'repliedAt'>;
+const time = (at: string | null) => (at ? Date.parse(at) : 0);
+
+export function standingOf({ askedAt, startedAt, heardAt, finishedAt, stoppedAt, repliedAt }: Times, now: number): Standing {
   if (stoppedAt) return 'stopped';
+  if (repliedAt && time(repliedAt) > time(heardAt)) return now - time(repliedAt) < UNSENT ? 'waiting' : 'unopened';
   if (finishedAt) return 'done';
   if (!startedAt) return now - Date.parse(askedAt) < UNSENT ? 'waiting' : 'unopened';
   return now - Date.parse(heardAt ?? startedAt) < SILENT ? 'working' : 'quiet';
 }
 
-export const isAbout = (request: ClaudeRequest, { documentId, game }: Subject) => (documentId ? request.documentId === documentId : request.game === game);
+/** Whether it was asked about it, or Claude did something to it on the way. */
+export const isAbout = ({ documentId, game, done }: Pick<ClaudeRequest, 'documentId' | 'game' | 'done'>, subject: Subject) =>
+  subject.documentId ? documentId === subject.documentId || done.some(({ kind, item }) => kind !== 'post' && item === subject.documentId) : game === subject.game || done.some(({ kind, item }) => kind === 'post' && item === subject.game);
 
 /** For how long Claude has said nothing. */
 export const silence = ({ startedAt, heardAt }: Pick<ClaudeRequest, 'startedAt' | 'heardAt'>, now: number) => (startedAt ? Math.max(0, now - Date.parse(heardAt ?? startedAt)) : 0);
 
+/** Whether there's an answer to read, which stays there after the person wrote back. */
+export const isAnswered = ({ finishedAt, stoppedAt }: Pick<ClaudeRequest, 'finishedAt' | 'stoppedAt'>) => finishedAt !== null && stoppedAt === null;
+
+/** Whether the person closed it, with nothing new from Claude since. */
+export const isClosed = ({ dismissedAt, heardAt, finishedAt }: Pick<ClaudeRequest, 'dismissedAt' | 'heardAt' | 'finishedAt'>) => dismissedAt !== null && time(dismissedAt) >= Math.max(time(heardAt), time(finishedAt));
+
 /**
- * The ones to show over a text, newest first, as they come. Whoever asked sees all of theirs until
- * they're closed, so none just goes away. The others see the ones that touch the text.
+ * The ones to show over a text, or of all the texts without one, newest first, as they come.
+ * Whoever asked sees all of theirs until they're closed, so none just goes away. The others see
+ * the ones that touch the text.
  */
-export function toShow(requests: ClaudeRequest[], subject: Subject, me: string | undefined, now: number): ClaudeRequest[] {
-  const about = requests.filter((request) => isAbout(request, subject));
-  const mine = about.filter(({ askedBy }) => askedBy === me);
+export function toShow(requests: ClaudeRequest[], subject: Subject | null, me: string | undefined, now: number): ClaudeRequest[] {
+  const about = subject ? requests.filter((request) => isAbout(request, subject)) : requests;
   return about.filter((request) => {
     const standing = standingOf(request, now);
-    if (standing === 'working' || request.saves > 0) return true;
+    if (standing === 'working') return true;
+    if (isClosed(request)) return false;
+    if (request.saves > 0) return true;
     // Asking again takes the place of one that Claude never opened.
-    if (standing === 'unopened') return request === mine[0] && now - Date.parse(request.askedAt) < FORGOTTEN;
+    if (standing === 'unopened' && !isAnswered(request)) return now - Date.parse(request.askedAt) < FORGOTTEN && request === about.find((other) => other.askedBy === me && other.documentId === request.documentId && other.game === request.game);
     return standing !== 'stopped' && request.askedBy === me;
   });
 }
@@ -133,14 +214,39 @@ const piecesOf = (before: string, after: string): Piece[] =>
 const meets = (piece: Piece, other: Piece) =>
   piece.from === piece.to ? other.from <= piece.from && other.to >= piece.to : other.from < piece.to && other.to > piece.from;
 
+/** Something Claude wrote that someone changed since, as both have it, in whole lines. */
+export interface Kept {
+  claude: string;
+  now: string;
+}
+
+const linesAt = (text: string, from: number, to: number) => {
+  const end = text.indexOf('\n', to);
+  return text.slice(text.lastIndexOf('\n', from - 1) + 1, end < 0 ? undefined : end).trim();
+};
+const grown = (edits: Piece[]) => edits.reduce((all, { from, to, insert }) => all + insert.length - (to - from), 0);
+
 /**
  * The text as it would be if Claude hadn't touched it. What people wrote, before and after,
- * stays. So does a piece of Claude's that someone changed since, or already took out.
+ * stays. So does a piece of Claude's that someone changed since, which `kept` tells about.
  */
-export function withoutClaude(text: string, edits: ClaudeEdit[]): string {
-  return edits.reduceRight((now, { before, after }) => {
+export function undoClaude(text: string, edits: ClaudeEdit[]): { text: string; kept: Kept[] } {
+  const kept: Kept[] = [];
+  const undone = edits.reduceRight((now, { before, after }) => {
     const since = piecesOf(after, now);
-    const undone = piecesOf(after, before).filter((piece) => !since.some((edit) => meets(piece, edit)));
+    const undone = piecesOf(after, before).filter((piece) => {
+      const met = since.filter((edit) => meets(piece, edit));
+      // Taken out by someone already, so nothing of Claude's is left there.
+      const isOut = met.some((edit) => edit.from <= piece.from && edit.to >= piece.to && (edit.insert === '' || (edit.from === piece.from && edit.to === piece.to && edit.insert === piece.insert)));
+      if (met.length && !isOut) {
+        const [from, to] = [Math.min(piece.from, ...met.map((edit) => edit.from)), Math.max(piece.to, ...met.map((edit) => edit.to))];
+        const start = from + grown(since.filter((edit) => !met.includes(edit) && edit.to <= from));
+        const end = to + grown(since.filter((edit) => met.includes(edit) || edit.to <= to));
+        const both = { claude: linesAt(after, from, to), now: linesAt(now, start, end) };
+        if (!kept.some((other) => other.claude === both.claude && other.now === both.now)) kept.push(both);
+      }
+      return !met.length;
+    });
     // None of them touch, so in order they make the text anew from Claude's version.
     let [made, at] = ['', 0];
     for (const { from, to, insert } of [...since, ...undone].sort((a, b) => a.from - b.from || a.to - b.to)) {
@@ -149,10 +255,17 @@ export function withoutClaude(text: string, edits: ClaudeEdit[]): string {
     }
     return made + after.slice(at);
   }, text);
+  return { text: undone, kept };
 }
 
+/** What Claude did for a request, and everything it ever did. */
 export const claudePath = (id: string) => `/claude/${id}`;
-export const claudeRoute = (hash: string) => /^\/claude\/([0-9a-f-]{36})$/.exec(hash)?.[1] ?? null;
+/** With the item whose text to show, when it isn't the first. */
+export function claudeRoute(hash: string): { id: string; item: string | null } | null {
+  const [, id, item] = /^\/claude\/([0-9a-f-]{36})(?:\?([a-z0-9-]+))?$/.exec(hash) ?? [];
+  return id ? { id, item: item ?? null } : null;
+}
+export const CLAUDE_HISTORY = '/claude';
 
 // ── opening Claude ───────────────────────────────────────────────────────────────────
 

@@ -70,19 +70,22 @@ export interface ClaudeEdit {
 export const SILENT = 5 * 60_000;
 /** How long until the panel says that it's silent, and that Stop unlocks the text sooner. */
 export const SLOW = 2 * 60_000;
-/** How long a request nobody sent stays on the screen. */
+/** How long a request waits to be opened in Claude before the panel says that it never was. */
 export const UNSENT = 15 * 60_000;
+/** How long it says so. By then it's one nobody wants anymore. */
+export const FORGOTTEN = 24 * 60 * 60_000;
 
 /**
- * waiting: not sent in Claude yet. quiet: it went silent without saying it's done, because it
- * reached its limit or its chat was closed. Claude can't tell, so silence is all there is to go by.
+ * waiting: not sent in Claude yet. unopened: Claude never got to it, because it wasn't sent or its
+ * chat was closed right away. quiet: it went silent without saying it's done, because it reached
+ * its limit or its chat was closed. Claude can't tell, so silence is all there is to go by.
  */
-export type Standing = 'waiting' | 'working' | 'done' | 'quiet' | 'stopped';
+export type Standing = 'waiting' | 'unopened' | 'working' | 'done' | 'quiet' | 'stopped';
 
-export function standingOf({ startedAt, heardAt, finishedAt, stoppedAt }: Pick<ClaudeRequest, 'startedAt' | 'heardAt' | 'finishedAt' | 'stoppedAt'>, now: number): Standing {
+export function standingOf({ askedAt, startedAt, heardAt, finishedAt, stoppedAt }: Pick<ClaudeRequest, 'askedAt' | 'startedAt' | 'heardAt' | 'finishedAt' | 'stoppedAt'>, now: number): Standing {
   if (stoppedAt) return 'stopped';
   if (finishedAt) return 'done';
-  if (!startedAt) return 'waiting';
+  if (!startedAt) return now - Date.parse(askedAt) < UNSENT ? 'waiting' : 'unopened';
   return now - Date.parse(heardAt ?? startedAt) < SILENT ? 'working' : 'quiet';
 }
 
@@ -91,13 +94,19 @@ export const isAbout = (request: ClaudeRequest, { documentId, game }: Subject) =
 /** For how long Claude has said nothing. */
 export const silence = ({ startedAt, heardAt }: Pick<ClaudeRequest, 'startedAt' | 'heardAt'>, now: number) => (startedAt ? Math.max(0, now - Date.parse(heardAt ?? startedAt)) : 0);
 
-/** The ones to show over a text, newest first. `me` also sees what they asked for and didn't send yet. */
+/**
+ * The ones to show over a text, newest first, as they come. Whoever asked sees all of theirs until
+ * they're closed, so none just goes away. The others see the ones that touch the text.
+ */
 export function toShow(requests: ClaudeRequest[], subject: Subject, me: string | undefined, now: number): ClaudeRequest[] {
-  return requests.filter((request) => {
-    if (!isAbout(request, subject)) return false;
+  const about = requests.filter((request) => isAbout(request, subject));
+  const mine = about.filter(({ askedBy }) => askedBy === me);
+  return about.filter((request) => {
     const standing = standingOf(request, now);
-    if (standing === 'waiting') return request.askedBy === me && now - Date.parse(request.askedAt) < UNSENT;
-    return standing === 'working' || request.saves > 0 || ((standing === 'done' || standing === 'quiet') && request.askedBy === me);
+    if (standing === 'working' || request.saves > 0) return true;
+    // Asking again takes the place of one that Claude never opened.
+    if (standing === 'unopened') return request === mine[0] && now - Date.parse(request.askedAt) < FORGOTTEN;
+    return standing !== 'stopped' && request.askedBy === me;
   });
 }
 

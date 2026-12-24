@@ -49,6 +49,7 @@ import { SidebarButton, useSidebar } from './Sidebar.tsx';
 import { LOOK, LookFields } from './textLook.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { AccountMenu } from './TopBar.tsx';
+import { UpdateNotice } from './UpdateNotice.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
 
@@ -634,6 +635,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       </div>
 
       <div className="editor-notices">
+        <UpdateNotice />
         <ClaudeBar on={claude} step={claudeStep} onGoOn={(request) => setClaudeStep({ goOn: request })} />
       </div>
       {away && createPortal(pageBox, away.document.body)}

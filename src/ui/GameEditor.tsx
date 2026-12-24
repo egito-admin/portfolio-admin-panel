@@ -33,6 +33,7 @@ import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
+import { UpdateNotice } from './UpdateNotice.tsx';
 import { ChangesButton } from './ChangesButton.tsx';
 import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
 import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
@@ -542,6 +543,7 @@ export function GameEditor({ slug }: { slug: string }) {
     <div className={`editor${narrow ? ` narrow show-${view}` : visual ? ` visual${commentsOpen ? ' commenting' : ''}` : ''}${isLocked ? ' locked' : ''}`} style={splitOf(visual ? pageShare : split)}>
       {confirmDialog}
       <div className="editor-notices">
+        <UpdateNotice />
         {metNotice}
         <ClaudeBar on={claude} step={claudeStep} onGoOn={(request) => setClaudeStep({ goOn: request })} />
       </div>

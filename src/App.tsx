@@ -9,6 +9,7 @@ import { useAuth } from './auth.tsx';
 import { atLeast } from './content/paths.ts';
 import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
+import { UpdateNotice } from './ui/UpdateNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ClaudePage } from './ui/ClaudePage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
@@ -185,6 +186,7 @@ function Shell() {
     <>
       {ws.schemaError && ws.buildingSince === null && <p className="banner-warning">{ws.schemaError} Tags and the preview's styles need it.</p>}
       <CatchUpNotice />
+      <UpdateNotice />
     </>
   );
 

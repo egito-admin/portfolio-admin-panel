@@ -1,7 +1,7 @@
 /**
  * A notice over an open text while Claude works on it, and after, with what it changed one click
- * away. Everyone with the text open sees it. "Got it" puts it away on this device until Claude
- * saves something else.
+ * away. Everyone with the text open sees it. "Got it" puts it away on this device until Claude is
+ * heard from again.
  */
 import { useEffect, useState } from 'react';
 import { stop, useRequests } from '../claude.ts';
@@ -47,17 +47,18 @@ export function useClaudeOn(subject: Subject) {
   return { shown, isWorking: working !== undefined, silent: working ? silence(working, at) : 0, here };
 }
 
-/** Whether Claude is still at work on what a card has, or stopped before it finished, so nobody takes half of it for the whole. */
+/** Whether Claude is at work on what a card has, or stopped before it finished, so nobody takes half of it for the whole. */
 export function useClaudeLeft(subject: Subject | null): 'working' | 'quiet' | null {
   const { requests, at } = useStandings();
-  const standings = requests.filter((request) => subject && isAbout(request, subject) && request.saves > 0).map((request) => standingOf(request, at));
-  return standings.includes('working') ? 'working' : standings.includes('quiet') ? 'quiet' : null;
+  const left = requests.filter((request) => subject && isAbout(request, subject)).map((request) => ({ standing: standingOf(request, at), saves: request.saves }));
+  if (left.some(({ standing }) => standing === 'working')) return 'working';
+  return left.some(({ standing, saves }) => standing === 'quiet' && saves > 0) ? 'quiet' : null;
 }
 
-/** The notices put away on this device. Another save makes a request news again. */
+/** The notices put away on this device. A request that Claude goes on with is news again, also if it then stops before it saves. */
 export function useGotIt() {
   const [read, setRead] = useStored<string[]>('claude-read', []);
-  const mark = ({ id, saves, stoppedAt }: Pick<ClaudeRequest, 'id' | 'saves' | 'stoppedAt'>) => `${id} ${saves}${stoppedAt ? ' stopped' : ''}`;
+  const mark = ({ id, heardAt, stoppedAt }: ClaudeRequest) => `${id} ${heardAt}${stoppedAt ? ' stopped' : ''}`;
   return {
     isRead: (request: ClaudeRequest) => read.includes(mark(request)),
     gotIt: (request: ClaudeRequest) => setRead([mark(request), ...read].slice(0, 100)),
@@ -83,7 +84,7 @@ export function ClaudeBar({ on, step, onGoOn }: Props) {
   const end = (request: ClaudeRequest) => stop(request.id).catch((failure: Error) => setError(failure.message));
   const mayAsk = atLeast(role, 'admin');
   const goOn = typeof step === 'object' ? step?.goOn : undefined;
-  const shown = on.shown.filter(({ request, standing }) => standing === 'working' || (standing === 'waiting' ? step !== 'ask' : request.id !== goOn && !isRead(request)));
+  const shown = on.shown.filter(({ request, standing }) => standing === 'working' || (standing === 'waiting' || standing === 'unopened' ? step !== 'ask' && request.id !== goOn : request.id !== goOn && !isRead(request)));
   if (!shown.length) return null;
 
   return (
@@ -92,6 +93,7 @@ export function ClaudeBar({ on, step, onGoOn }: Props) {
         const whose = request.askedBy === me ? 'you' : nameOf(request.askedBy);
         const label = {
           waiting: 'Waiting for you to send the request in Claude.',
+          unopened: 'Claude never opened your request.',
           working: request.saves ? `Claude is writing, for ${whose}. ${edits(request.saves)} saved so far.` : `Claude is reading this, for ${whose}, and will start writing.`,
           done: request.saves ? `Claude finished, for ${whose}, with ${edits(request.saves)}.` : `Claude finished, for ${whose}, and changed nothing.`,
           quiet: request.saves ? `Claude stopped before it finished, after ${edits(request.saves)} for ${whose}.` : `Claude stopped before it changed anything, for ${whose}.`,
@@ -110,12 +112,13 @@ export function ClaudeBar({ on, step, onGoOn }: Props) {
                   Nothing from it for {minutes(on.silent)} minutes. If it reached its limit or stopped, press Stop to edit now. Otherwise this unlocks by itself after {minutes(SILENT)}.
                 </small>
               )}
+              {standing === 'unopened' && <small>Its message wasn't sent, or its chat was closed first. Nothing changed here.</small>}
               {standing === 'quiet' && <small>It may have reached its limit, or its chat was closed. {request.saves ? 'What it saved is here, and you can edit again.' : 'You can edit again.'}</small>}
               <small title={request.instructions}>{(standing === 'done' && request.summary) || `Asked for: ${request.instructions}`}</small>
               {error && <small className="error">{error}</small>}
             </span>
-            {(standing === 'quiet' || standing === 'stopped') && request.askedBy === me && mayAsk && !on.isWorking && (
-              <button type="button" className="small" title="Claude sees what it already saved, and does what's left" onClick={() => onGoOn(request.id)}>
+            {(standing === 'quiet' || standing === 'stopped' || standing === 'unopened') && request.askedBy === me && mayAsk && !on.isWorking && (
+              <button type="button" className="small" title={request.saves ? "Claude sees what it already saved, and does what's left" : 'Sends the same request again'} onClick={() => onGoOn(request.id)}>
                 Go on with Claude
               </button>
             )}
@@ -129,7 +132,7 @@ export function ClaudeBar({ on, step, onGoOn }: Props) {
                 {standing === 'waiting' ? 'Cancel' : 'Stop'}
               </button>
             )}
-            {standing === 'quiet' && mayAsk ? (
+            {(standing === 'quiet' || standing === 'unopened') && mayAsk ? (
               // Closed for everyone, so the card doesn't warn about it anymore and an old chat can't go on by surprise.
               <button type="button" className="small ghost" title="Closes the request. What Claude saved stays." onClick={() => (gotIt({ ...request, stoppedAt: 'now' }), void end(request))}>
                 {request.saves ? 'Keep it as it is' : 'Forget it'}

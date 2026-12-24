@@ -286,7 +286,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
   const goingOn = goOn !== undefined && (
     <>
       <p>
-        <strong>In a new chat:</strong> Claude sees what it already saved, and does only what's left.
+        <strong>In a new chat:</strong> {left?.saves ? "Claude sees what it already saved, and does only what's left." : 'the same request, from the start.'}
       </p>
       <div className="row claude-send">
         <button type="button" className="primary" title="To paste in a chat yourself, in any of Claude's apps" onClick={() => again(() => navigator.clipboard.writeText(requestText(goOn)).then(() => setCopiedAgain(true)))}>
@@ -304,7 +304,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
           </button>
         )}
       </p>
-      <p className="hint">If Claude reached its limit, it says there when you can use it again. What it saved waits here until then.</p>
+      <p className="hint">If Claude reached its limit, it says there when you can use it again. {left?.saves ? 'What it saved' : 'Your request'} waits here until then.</p>
       {error && <p className="error">{error}</p>}
       <div className="row claude-foot">
         <span />

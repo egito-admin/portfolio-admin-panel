@@ -113,6 +113,12 @@ through a connector, set up in
 [egito-backend](https://github.com/Roger-Egito/egito-backend)'s README. Someone who adds it to
 their Claude account lands here to allow it (`src/ui/ConnectPage.tsx`).
 
+## After a release
+
+A tab that's already open keeps running the panel it was opened with. Each build writes its time
+in the page (`vite.config.ts`), and an open tab looks for a newer one every 10 minutes and when
+someone comes back to it, then offers to reload (`src/ui/UpdateNotice.tsx`).
+
 ## Edit with Claude
 
 The CV and game editors have a button that asks Claude for a change, for the Owner and Admins
@@ -143,7 +149,7 @@ never runs Claude by itself: nothing starts until that person sends the message.
   whole, so what's there stays. The notice then offers to go on, to undo it, or to keep it, and
   the card on the Changes page says that something may be missing. Going on in a new chat uses the
   same request, which then comes with the text from before Claude's edits, so it does only what's
-  left.
+  left. A request that Claude never opened says so after 15 minutes, for a day.
 - **After:** its edits wait under Editing on the Changes page like any other. `#/claude/<id>`
   compares the text with and without what Claude changed, and undoes only that, keeping what
   people wrote (`withoutClaude` in `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).

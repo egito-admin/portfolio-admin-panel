@@ -4,9 +4,11 @@
  * paragraph, then word by word inside a paragraph both of them edited. The site's JSON is
  * merged setting by setting.
  *
- * Where both changed the very same thing, no rule can tell which one is right. A paragraph
- * is kept both ways, one after the other, and a setting keeps the version of whoever saves
- * last. Either way it's named in `both`, so the person saving can be told to look at it.
+ * In the same words it goes letter by letter, which is what two people typing at the same
+ * place need. Where both rewrote the very same letters, no rule can tell which one is right.
+ * A paragraph is kept both ways, one after the other, and a setting keeps the version of
+ * whoever saves last. Either way it's named in `both`, so the person saving can be told to
+ * look at it.
  */
 import { common } from './diff.ts';
 import { putBack } from './discard.ts';
@@ -90,14 +92,41 @@ const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.s
 /** Words, the spaces between them, punctuation and line breaks, as separate pieces. */
 const words = (text: string) => text.match(/\n|[^\S\n]+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
 
+/** The one edit that turns a text into another, by its letters. */
+function letterEdit(before: string, after: string) {
+  // By whole characters, never half of an emoji.
+  const [a, b] = [[...before], [...after]];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < Math.min(a.length, b.length) - start && a.at(-1 - end) === b.at(-1 - end)) end++;
+  return { from: start, to: a.length - end, insert: b.slice(start, b.length - end).join('') };
+}
+
+/** Both people's edits inside the same words, or null when one of them rewrote letters the other changed too. */
+function weaveLetters(base: string, mine: string, theirs: string): string | null {
+  const [ours, others] = [letterEdit(base, mine), letterEdit(base, theirs)];
+  const letters = [...base];
+  const piece = (from: number, to: number) => letters.slice(from, to).join('');
+  // Both only took letters out, some of them the same ones.
+  if (!ours.insert && !others.insert && ours.from < others.to && others.from < ours.to) return piece(0, Math.min(ours.from, others.from)) + piece(Math.max(ours.to, others.to), letters.length);
+  // At the very same place, theirs was there first.
+  const isFirst = ours.to <= others.from && (ours.from < others.from || others.from < others.to);
+  const [first, last] = isFirst ? [ours, others] : [others, ours];
+  if (first.to > last.from) return null;
+  return piece(0, first.from) + first.insert + piece(first.to, last.from) + last.insert + piece(last.to, letters.length);
+}
+
 /**
- * Both people's edits inside the same text, or null when they changed the same words. With
+ * Both people's edits inside the same text, or null when they rewrote the same letters. With
  * `add`, two additions at the same place both go in, like a sentence each at a paragraph's end.
  */
 function weaveWords(base: string, mine: string, theirs: string, add = false): string | null {
   let clash = false;
   const woven = weave(words(base), words(mine), words(theirs), (before, ours, others) => {
     if (add && !before.length) return [...others, ...ours];
+    const letters = before.length ? weaveLetters(before.join(''), ours.join(''), others.join('')) : null;
+    if (letters !== null) return [letters];
     clash = true;
     return [];
   });

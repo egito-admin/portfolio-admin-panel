@@ -72,7 +72,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
       body: (
         <>
           <p>Its text, history, comments, files and stored PDFs are all deleted. This can't be undone.</p>
-          {cv.siteRole && <p>The site keeps the PDF it has now.</p>}
+          {cv.sitePath && <p>The site keeps the PDF it has now.</p>}
         </>
       ),
     });

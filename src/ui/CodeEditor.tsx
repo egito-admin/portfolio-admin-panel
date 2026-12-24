@@ -15,7 +15,7 @@ import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
 import { EditorSelection, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, lineNumbers, type Command, type KeyBinding } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
 import type { Problem } from '../content/body.ts';
 import { editsBetween } from '../content/diff.ts';
 
@@ -45,6 +45,8 @@ interface Props {
   problems: Problem[];
   /** The cursor landed somewhere by a click or a tap: its 1-based line and position. */
   onPointer?: (line: number, position: number) => void;
+  /** The cursor was put somewhere, by a click, the keys or typing. */
+  onCursor?: () => void;
   /** Extra keys, like Ctrl+B for bold. */
   keys?: KeyBinding[];
   /** The language, its colors and helpers, and how the text looks (textLook.tsx). */
@@ -100,12 +102,12 @@ const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
       return { from: line.from, to: line.to, severity: problem.severity, message: problem.message };
     });
 
-export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = NO_KEYS, language, label, readOnly = false, live = false }: Props) {
+export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor, keys = NO_KEYS, language, label, readOnly = false, live = false }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The latest callbacks, read by the editor's listeners, which are set up once.
-  const latest = useRef({ onChange, onPointer });
-  latest.current = { onChange, onPointer };
+  const latest = useRef({ onChange, onPointer, onCursor });
+  latest.current = { onChange, onPointer, onCursor };
 
   useEffect(() => {
     const editor = new EditorView({
@@ -123,6 +125,7 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = N
           EditorView.contentAttributes.of({ 'aria-label': label, autocapitalize: 'sentences' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
+            if (update.selectionSet) latest.current.onCursor?.();
             if (update.selectionSet && update.transactions.some((transaction) => transaction.isUserEvent('select.pointer'))) {
               const head = update.state.selection.main.head;
               latest.current.onPointer?.(update.state.doc.lineAt(head).number, head);
@@ -146,8 +149,9 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, keys = N
     editor.dispatch({ changes: editsBetween(editor.state.doc.toString(), next), annotations: Transaction.addToHistory.of(undoable) });
   };
 
-  // A value from outside that isn't what the editor holds, like a page opened again or someone else's edits.
-  useEffect(() => {
+  // A value from outside that isn't what the editor holds, like a page opened again or someone else's
+  // edits. At once: a letter typed before it's in would be the old text's.
+  useLayoutEffect(() => {
     if (!live) setText(value, false);
   }, [value, live]);
 

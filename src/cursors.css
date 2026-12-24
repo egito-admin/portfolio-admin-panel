@@ -1,0 +1,6 @@
+/* Someone else's cursor (content/cursors.ts): a line, a tip that says whose, and their name while they move. The Visual editor puts this in its page too. */
+.their-cursor { position: relative; border-left: 2px solid var(--who); margin: 0 -1px; }
+.their-cursor::before { content: ''; position: absolute; top: -3px; left: -4px; width: 6px; height: 6px; border-radius: 50%; background: var(--who); }
+.their-cursor > span { position: absolute; z-index: 5; bottom: 100%; left: -2px; padding: 0 0.4em; border-radius: 4px 4px 4px 0; background: var(--who); color: #111; font: 600 11px/1.5 system-ui, sans-serif; white-space: nowrap; pointer-events: none; animation: their-name 3s forwards; }
+.cm-line:first-child .their-cursor > span { top: 100%; bottom: auto; border-radius: 0 4px 4px 4px; }
+@keyframes their-name { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }

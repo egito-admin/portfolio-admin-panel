@@ -14,7 +14,7 @@
  * comparison straight away. A CV's versions aren't commits, so they have a drawer and a
  * comparison of their own (CvHistory.tsx), made of the pieces here.
  */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { loadHistory, loadVersion, type Against, type History, type HistoryEntry, type Version, type VersionFile } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { REPO } from '../config.ts';
@@ -22,6 +22,7 @@ import { filesOf, firstPart, historyPath, inPart, rawUrl, versionSide, type Part
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, pagePath, roleFor } from '../content/paths.ts';
 import { ago, byMonth, versionTime } from '../content/time.ts';
+import { useNews } from '../news.ts';
 import { usePeople } from '../people.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
 import { GameCompare, isSettingsView, SettingsCompare } from './Compare.tsx';
@@ -177,17 +178,26 @@ export function HistoryDrawer({ hash }: { hash: string }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const titleOf = (game: string) => pageTitle(ws.textOf(pagePath(game)) ?? ws.branchText(pagePath(game))) ?? game;
 
+  /** Which read is the newest, since a slower one for another game can still answer. */
+  const reads = useRef(0);
+  const read = useCallback(() => {
+    const turn = ++reads.current;
+    loadHistory(slug ?? undefined).then(
+      (result) => {
+        if (turn !== reads.current) return;
+        setList(result);
+        setEntries(result.entries);
+        setError(null);
+      },
+      (failure: Error) => turn === reads.current && setError(failure.message),
+    );
+  }, [slug, setEntries]);
   useEffect(() => {
     setList(null);
     setError(null);
-    loadHistory(slug ?? undefined).then(
-      (result) => {
-        setList(result);
-        setEntries(result.entries);
-      },
-      (failure: Error) => setError(failure.message),
-    );
-  }, [slug, setEntries]);
+    read();
+  }, [read]);
+  useNews('site', read);
 
   const link = (sha: string, part: Part, label: string) => {
     const path = historyPath(sha, part);

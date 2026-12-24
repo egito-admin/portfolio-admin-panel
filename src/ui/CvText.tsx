@@ -5,7 +5,7 @@ import type { Extension } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { useRef, useState, type RefObject } from 'react';
 import { comments } from '../content/comments.ts';
-import { cursors } from '../cv/cursors.ts';
+import { cursors } from '../content/cursors.ts';
 import type { Fix } from '../cv/fixes.ts';
 import { typstEditing, type Explain, type Named } from '../cv/language.ts';
 import { BLOCKS, blocksFor, blockText, outlineOf, placeBlock, placeBullet } from '../cv/source.ts';

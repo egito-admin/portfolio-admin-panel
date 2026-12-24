@@ -80,7 +80,7 @@ function MediaDiff({ change }: { change: Change }) {
     <MediaPair
       path={change.path}
       before={{ url: before, label: committed ? 'On the branch now' : 'Not on the branch yet' }}
-      after={{ url: change.kind === 'delete' ? null : after, label: change.kind === 'delete' ? 'Deleted' : 'Uploaded' }}
+      after={change.kind === 'delete' ? { url: null, label: 'Deleted' } : { url: after, label: 'Uploaded' }}
     />
   );
 }

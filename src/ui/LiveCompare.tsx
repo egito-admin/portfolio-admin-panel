@@ -10,6 +10,7 @@ import { groupPaths, kindOf } from '../content/groups.ts';
 import { versionSide } from '../content/history.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
+import { useNews } from '../news.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { Label } from './ChangesPage.tsx';
 import { GameCompare, isSettingsView, needsDiff, SettingsCompare, useFileFocus } from './Compare.tsx';
@@ -28,17 +29,23 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
   const [card, setCard] = useState<{ label: string; version: Version } | 'gone' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = async () => {
     const titleOf = (slug: string) => pageTitle(ws.branchText(pagePath(slug))) ?? slug;
-    const load = async () => {
+    try {
       const status = await draftStatus();
       const group = groupPaths(status.files.map((entry) => entry.path), titleOf).find((candidate) => candidate.id === id);
       setCard(group ? { label: group.label, version: await loadPending(group.paths) } : 'gone');
-    };
-    load().catch((failure: Error) => setError(failure.message));
-    // Read once: the card is what's on the draft when the screen opens.
+      setError(null);
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  };
+  // Again only when something was committed or went live, since the card is what's on the draft.
+  useEffect(() => {
+    load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+  useNews('site', load);
 
   const version = card && card !== 'gone' ? card.version : null;
   const sides = useMemo(() => version && ([versionSide(version, 'before', ws.branch), versionSide(version, 'after', ws.branch)] as const), [version, ws.branch]);

@@ -5,7 +5,9 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth.tsx';
+import { mergeText } from '../content/merge.ts';
 import { ago } from '../content/time.ts';
+import { useNews } from '../news.ts';
 import { usePeople } from '../people.ts';
 import { approve, decline, loadContext, propose, withdraw, type ContextFile, type Proposal } from '../contextApi.ts';
 import { useConfirm } from './Confirm.tsx';
@@ -30,6 +32,7 @@ export function ContextPage() {
   useEffect(() => {
     load().catch((failure: Error) => setError(failure.message));
   }, [load]);
+  useNews('context', () => void load().catch(() => {}));
 
   /** Does something, then shows how things stand, also when it was refused because they changed. */
   const act = async (action: () => Promise<unknown>) => {
@@ -71,8 +74,8 @@ export function ContextPage() {
             proposal={proposal}
             current={textOf(proposal.path)}
             busy={busy}
-            onApprove={owner ? () => act(() => approve(proposal)) : undefined}
-            onDecline={owner ? (reason) => act(() => decline(proposal, reason)) : undefined}
+            onApprove={owner ? (read) => act(() => approve(read)) : undefined}
+            onDecline={owner ? (read, reason) => act(() => decline(read, reason)) : undefined}
             onWithdraw={!owner && proposal.author === session?.user.id ? () => act(() => withdraw(proposal)) : undefined}
           />
         ))}
@@ -113,8 +116,7 @@ export function ContextPage() {
                   <small>{waiting ? 'change waiting' : file && ago(file.updated_at)}</small>
                 </div>
                 {open === path && (
-                  // A new version or a new edit to the proposal starts the editor over, on the new text.
-                  <FileEditor key={`${file?.version}-${waiting?.id}-${waiting?.revision}`} path={path} file={file} waiting={waiting} owner={owner} busy={busy} act={act} confirm={confirm} close={() => setOpen(null)} />
+                  <FileEditor key={path} path={path} file={file} waiting={waiting} owner={owner} busy={busy} act={act} confirm={confirm} close={() => setOpen(null)} />
                 )}
               </li>
             );
@@ -125,12 +127,22 @@ export function ContextPage() {
   );
 }
 
-function ProposalCard({ proposal, current, busy, onApprove, onDecline, onWithdraw }: { proposal: Proposal; current?: string; busy: boolean; onApprove?: () => void; onDecline?: (reason: string) => void; onWithdraw?: () => void }) {
+function ProposalCard({ proposal: newest, current, busy, onApprove, onDecline, onWithdraw }: { proposal: Proposal; current?: string; busy: boolean; onApprove?: (read: Proposal) => void; onDecline?: (read: Proposal, reason: string) => void; onWithdraw?: () => void }) {
+  // What's being read stays still while someone edits it, and only that can be approved (the database compares the revisions).
+  const [proposal, setProposal] = useState(newest);
   const [reason, setReason] = useState<string | null>(null);
   const author = usePeople().find((person) => person.userId === proposal.author);
   return (
     <article className="change-group">
       <h3>{proposal.path}</h3>
+      {newest.revision !== proposal.revision && (
+        <p className="notice-bar" role="status">
+          <span>This was edited while you were reading it. What you see is the version from before.</span>
+          <button type="button" className="small" onClick={() => setProposal(newest)}>
+            Show the new version
+          </button>
+        </p>
+      )}
       <p>{proposal.note.split('\n').map((line, index) => <span key={index}>{line}<br /></span>)}</p>
       <p className="hint row">
         <Person user={proposal.author} />
@@ -149,12 +161,12 @@ function ProposalCard({ proposal, current, busy, onApprove, onDecline, onWithdra
       )}
       <div className="row">
         {onApprove && reason === null && (
-          <button type="button" className="primary" disabled={busy} onClick={onApprove}>
+          <button type="button" className="primary" disabled={busy} onClick={() => onApprove(proposal)}>
             Approve
           </button>
         )}
         {onDecline && (
-          <button type="button" className="danger" disabled={busy} onClick={() => (reason === null ? setReason('') : onDecline(reason))}>
+          <button type="button" className="danger" disabled={busy} onClick={() => (reason === null ? setReason('') : onDecline(proposal, reason))}>
             Decline
           </button>
         )}
@@ -189,6 +201,14 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
   const start = waiting ? (waiting.content ?? '') : (file?.content ?? '');
   const [text, setText] = useState(start);
   const [note, setNote] = useState('');
+  /** The text this was typed over. When someone else changes it, what was typed goes on top of theirs. */
+  const [typedOver, setTypedOver] = useState(start);
+  const [isMixed, setIsMixed] = useState(false);
+  if (typedOver !== start) {
+    setTypedOver(start);
+    setText(text === typedOver ? start : mergeText(typedOver, text, start).text);
+    if (text !== typedOver && text !== start) setIsMixed(true);
+  }
 
   const send = async (content: string | null) => {
     const done = await act(async () => {
@@ -202,6 +222,7 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
     <div className="change-group">
       {!file && <p className="hint">{path} is a new file.</p>}
       {waiting && <p className="warning">This is the text waiting for approval. {owner ? 'Saving approves it with your edits.' : 'Your edits are added to it.'}</p>}
+      {isMixed && <p className="warning">Someone else changed this while you were writing. Your text has their changes in it now, so read it again before you save.</p>}
       <textarea rows={24} aria-label={path} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
       <label className="field">
         <span>What changes, and where the fact comes from</span>

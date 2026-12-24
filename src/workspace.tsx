@@ -5,7 +5,7 @@
  * what the branch has stops counting as a change.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { changeStore, draftStatus, loadContent, sendBack, setApproved, setReady, uploadUrl, type Change, type Content } from './api.ts';
+import { changeStore, draftStatus, heardIn, loadContent, sendBack, setApproved, setReady, uploadFile, uploadUrl, type Change, type Content } from './api.ts';
 import { LOCAL_SITE_URL, REPO } from './config.ts';
 import { GAMES_DIR, GAME_PAGE, HERO_PATH, ORDER_PATH, TAGS_PATH, folderOf, gameOf, pagePath } from './content/paths.ts';
 import { useAuth } from './auth.tsx';
@@ -13,7 +13,12 @@ import { checkBody, type Problem } from './content/body.ts';
 import { gameOfCard, heroWithoutChanges, orderWithoutMoves, putBack } from './content/discard.ts';
 import type { Group } from './content/groups.ts';
 import type { Schema } from './content/schema.ts';
+import { enter } from './channel.ts';
+import { useNews } from './news.ts';
 import { SavedChanges, type BranchFile, type Met } from './saving.ts';
+import { canReview } from './content/review.ts';
+import { putOnSite, type PdfOf } from './cv/api.ts';
+import { loadEdits, type CvEdit } from './cv/edits.ts';
 import { loadSiteAssets } from './content/siteAssets.ts';
 import { readTags, withTags, writeTags, type Tags } from './content/tags.ts';
 
@@ -55,6 +60,10 @@ interface Workspace {
   /** True when the path exists, as a file on the branch or a saved upload, and isn't deleted. */
   exists: (path: string) => boolean;
   changeOf: (path: string) => Change | undefined;
+  /** A file's text as everyone has it, without an edit from here that's still on its way, and which version that is (empty for the branch's). */
+  sharedOf: (path: string) => { version: string; text: string | undefined };
+  /** Reads one file's saved change again. */
+  readAgain: (path: string) => Promise<void>;
   /**
    * Saves a file's text, together with what others saved to it since. `seen` is the version
    * it was typed over, when that can be older than what textOf gives now. Answers with whose
@@ -66,8 +75,14 @@ interface Workspace {
   discard: (change: Change) => Promise<void>;
   /** Marks saved changes ready for an Admin to review, or takes the mark off. */
   markReady: (paths: string[], ready: boolean) => Promise<void>;
-  /** Approves saved changes for the Owner to publish, or takes the approval back. */
-  approve: (paths: string[], approved: boolean) => Promise<void>;
+  /** Asks for a PDF of a CV to replace the one the site has at `path`, as a change in review. */
+  putPdfOnSite: (path: string, pdf: Blob, of: PdfOf) => Promise<void>;
+  /** The edits to the code of CVs and layouts that wait for a review. Empty for who can't read those. */
+  cvEdits: CvEdit[];
+  /** Reads those again. */
+  lookAtCvs: () => Promise<void>;
+  /** Approves saved changes for the Owner to publish, as they're given here, or takes the approval back. Refused when someone changed one since. */
+  approve: (changes: Change[], approved: boolean) => Promise<void>;
   /** Gives saved changes back to their author, with an optional note. */
   sendBack: (paths: string[], note: string) => Promise<void>;
   /** Throws away every saved change to one game: its page, cover, clip and pictures. A deleted one comes back to the order and the hero. */
@@ -104,6 +119,9 @@ interface Workspace {
 /** How long the panel keeps looking for a commit's build before it says the build may have failed. */
 export const BUILD_WAIT = 3 * 60 * 1000;
 
+/** How often to look for what others saved while the channel is down, and nothing tells about it. */
+const ASK = 15 * 1000;
+
 /** The least time between two looks at whether the draft has a newer commit. Each one is a few calls to GitHub. */
 const BRANCH_CHECK = 60 * 1000;
 
@@ -119,12 +137,14 @@ const slugsIn = (text: string | undefined): string[] => {
 const WorkspaceContext = createContext<Workspace | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, role } = useAuth();
+  const readsCvs = canReview(role);
   const userId = session?.user.id ?? null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
+  const [cvEdits, setCvEdits] = useState<CvEdit[]>([]);
   const [saved] = useState(() => {
     const store: SavedChanges = new SavedChanges({
       store: changeStore,
@@ -143,15 +163,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [articleCss, setArticleCss] = useState<string | null>(null);
   /** The draft commit still building, and when the panel first saw it. */
   const [building, setBuilding] = useState<{ sha: string; since: number } | null>(null);
+  /** The links to uploads, by path and version: a picture replaced under the same name has another. */
   const signed = useRef(new Map<string, string>());
 
   /** Waiting for a commit to build, or not: a new commit starts the wait over. */
   const waitFor = (sha: string | null) => setBuilding((current) => (sha === null ? null : current?.sha === sha ? current : { sha, since: Date.now() }));
 
+  const lookAtCvs = useCallback(async () => setCvEdits(readsCvs ? await loadEdits() : []), [readsCvs]);
+
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      await saved.load();
+      await Promise.all([saved.load(), lookAtCvs()]);
       setError(null);
     } catch (failure) {
       setError((failure as Error).message);
@@ -159,7 +182,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [saved]);
+  }, [saved, lookAtCvs]);
 
   useEffect(() => {
     reload();
@@ -191,20 +214,52 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // Coming back to the panel: what others saved since, and what they published, so the next
   // edit starts from there. A failure doesn't matter, since every save checks again.
   const branchSha = content?.sha;
+  const checked = useRef(0);
+  const lookAtBranch = useCallback(async () => {
+    checked.current = Date.now();
+    const { draft } = await draftStatus();
+    if (draft && draft !== branchSha) await reload();
+  }, [branchSha, reload]);
+  useNews('site', () => void lookAtBranch().catch(() => {}));
   useEffect(() => {
     if (!branchSha) return;
-    let checked = Date.now();
+    checked.current = Date.now();
     const back = async () => {
-      await saved.look();
-      if (Date.now() - checked < BRANCH_CHECK) return;
-      checked = Date.now();
-      const { draft } = await draftStatus();
-      if (draft && draft !== branchSha) await reload();
+      await Promise.all([saved.look(), lookAtCvs()]);
+      if (Date.now() - checked.current >= BRANCH_CHECK) await lookAtBranch();
     };
     const onFocus = () => void back().catch(() => {});
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [saved, branchSha, reload]);
+  }, [saved, lookAtCvs, branchSha, lookAtBranch]);
+
+  // The database says each time someone saves, so their edits come in as they make them.
+  useEffect(() => {
+    if (!userId) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Review steps and commits touch several files at once, so those are read together.
+    const soon = () => void (timer ??= setTimeout(() => ((timer = undefined), saved.look().catch(() => {})), 300));
+    const readCvs = () => void lookAtCvs().catch(() => {});
+    const seat = enter('posts', {
+      onUp: () => (soon(), readCvs()),
+      onMessage: (event, about) => {
+        if (event === 'cvs') readCvs();
+        if (event !== 'change') return;
+        if (about.at) saved.hear(String(about.path), String(about.at), heardIn(about)).catch(() => {});
+        else soon();
+      },
+    });
+    const asking = setInterval(() => {
+      if (seat.isUp() || document.hidden) return;
+      soon();
+      readCvs();
+    }, ASK);
+    return () => {
+      clearInterval(asking);
+      clearTimeout(timer);
+      seat.leave();
+    };
+  }, [saved, lookAtCvs, userId]);
 
   // While the draft's newest commit builds, look again every 20 seconds, so its tags and
   // styles come in by themselves once the build is done (it takes under a minute). Only
@@ -257,12 +312,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const saveText = useCallback((path: string, text: string, seen?: string) => saved.save(path, text, seen), [saved]);
 
   const upload = useCallback(
-    async (path: string, file: Blob, contentType: string) => {
-      await saved.upload(path, file, contentType);
-      signed.current.delete(path);
-    },
+    (path: string, file: Blob, contentType: string) => saved.upload(path, file, contentType),
     [saved],
   );
+
+  // `changes` is told whenever what these read has changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sharedOf = useCallback((path: string) => saved.shared(path), [saved, changes, content]);
+  const readAgain = useCallback((path: string) => saved.hear(path), [saved]);
 
   const remove = useCallback(
     async (paths: string[]) => {
@@ -279,10 +336,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await setReady(paths, ready);
     await saved.look();
   }, [saved]);
-  const approve = useCallback(async (paths: string[], approved: boolean) => {
-    await setApproved(paths, approved);
-    await saved.look();
-  }, [saved]);
+  const putPdfOnSite = useCallback(
+    async (path: string, pdf: Blob, of: PdfOf) => {
+      await uploadFile(path, pdf, 'application/pdf');
+      await putOnSite(path, of, shaOf(path)).finally(() => saved.look());
+    },
+    [saved, shaOf],
+  );
+  // Read again after a refusal too, which brings the version it was about.
+  const approve = useCallback((of: Change[], approved: boolean) => setApproved(of, approved).finally(() => saved.look()), [saved]);
   const sendBackChanges = useCallback(async (paths: string[], note: string) => {
     await sendBack(paths, note);
     await saved.look();
@@ -319,11 +381,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const urlOf = useCallback(
     async (path: string) => {
-      if (byPath.get(path)?.kind === 'file') {
-        const cached = signed.current.get(path);
+      const change = byPath.get(path);
+      if (change?.kind === 'file') {
+        const version = `${path} ${change.updatedAt}`;
+        const cached = signed.current.get(version);
         if (cached) return cached;
         const url = await uploadUrl(path);
-        if (url) signed.current.set(path, url);
+        if (url) signed.current.set(version, url);
         return url;
       }
       return branchUrlOf(path);
@@ -407,8 +471,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
-    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, saveText, upload, remove, discard, markReady, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
+    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

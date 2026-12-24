@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadRequests, setRole, type AccessRequest, type Member } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { useNews } from '../news.ts';
 import { readPeople, usePeople } from '../people.ts';
 import { useConfirm } from './Confirm.tsx';
 import { ROLE_LABEL, ROLES, type Role } from '../content/paths.ts';
@@ -36,6 +37,7 @@ export function PeoplePage() {
   useEffect(() => {
     load();
   }, [load]);
+  useNews('people', load);
 
   const closeColors = useCallback(() => setColoring(null), []);
   const colored = members.find((member) => member.userId === coloring?.member);

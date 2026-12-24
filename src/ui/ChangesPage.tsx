@@ -1,6 +1,6 @@
 /**
  * The review board, like Decap CMS's editorial workflow: every saved change as a card, one
- * per game or setting (groups.ts), in the column of where it stands.
+ * per game, CV or setting (groups.ts), in the column of where it stands.
  *
  *   Editing     saved, being worked on. Its author marks it ready for review.
  *   In review   an Admin approves it, or sends it back with a note.
@@ -16,15 +16,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { commitChanges, draftStatus, publishDraft, type Change, type Member, type Status } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { cardPath } from '../content/cardRoute.ts';
-import { groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
+import { editCards, groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
 import { isHeavy, sizeLabel } from '../content/media.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
-import { coverPath, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, TAGS_PATH } from '../content/paths.ts';
+import { newlyListed } from '../content/cvs.ts';
+import { coverPath, CVS_PATH, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, TAGS_PATH } from '../content/paths.ts';
 import { canPublish, columnOf, sendBackOf, type Column } from '../content/review.ts';
 import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../content/tags.ts';
 import { ago } from '../content/time.ts';
 import { companiesOf, type FoundWord } from '../content/avoid.ts';
-import { useWorkspace } from '../workspace.tsx';
+import { useNews } from '../news.ts';
+import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -76,17 +78,28 @@ export function ChangesPage() {
     refreshStatus();
   }, [refreshStatus]);
 
-  // While the draft's check runs, look again every so often.
+  useNews('site', refreshStatus);
+
+  // While the draft's check runs, look again every so often. GitHub takes a moment to start
+  // it, and a commit from before there was one never gets it, so it's not waited for forever.
+  const draft = status?.files.length ? status.draft : null;
+  const checks = status?.checks;
   useEffect(() => {
-    if (status?.checks !== 'pending') return;
-    const timer = setInterval(refreshStatus, 10000);
+    if (!draft || (checks !== 'pending' && checks !== 'missing')) return;
+    const since = Date.now();
+    const timer = setInterval(() => {
+      if (checks === 'missing' && Date.now() - since > BUILD_WAIT) clearInterval(timer);
+      else refreshStatus();
+    }, 10000);
     return () => clearInterval(timer);
-  }, [status?.checks, refreshStatus]);
+  }, [draft, checks, refreshStatus]);
 
   const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
 
   const groups = groupChanges(ws.changes, titleOf);
-  const inColumn = (column: Column) => groups.filter((group) => columnOf(group.changes) === column);
+  /** With the edits to CVs' code, which are reviewed here and never published. */
+  const allCards = [...groups, ...editCards(ws.cvEdits)];
+  const inColumn = (column: Column) => allCards.filter((group) => columnOf(group.changes) === column);
   const live = status?.draft ? groupPaths(status.files.map((file) => file.path), titleOf) : [];
   const liveKinds = new Map(status?.files.map((file) => [file.path, file.status]));
 
@@ -96,7 +109,7 @@ export function ChangesPage() {
   const siteTags = readTags(ws.branchText(TAGS_PATH));
   const listChanges = listDifference(ws.branchText(ORDER_PATH), ws.textOf(ORDER_PATH));
   const heroChanges = listDifference(ws.branchText(HERO_PATH), ws.textOf(HERO_PATH));
-  const { ids, forced } = withRequired(new Set(approved.map((group) => group.id).filter((id) => !held.has(id))), groups, listChanges, heroChanges, ws.changeOf(TAGS_PATH) && siteTags && ws.tags ? { before: siteTags, after: ws.tags, branchText: ws.branchText } : undefined);
+  const { ids, forced } = withRequired(new Set(approved.map((group) => group.id).filter((id) => !held.has(id))), groups, listChanges, heroChanges, ws.changeOf(TAGS_PATH) && siteTags && ws.tags ? { before: siteTags, after: ws.tags, branchText: ws.branchText } : undefined, newlyListed(ws.branchText(CVS_PATH), ws.textOf(CVS_PATH)));
   const publishingGroups = groups.filter((group) => ids.has(group.id));
   const notApproved = publishingGroups.filter((group) => columnOf(group.changes) !== 'approved');
   const outgoing = publishingGroups.flatMap((group) => group.changes);
@@ -189,7 +202,7 @@ export function ChangesPage() {
       {confirmDialog}
       <div className="page-head">
         <h1>Changes</h1>
-        <p>One card per game or setting. Anyone allowed can still edit a card until it's published.</p>
+        <p>One card per game, CV or setting. Anyone allowed can still edit a card until it's published. Edits to a CV's code are done once they're approved.</p>
         <WordsButton onSaved={wordCheck.again} />
       </div>
       <RefusalBox error={error} />
@@ -256,9 +269,9 @@ export function ChangesPage() {
   );
 }
 
-export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'Settings', cvs: 'CVs', code: 'Code' };
+export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'Settings', cv: 'CV PDF', edit: 'CV code', code: 'Code' };
 
-/** A card's colored label, left out where it would only repeat the title (Code, CVs). */
+/** A card's colored label, left out where it would only repeat the title (Code). */
 export const Label = ({ kind, title }: { kind: CardKind; title: string }) => (KIND_LABEL[kind] === title ? null : <span className={`board-label ${kind}`}>{KIND_LABEL[kind]}</span>);
 
 /** The words of one company found in a card's files, or the private names, each once. */
@@ -348,9 +361,11 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
             {column === 'approved' && approvedBy && <Person user={approvedBy} note={`Approved by ${who(approvedBy)}`} tone="approved" />}
           </span>
           <span title={when(latest.updatedAt)}>{ago(latest.updatedAt)}</span>
-          <button type="button" className="board-chip" aria-expanded={filesOpen} onClick={() => setFilesOpen(!filesOpen)}>
-            {group.changes.length} file{group.changes.length === 1 ? '' : 's'} {filesOpen ? '▴' : '▾'}
-          </button>
+          {kind !== 'edit' && (
+            <button type="button" className="board-chip" aria-expanded={filesOpen} onClick={() => setFilesOpen(!filesOpen)}>
+              {group.changes.length} file{group.changes.length === 1 ? '' : 's'} {filesOpen ? '▴' : '▾'}
+            </button>
+          )}
         </footer>
 
         {filesOpen && <FileList id={group.id} changes={group.changes} busy={busy} discard={discard} />}

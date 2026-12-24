@@ -1,7 +1,8 @@
 /**
  * The private Realtime channels: "cvs" for the CV library, "cv:<id>" for each CV, and "posts"
- * for the comments on the games. The database speaks on all of them. On a CV's own channel
- * the editors also say who's there and where their cursors are.
+ * for everything else, and "post:<game>" for each game. The database speaks on the first
+ * three. Every open panel is on "posts", so who's there is who's online. On a CV's own channel
+ * and on a game's, the editors say who has it open and where their cursors are.
  *
  * Everything on the page that listens to a channel shares one, and it's kept a moment after
  * the last one leaves, so going from a CV to another and back doesn't join again.
@@ -23,6 +24,8 @@ export interface Listener {
 export interface Seat {
   send: (event: string, payload: Record<string, unknown>) => void;
   isUp: () => boolean;
+  /** Shows this person as here to the others, or nobody (null). */
+  show: (user: string | null) => void;
   leave: () => void;
 }
 
@@ -44,7 +47,7 @@ class Room {
   }
 
   private join() {
-    const social = this.topic.startsWith('cv:');
+    const social = this.topic !== 'cvs';
     this.channel = supabase.channel(this.topic, { config: { private: true, broadcast: { self: false }, presence: { key: TAB, enabled: social } } });
     this.channel.on('broadcast', { event: '*' }, ({ event, payload }) => this.listeners.forEach((listener) => listener.onMessage(event, payload ?? {})));
     if (social) {
@@ -66,10 +69,11 @@ class Room {
     });
   }
 
-  /** Shows this person as here, from now on and again after every reconnection. */
-  show(user: string) {
+  /** Shows this person as here, from now on and again after every reconnection, until it's null. */
+  show(user: string | null) {
+    if (this.user === user) return;
     this.user = user;
-    if (this.up) this.channel!.track({ user });
+    if (this.up) void (user ? this.channel!.track({ user }) : this.channel!.untrack());
   }
 
   send(event: string, payload: Record<string, unknown>) {
@@ -100,6 +104,7 @@ export function enter(topic: string, listener: Listener, user?: string): Seat {
   return {
     send: (event, payload) => here.send(event, payload),
     isUp: () => here.up,
+    show: (person) => here.show(person),
     leave: () => {
       here.listeners.delete(listener);
       if (here.listeners.size) return;

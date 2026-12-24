@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { aboutSource, lettersOfSource, placeOf } from '../content/anchors.ts';
 import { insertBlock, mediaTag, outlineOf, workTag, type Problem } from '../content/body.ts';
 import { comments, markAt, setActiveMark, setDraft, setDraftColor, setMarks } from '../content/comments.ts';
+import { cursors, keepCursors, setCursor, type Cursor } from '../content/cursors.ts';
 import type { Attr } from '../content/mdx.ts';
 import { CodeEditor, MARKDOWN, type CodeEditorHandle } from './CodeEditor.tsx';
 import { attrOf, MediaFields } from './MediaFields.tsx';
@@ -35,9 +36,12 @@ interface Props {
   narrow: boolean;
   look: TextLook;
   notes: PostComments;
+  /** Everyone else's cursors, by their places in `value`. */
+  others: Cursor[];
+  onCursor: () => void;
 }
 
-export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow, look, notes }: Props) {
+export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow, look, notes, others, onCursor }: Props) {
   const [adding, setAdding] = useState<{ anchor: DOMRect; start: number; end: number } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const code = () => editor.current!;
@@ -51,7 +55,7 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
     return start === end ? null : aboutSource(code().text(), { from: start, to: end });
   };
   const comment = () => latest.current.start(about());
-  const [language] = useState(() => [MARKDOWN, SEARCH, looks, comments((id) => latest.current.open(id), comment, () => latest.current.selected(about()))]);
+  const [language] = useState(() => [MARKDOWN, SEARCH, looks, cursors, comments((id) => latest.current.open(id), comment, () => latest.current.selected(about()))]);
 
   const { marks, active, draft, draftColor } = notes.shown;
   useEffect(() => {
@@ -65,6 +69,11 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
     code().view()?.dispatch({ effects: [setMarks.of(placed), setDraft.of(draft && placeOf(letters, draft)), setActiveMark.of(active), setDraftColor.of(draftColor)] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marks, active, draft, draftColor, value]);
+  useEffect(() => {
+    const view = editor.current!.view()!;
+    const end = view.state.doc.length;
+    view.dispatch({ effects: [keepCursors.of(new Set(others.map(({ tab }) => tab))), ...others.map((cursor) => setCursor.of({ ...cursor, anchor: Math.min(cursor.anchor, end), head: Math.min(cursor.head, end) }))] });
+  }, [others, editor]);
   const underlined = useMemo(() => [...problems, ...words], [problems, words]);
 
   const wrap = (mark: string, fallback: string) => {
@@ -181,6 +190,7 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
         problems={underlined}
         language={language}
         label="Write-up"
+        onCursor={onCursor}
         onPointer={(line, position) => {
           notes.pick(markAt(code().view()!, position)?.id ?? null);
           onPointer?.(line, position);

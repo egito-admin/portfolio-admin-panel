@@ -15,6 +15,7 @@ import type { HeaderPart } from './GameHeader.tsx';
 import { HighlightField } from './HighlightField.tsx';
 import { Popover } from './Popover.tsx';
 import { CategorySelect, missingText } from './TagSettings.tsx';
+import { useKeptCaret } from './useKeptCaret.ts';
 
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
 export const MARKUP_WARNING = "Only line breaks work here. Any other HTML (a tag in < >) stops the site's build, so the page can't be committed until it's gone.";
@@ -164,10 +165,12 @@ function LinesText({ name, fields, set, ...rest }: FieldsProps & { name: string 
 }
 
 function Text({ field, label = FIELD_LABEL[field!], value, onChange, help, multiline, warning }: { field?: string; label?: string; value: string; onChange: (value: string) => void; help?: string; multiline?: boolean; warning?: string }) {
+  const area = useKeptCaret<HTMLTextAreaElement>(value);
+  const line = useKeptCaret<HTMLInputElement>(value);
   return (
     <label className="field" data-field={field}>
       <span>{label}</span>
-      {multiline ? <textarea rows={3} value={value} onChange={(event) => onChange(event.target.value)} /> : <input value={value} onChange={(event) => onChange(event.target.value)} />}
+      {multiline ? <textarea ref={area} rows={3} value={value} onChange={(event) => onChange(event.target.value)} /> : <input ref={line} value={value} onChange={(event) => onChange(event.target.value)} />}
       {help && <small>{help}</small>}
       {warning && <small className="warning">{warning}</small>}
     </label>

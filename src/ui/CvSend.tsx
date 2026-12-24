@@ -1,22 +1,23 @@
 /**
- * The two ways a CV leaves the panel. Putting it on the site saves its PDF as a change,
- * which is reviewed and published like every other. Locking it as sent keeps the PDF an
+ * The two ways a CV leaves the panel. Putting it on the site makes its PDF and asks for that
+ * to replace one the site has, which is a change reviewed and published like every other. It
+ * stays that PDF whatever happens to the CV later. Locking it as sent keeps the PDF an
  * employer got, and the CV never changes again. Both need every check that blocks to pass.
  */
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { mentions } from '../content/avoid.ts';
-import { cvLabel, cvVersions, putCv, readCvs } from '../content/cvs.ts';
+import { cvFile, cvLabel, cvTitle, cvVersions, putCv, readCvs } from '../content/cvs.ts';
 import { CVS_PATH } from '../content/paths.ts';
-import { changeCv, freezeCv, keepPackage, keepPdf, labelVersion, loadCv, loadVersions, sentSource, type CvDocument } from '../cv/api.ts';
+import { freezeCv, keepPackage, keepPdf, labelVersion, loadCv, loadVersions, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
 import { blocks, warns, type Check, type Rules } from '../cv/checks.ts';
 import type { Source } from '../cv/files.ts';
+import { onSite } from '../cv/site.ts';
 import { buildPdf } from '../cv/typst.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { Modal } from './Modal.tsx';
 
 interface Props {
   cv: CvDocument;
-  documents: CvDocument[];
   /** What's on the screen, which the checks looked at. */
   text: string;
   source: Source;
@@ -95,32 +96,38 @@ function SendForm({ title, action, ready, checks, submit, onClose, children }: {
   );
 }
 
-export function PutOnSite(props: Props & { rules: Rules }) {
+export function PutOnSite(props: Props & { documents: CvDocument[]; rules: Rules }) {
   const { cv, documents, text, source, layout, checks, rules, onDone, onClose } = props;
   const ws = useWorkspace();
-  const versions = cvVersions(ws.schema, readCvs(ws.textOf(CVS_PATH)));
-  const [role, setRole] = useState(cv.siteRole ?? '');
+  const cvs = readCvs(ws.textOf(CVS_PATH));
+  const versions = cvVersions(ws.schema, cvs);
+  const pathOf = (version: string) => `public/${cvFile(cvs ?? {}, version, cvLabel(ws.schema, version))}`;
+  const [role, setRole] = useState(versions.find((version) => pathOf(version) === cv.sitePath) ?? '');
   const [approved, setApproved] = useState('');
   const approvers = rules.companies.filter((company) => company.approves && mentions(text, company)).map(({ name }) => name);
-  const holder = documents.find((other) => other.siteRole === role && other.id !== cv.id);
+  const path = role && pathOf(role);
+  const holder = path ? onSite(documents, path) : undefined;
+  const waiting = path ? ws.changeOf(path) : undefined;
+  const edited = [cv, layout].filter((item) => item && ws.cvEdits.some((edit) => edit.id === item.id)).map((item) => item!.name);
 
   const submit = async () => {
     const version = await settle(props);
-    if (approved) {
-      const row = (await loadVersions(cv.id)).find((item) => item.number === version);
-      if (!row) throw new Error('Someone changed this CV meanwhile. Look at it again first.');
-      await labelVersion(row.id, { approvedOn: approved });
-    }
+    // What the PDF is made from stays in the history, whatever anyone types while it's being made.
+    const from = [{ id: cv.id, version }, ...(layout ? [{ id: layout.id, version: layout.version }] : [])];
+    await pinVersions(from);
+    const [row, ...rest] = await Promise.all(from.map(async (item) => (await loadVersions(item.id)).find(({ number }) => number === item.version)));
+    if (!row || rest.includes(undefined)) throw new Error('Someone changed this CV meanwhile. Look at it again first.');
+    if (approved) await labelVersion(row.id, { approvedOn: approved });
     const { pdf } = await buildPdf(source);
-    await keepPdf(cv.id, `${version}-${layout?.version ?? 0}`, pdf);
-    await putCv(ws, role, pdf);
-    if (holder) await changeCv(holder.id, { siteRole: null, siteVersion: null, siteLayoutVersion: null });
-    await changeCv(cv.id, { siteRole: role, siteVersion: version, siteLayoutVersion: layout?.version ?? null });
-    onDone(`Saved as the ${cvLabel(ws.schema, role)} CV. It's in Changes now, and reaches the site once it's published from there.`);
+    const layoutVersion = layout?.version ?? null;
+    await keepPdf(cv.id, `${version}-${layoutVersion ?? 0}`, pdf);
+    await putCv(ws, role, (to) => ws.putPdfOnSite(to, pdf, { id: cv.id, version, layoutVersion }));
+    onDone(`The PDF is in review now, in Changes. It replaces the ${cvTitle(path)} once it's approved and published.`);
   };
 
   return (
-    <SendForm title="Put on the site" action="Save it as a change" ready={role !== ''} checks={checks} submit={submit} onClose={onClose}>
+    <SendForm title="Put on the site" action="Ask for a review" ready={role !== ''} checks={checks} submit={submit} onClose={onClose}>
+      <p>This makes the PDF of the CV as it is now, and asks for it to replace one on the site. Editing the CV later doesn't change that PDF.</p>
       <label className="field">
         <span>Which CV of the site</span>
         <select value={role} onChange={(event) => setRole(event.target.value)} required>
@@ -134,7 +141,9 @@ export function PutOnSite(props: Props & { rules: Rules }) {
           ))}
         </select>
       </label>
-      {holder && <p className="hint">It replaces {holder.name}, which stays in the library.</p>}
+      {holder && holder.id !== cv.id && <p className="hint">Once it's published, it replaces {holder.name}, which stays in the library.</p>}
+      {waiting && <p className="warning">Another change to the {cvTitle(path)} is waiting in Changes. This one takes its place there.</p>}
+      {edited.length > 0 && <p className="warning">{edited.join(' and ')} {edited.length === 1 ? 'has' : 'have'} edits nobody approved yet, and this PDF has them.</p>}
       {approvers.length > 0 && (
         <label className="field">
           <span>Date {approvers.join(' and ')} approved this text in writing</span>

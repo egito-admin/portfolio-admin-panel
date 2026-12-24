@@ -1,4 +1,7 @@
-/** The site's list of CVs (src/config/cvs.json): a general one, and one for each role page. */
+/**
+ * The site's list of CVs (src/config/cvs.json): a general one, and one for each role page.
+ * Each is a PDF in public/, named the same way.
+ */
 import { CVS_PATH } from './paths.ts';
 import type { Schema } from './schema.ts';
 
@@ -21,18 +24,30 @@ export const cvLabel = (schema: Schema | null, version: string) =>
 /** The PDF's name on the site. A CV that's already there keeps its name, so its address stays the same. */
 export const cvFile = (cvs: SiteCvs, version: string, label: string) => cvs[version]?.replace(/^\//, '') ?? (version === 'general' ? 'Roger_Egito_CV.pdf' : `Roger_Egito_CV_${label}.pdf`);
 
+/** What a PDF of the site is called on the panel: "Designer CV". */
+export function cvTitle(path: string): string {
+  const name = path.split('/').at(-1)!;
+  const role = /^Roger_Egito_CV(?:_(.+))?\.pdf$/.exec(name);
+  return role ? `${role[1]?.replace(/_/g, ' ') ?? 'General'} CV` : name;
+}
+
+/** The PDFs that `after` lists and `before` doesn't, by path. */
+export function newlyListed(before: string | undefined, after: string | undefined): string[] {
+  const had = new Set(Object.values(readCvs(before) ?? {}));
+  return Object.values(readCvs(after) ?? {}).filter((file) => !had.has(file)).map((file) => `public${file}`);
+}
+
 interface Site {
   schema: Schema | null;
   textOf: (path: string) => string | undefined;
-  upload: (path: string, file: Blob, contentType: string) => Promise<void>;
   saveText: (path: string, text: string) => Promise<unknown>;
 }
 
-/** Saves a CV's PDF as a change to the site, and lists it if the site didn't have it. */
-export async function putCv(site: Site, version: string, pdf: Blob): Promise<void> {
+/** Puts one of the site's CVs at its path with `put`, and lists it if the site didn't have it. */
+export async function putCv(site: Site, version: string, put: (path: string) => Promise<unknown>): Promise<void> {
   const cvs = readCvs(site.textOf(CVS_PATH));
   if (!cvs) throw new Error("The site's list of CVs can't be read.");
   const name = cvFile(cvs, version, cvLabel(site.schema, version));
-  await site.upload(`public/${name}`, pdf, 'application/pdf');
+  await put(`public/${name}`);
   if (cvs[version] !== `/${name}`) await site.saveText(CVS_PATH, `${JSON.stringify({ ...cvs, [version]: `/${name}` }, null, 2)}\n`);
 }

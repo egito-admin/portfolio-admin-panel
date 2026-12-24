@@ -11,6 +11,7 @@ import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
+import { CvEditPage } from './ui/CvEditCard.tsx';
 import { ContextPage } from './ui/ContextPage.tsx';
 import { LiveComparePage } from './ui/LiveCompare.tsx';
 import { CvPairPage } from './ui/CvCompare.tsx';
@@ -25,8 +26,9 @@ import { GameSidebar } from './ui/GameSidebar.tsx';
 import { SidebarProvider, useSidebar, useSidebarWidth } from './ui/Sidebar.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
 import { cardRoute } from './content/cardRoute.ts';
+import { editOfCard } from './content/groups.ts';
 import { cvCompareRoute, cvHistoryRoute, cvRoute, historyRoute } from './content/history.ts';
-import { useSayOnline } from './people.ts';
+import { usePresence } from './people.ts';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
@@ -76,17 +78,26 @@ export function App() {
   );
 }
 
+/** How often someone waiting for a role looks for it. */
+const ROLE_CHECK = 10_000;
+
 function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
   const { session, refreshRole } = useAuth();
   const [name, setName] = useState((session?.user.user_metadata?.full_name as string | undefined) ?? '');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Nothing tells someone without a role that they got one, so it's asked for.
+  useEffect(() => {
+    if (!sent) return;
+    const timer = setInterval(() => !document.hidden && refreshRole(), ROLE_CHECK);
+    return () => clearInterval(timer);
+  }, [sent, refreshRole]);
   return (
     <div className="gate">
       <h1>Portfolio admin</h1>
       <p>You're signed in as {session?.user.email}, but you don't have access yet.</p>
       {sent ? (
-        <p>Asked. Once someone gives you a role, reload this page.</p>
+        <p>Asked. The panel opens here by itself once someone gives you a role.</p>
       ) : (
         <>
           <label className="field">
@@ -127,7 +138,7 @@ function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
 
 function Shell() {
   const { role } = useAuth();
-  useSayOnline();
+  usePresence();
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
@@ -137,6 +148,7 @@ function Shell() {
   const version = historyRoute(hash);
   const history = useHistory();
   const card = cardRoute(hash);
+  const edits = card && editOfCard(card.id);
   // The Games page opened at the New game form or the Hero toggles, from the mock.
   const gamesFocus = /^\/games\?(new|hero)$/.exec(hash)?.[1] as GamesFocus | undefined;
 
@@ -155,6 +167,7 @@ function Shell() {
   else if (hash === '/analytics' && atLeast(role, 'admin')) page = <AnalyticsPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
+  else if (edits) page = <CvEditPage key={edits} id={edits} />;
   else if (card) page = card.live ? <LiveComparePage key={hash} id={card.id} file={card.file} /> : <ComparePage key={hash} id={card.id} file={card.file} />;
   else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;
   else if (hash === '/games' || gamesFocus) page = <GamesPage key={hash} focus={gamesFocus} open={(slug) => go(`/games/${slug}`)} />;

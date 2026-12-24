@@ -104,8 +104,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .changes-button.waiting { border-color: var(--accent); background: var(--accent); color: #0b1a33; font-weight: 600; }
 .changes-button .count { min-width: 1.4em; padding: 0 0.35em; border-radius: 999px; background: #0b1a33; color: #cfe0ff; font-size: 0.8em; text-align: center; }
 .changes-button.active:not(.waiting) { border-color: var(--accent); }
-.account-button, .cv-peers button { display: grid; padding: 0; border: 0; border-radius: 999px; background: none; }
-.account-button:is(:hover, :focus-visible), .cv-peers button:is(:hover, :focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
+.account-button, .peers button { display: grid; padding: 0; border: 0; border-radius: 999px; background: none; }
+.account-button:is(:hover, :focus-visible), .peers button:is(:hover, :focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
 .account-name { margin: 0 0 0.2rem; font-weight: 600; }
 
 /* A game's editor has its own bar in place of that one (GameEditor.tsx). */
@@ -120,7 +120,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .notice-bar { margin: 0; padding: 0.55rem 1.25rem; background: #142033; color: #cfe0ff; font-size: 0.92em; }
 /* Someone else's edits came into the text (GameEditor.tsx). On the screen wherever the writer is in the page. */
 .editor .met-notice { position: fixed; z-index: 25; bottom: 1rem; left: 50%; display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: max-content; max-width: min(44rem, calc(100vw - 2rem)); padding: 0.7rem 1rem; border: 1px solid #2f4a73; border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); transform: translateX(-50%); }
-.met-notice button { flex: none; }
+:is(.met-notice, .compare-newer) button { flex: none; }
+.compare-newer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .editor.narrow .notice-bar { padding: 0.45rem 0.6rem; border-radius: var(--radius); }
 main { padding: 1.25rem; }
 .page { max-width: 60rem; margin: 0 auto; }
@@ -421,7 +422,7 @@ main { padding: 1.25rem; }
 .board-label { padding: 0.05em 0.55em; border-radius: 4px; font-size: 0.72em; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
 .board-label.game { background: rgb(120 169 255 / 0.18); color: #a6c8ff; }
 .board-label.settings { background: rgb(61 219 217 / 0.16); color: #3ddbd9; }
-.board-label.cvs { background: rgb(255 126 182 / 0.16); color: #ffafd2; }
+.board-label:is(.cv, .edit) { background: rgb(255 126 182 / 0.16); color: #ffafd2; }
 .board-label.code { background: rgb(255 255 255 / 0.1); color: #c6c6c6; }
 .board-pick { display: flex; gap: 0.3rem; align-items: center; margin-left: auto; color: var(--muted); font-size: 0.8em; cursor: pointer; }
 .board-pick input { width: auto; min-height: 0; margin: 0; accent-color: var(--ok); }
@@ -441,7 +442,7 @@ main { padding: 1.25rem; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .avatar.ready { border-color: #b28600; background: #b28600; }
 .avatar.approved { border-color: #198038; background: #198038; }
-:is(.account-button, .cv-peers) .avatar { --size: 2.1rem; }
+:is(.account-button, .peers) .avatar { --size: 2.1rem; }
 .person-picture { display: inline-grid; flex: none; }
 .person-card { position: fixed; z-index: 45; display: flex; gap: 0.8rem; align-items: center; max-width: min(20rem, calc(100vw - 1rem)); padding: 0.75rem 1rem 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 28px rgb(0 0 0 / 0.55); color: var(--text); font-size: 0.9rem; font-weight: 400; line-height: 1.4; pointer-events: none; }
 .person-card .avatar { --size: 4.25rem; border-width: 3px; }
@@ -925,7 +926,7 @@ button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text);
 .cv-editor.show-text-only, .cv-editor.show-page-only { grid-template-columns: minmax(0, 1fr); }
 .cv-editor:is(.show-text-only, .show-page-only) .divider { display: none; }
 .cv-editor.show-text-only .editor-preview, .cv-editor.show-page-only .editor-main { display: none; }
-.cv-peers { display: flex; gap: 0.3rem; }
+.peers { display: flex; gap: 0.3rem; }
 .text-look .row { display: flex; gap: 0.6rem; align-items: center; margin: 0.6rem 0; }
 .text-look .check-field { margin: 0.4rem 0; }
 .outline { max-height: 50vh; margin: 0.5rem 0 0; padding: 0; overflow: auto; list-style: none; }
@@ -949,12 +950,6 @@ blockquote.quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 .comment-sign span { width: 0.65rem; height: 0.65rem; border-radius: 999px; cursor: pointer; }
 /* Later ones go a little under, with a line of the background between them. */
 .comment-sign span + span { margin-left: -0.15rem; box-shadow: 0 0 0 1px #0e0e0e; }
-/* Someone else's cursor (cv/cursors.ts): a line, a tip that says whose, and their name while they move. */
-.cv-caret { position: relative; border-left: 2px solid var(--who); margin: 0 -1px; }
-.cv-caret::before { content: ''; position: absolute; top: -3px; left: -4px; width: 6px; height: 6px; border-radius: 50%; background: var(--who); }
-.cv-caret > span { position: absolute; z-index: 5; bottom: 100%; left: -2px; padding: 0 0.4em; border-radius: 4px 4px 4px 0; background: var(--who); color: #111; font: 600 11px/1.5 system-ui, sans-serif; white-space: nowrap; pointer-events: none; animation: cv-name 3s forwards; }
-.cm-line:first-child .cv-caret > span { top: 100%; bottom: auto; border-radius: 0 4px 4px 4px; }
-@keyframes cv-name { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 .cv-help { max-width: min(40rem, 90vw); border: 1px solid var(--line); padding: 0.4rem 0.6rem; }
 .cv-help p { margin: 0 0 0.2rem; }
 .cv-help small { color: var(--muted); }

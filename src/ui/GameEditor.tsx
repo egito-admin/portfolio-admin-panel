@@ -1,8 +1,9 @@
 /**
  * One game: its details, its write-up as one text box, and a live preview. Every edit is
  * saved to the shared list of changes a moment after typing stops, so nothing is lost by
- * closing the tab, and nothing reaches the site until someone commits. What someone else
- * saves to the same game meanwhile comes into the text, next to what's being typed.
+ * closing the tab, and nothing reaches the site until someone commits. With someone else in
+ * the same game, it's saved while typing goes on, and each one's edits and cursor show up in
+ * the other's text (usePostLive.ts).
  *
  * The text and the preview follow each other. A click in the text scrolls the preview to
  * that part and blinks it. A click in the preview puts the cursor where it landed. A click
@@ -26,6 +27,7 @@ import { columnOf, sendBackOf } from '../content/review.ts';
 import { useAuth } from '../auth.tsx';
 import { usePeople } from '../people.ts';
 import { postNotes } from '../postNotes.ts';
+import { Peers, type Peer } from './Peers.tsx';
 import type { Met } from '../saving.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
@@ -47,6 +49,7 @@ import { LOOK, LookFields } from './textLook.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { usePostComments } from './usePostComments.ts';
+import { usePostLive } from './usePostLive.ts';
 import { useStored } from './useStored.ts';
 import { useWords } from './useWords.ts';
 import type { VisualHandle } from './VisualEditor.tsx';
@@ -64,6 +67,9 @@ const VisualEditor = lazy(() => import('./VisualEditor.tsx').then((module) => ({
 type View = 'visual' | 'write' | 'preview' | 'comments';
 const VIEW_KEY = 'portfolio-writeup-mode';
 const PAGE_SHARE = 0.68;
+/** How long after the last letter it's saved, and with someone else here, how long after the first one that isn't. */
+const STILL = 700;
+const TOGETHER = 300;
 const VIEW_LABELS: Record<View, string> = { visual: 'Visual', write: 'Code', preview: 'Preview', comments: 'Comments' };
 
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
@@ -79,7 +85,7 @@ function lineRange(text: string, line: number) {
 }
 
 export function GameEditor({ slug }: { slug: string }) {
-  const { textOf, branchText, saveText, schema, changes, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
+  const { textOf, branchText, saveText, schema, changes, cvEdits, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
   const { role, session, signOut } = useAuth();
   const path = pagePath(slug);
   const original = textOf(path);
@@ -132,6 +138,20 @@ export function GameEditor({ slug }: { slug: string }) {
   const text = useMemo(() => joinMdx({ frontmatter, body: joinBody(lead, body) }), [frontmatter, lead, body]);
   const typed = useRef(text);
   typed.current = text;
+  const live = usePostLive({
+    slug,
+    body,
+    text,
+    isVisual: visual,
+    caret: () => {
+      if (visual) return visualEditor.current?.caret() ?? null;
+      const cursor = editor.current?.view()?.state.selection.main;
+      return cursor ? { anchor: cursor.anchor, head: cursor.head } : null;
+    },
+  });
+  /** With someone else here, their edits come in all the time, and that's no news. */
+  const together = useRef(false);
+  together.current = live.peers.length > 0;
 
   // Opens the page, and takes in every newer version of it: what someone else saved, or one
   // restored from the history. What's typed here and not sent yet is redone on top. It runs
@@ -151,7 +171,7 @@ export function GameEditor({ slug }: { slug: string }) {
       const merged = mergeFile(path, shared.current, typed.current, original);
       next = merged.text;
       // This person's own save coming back put together with someone else's: `send` says whose.
-      if (savedBy !== me || merged.both.length) setMet((before) => ({ by: savedBy === me ? (before?.by ?? null) : savedBy, both: [...new Set([...(before?.both ?? []), ...merged.both])] }));
+      if (merged.both.length || (savedBy !== me && !together.current)) setMet((before) => ({ by: savedBy === me ? (before?.by ?? null) : savedBy, both: [...new Set([...(before?.both ?? []), ...merged.both])] }));
     }
     shared.current = original;
     const file = splitMdx(next);
@@ -188,12 +208,14 @@ export function GameEditor({ slug }: { slug: string }) {
       const seen = shared.current;
       shared.current = next;
       const ran = await saveText(path, next, seen);
-      if (ran) setMet((before) => ({ by: ran.by, both: [...new Set([...(before?.both ?? []), ...ran.both])] }));
+      if (ran && (ran.both.length || !together.current)) setMet((before) => ({ by: ran.by, both: [...new Set([...(before?.both ?? []), ...ran.both])] }));
     },
     [saveText, path],
   );
   /** The edit the timer below hasn't saved yet. */
   const waiting = useRef<string | null>(null);
+  /** When the first edit that isn't saved yet was made. */
+  const since = useRef(0);
   useEffect(() => {
     if (!dirty.current || loadedSlug !== slug) return;
     if (text === shared.current) {
@@ -201,6 +223,7 @@ export function GameEditor({ slug }: { slug: string }) {
       return;
     }
     setSaving('saving');
+    if (waiting.current === null) since.current = Date.now();
     waiting.current = text;
     let latest = true;
     const timer = setTimeout(() => {
@@ -218,7 +241,7 @@ export function GameEditor({ slug }: { slug: string }) {
           setSaveError(`Not saved: ${failure.message}`);
         },
       );
-    }, 700);
+    }, together.current ? Math.max(0, since.current + TOGETHER - Date.now()) : STILL);
     // A newer edit takes over, and says "saving" again in the same render. A revert or
     // another game leaves nothing waiting, so nothing is being saved.
     return () => {
@@ -415,6 +438,14 @@ export function GameEditor({ slug }: { slug: string }) {
   // The rest of the game's page around the write-up, from the fields as they are now.
   const pageModel = headerModel(fields, schema, themeVariableMap(textOf(THEME_PATH))['--color-bg']);
   const pickHeaderPart = (part: HeaderPart, element: HTMLElement, fact?: string) => setHeaderPart({ part, element, fact });
+  const goToPeer = ({ tab }: Peer) => {
+    const at = live.cursors.find((cursor) => cursor.tab === tab)?.head;
+    if (at === undefined) return;
+    if (narrow) setView(mode);
+    // After the text is on the screen: a hidden box can't scroll.
+    requestAnimationFrame(() => requestAnimationFrame(() => (visual ? visualEditor.current?.goTo(at) : editor.current?.goTo(at))));
+  };
+  const peers = live.peers.length > 0 && <Peers peers={live.peers} onPick={goToPeer} />;
   const metName = people.find((person) => person.userId === met?.by)?.displayName ?? 'Someone else';
   const metNotice = met && (
     <p className="notice-bar met-notice" role="status">
@@ -450,6 +481,7 @@ export function GameEditor({ slug }: { slug: string }) {
           {saveLabel}
         </span>
         <span className="bar-end">
+          {peers}
           <button type="button" aria-haspopup="dialog" title={visual ? 'Spelling. Code has the text size and long lines too.' : 'Text size, spelling and long lines'} onClick={(event) => setLookAnchor(event.currentTarget.getBoundingClientRect())}>
             Editor settings
           </button>
@@ -486,7 +518,7 @@ export function GameEditor({ slug }: { slug: string }) {
         </div>
       ) : null}
       {narrow && <CatchUpNotice />}
-
+      {narrow && peers}
 
       <div className="editor-main">
         {!narrow && (
@@ -540,6 +572,8 @@ export function GameEditor({ slug }: { slug: string }) {
                 ref={visualEditor}
                 words={words}
                 notes={comments.editors}
+                others={live.cursors}
+                onCursor={live.onCursor}
                 value={body}
                 onChange={setBodyValue}
                 slug={slug}
@@ -554,7 +588,7 @@ export function GameEditor({ slug }: { slug: string }) {
             </Suspense>
           </>
         ) : (
-          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} look={look} notes={comments.editors} />
+          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} look={look} notes={comments.editors} others={live.cursors} onCursor={live.onCursor} />
         )}
       </div>
       {!narrow && !visual && <SplitDivider label="Between the text and the preview" value={split} onChange={setSplit} />}
@@ -665,7 +699,7 @@ export function GameEditor({ slug }: { slug: string }) {
             {revertButton}
           </div>
           <nav className="menu-list">
-            {navTabs(role, changes.length).map((item) => (
+            {navTabs(role, changes.length + cvEdits.length).map((item) => (
               <a key={item.path} href={`#${item.path}`}>
                 {item.label}
               </a>

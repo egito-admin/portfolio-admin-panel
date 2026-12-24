@@ -28,7 +28,7 @@ export function TopBar({ hash, children }: { hash: string; children: ReactNode }
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const pages = navTabs(role, 0).filter((tab) => tab.path !== '/changes');
-  const waiting = ws.changes.length;
+  const waiting = ws.changes.length + ws.cvEdits.length;
   return (
     <SlotContext.Provider value={slot}>
       <header className="topbar">

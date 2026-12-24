@@ -70,9 +70,9 @@ export function inOrder(cvs: CvDocument[], { by, down }: Sort, names: Record<'ca
 /** "unity, game design" as tags: trimmed, lowercase, each once. */
 export const readTags = (text: string) => [...new Set(text.split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
 
-/** True when the site has an older text or an older layout than this CV has now. */
+/** True when the site has an older text or another layout than this CV has now. */
 export const siteIsBehind = (cv: CvDocument, layout: CvDocument | undefined) =>
-  cv.siteRole !== null && cv.siteVersion !== null && (cv.siteVersion !== cv.version || (layout !== undefined && cv.siteLayoutVersion !== layout.version));
+  cv.sitePath !== null && (cv.siteVersion !== cv.version || cv.siteLayoutId !== cv.layoutId || (layout !== undefined && cv.siteLayoutVersion !== layout.version));
 
 /** A file of a download: its text, or the stored file it's a copy of. */
 export type Exported = { name: string; data: string } | { name: string; object: string };

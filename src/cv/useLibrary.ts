@@ -4,6 +4,7 @@
  * documents named with `follow`, since a CV that's open brings its own.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { useNews } from '../news.ts';
 import { readPeople } from '../people.ts';
 import { useWho } from '../useWho.ts';
 import { loadCategories, loadCv, loadCvs, loadFolders, loadNoteCounts, loadRules, type Category, type CvDocument, type Folder } from './api.ts';
@@ -56,6 +57,8 @@ export function useLibrary() {
       seat.leave();
     };
   }, [reload]);
+
+  useNews('words', reload);
 
   /** Keeps one document's text as it is in the database, until the answer is called. */
   const follow = useCallback((id: string) => {

@@ -9,11 +9,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { cardPath } from '../content/cardRoute.ts';
+import { editCard } from '../content/groups.ts';
 import { cvPath } from '../content/history.ts';
 import { addNote, changeCv, cvNotes, keptPdf, loadNotes, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
 import { blocks, checkCv, warns, type Check } from '../cv/checks.ts';
 import { draftOf, markAt, markOf, setActiveMark, setDraft, setDraftColor, setMarks } from '../content/comments.ts';
-import { cursorOf } from '../cv/cursors.ts';
+import { cursorOf } from '../content/cursors.ts';
 import { download, PDF_NAME } from '../cv/download.ts';
 import { filesAt, together, type Source } from '../cv/files.ts';
 import { definitionOf, definitions } from '../cv/functions.ts';
@@ -26,13 +28,13 @@ import { useDrawing } from '../cv/useDrawing.ts';
 import { useFiles } from '../cv/useFiles.ts';
 import { useFixes } from '../cv/useFixes.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
-import { useLive, type Peer } from '../cv/useLive.ts';
+import { useLive } from '../cv/useLive.ts';
 import { useStored } from './useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { activeLayouts, CvDetails } from './CvDetails.tsx';
 import { CvFiles } from './CvFiles.tsx';
-import { Person } from './Person.tsx';
+import { Peers, type Peer } from './Peers.tsx';
 import { writersOf, type Written } from '../notes.ts';
 import { Notes, UNWRITTEN, useNotes } from './Notes.tsx';
 import { CvPage, type CvPageHandle } from './CvPage.tsx';
@@ -43,6 +45,7 @@ import { HistoryButton, useHistory } from './History.tsx';
 import { Popover } from './Popover.tsx';
 import { SidebarButton, useSidebar } from './Sidebar.tsx';
 import { LOOK, LookFields } from './textLook.tsx';
+import { useWorkspace } from '../workspace.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
@@ -77,6 +80,8 @@ export function CvEditor({ id, at }: { id: string; at: string | null }) {
 function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | null; documents: CvDocument[]; library: Library }) {
   const { folders, categories, rules, reload, follow, keep, nameOf, colorOf, me } = library;
   const isLayout = cv.kind === 'layout';
+  /** Its code isn't what was approved last, so it has a card on the board. */
+  const inReview = useWorkspace().cvEdits.some((edit) => edit.id === cv.id);
   const category = categories.find((item) => item.id === cv.categoryId);
   const categoryName = category ? `${category.name} CV` : 'CV';
   const canEdit = cv.frozenAt === null && cv.status !== 'trashed';
@@ -366,15 +371,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       )}
     </span>
   );
-  const peers = doc.peers.length > 0 && (
-    <span className="cv-peers">
-      {doc.peers.map((peer) => (
-        <button key={peer.tab} type="button" aria-label={`${peer.name} is here. Go to where they are.`} onClick={() => goToPeer(peer)}>
-          <Person user={peer.user} note="Click to go to where they are" />
-        </button>
-      ))}
-    </span>
-  );
+  const peers = doc.peers.length > 0 && <Peers peers={doc.peers} onPick={goToPeer} />;
   const open = (next: typeof form) => {
     setMenu(null);
     setForm(next);
@@ -416,12 +413,17 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       <button type="button" onClick={() => open('details')} disabled={cv.status === 'trashed'}>
         Details
       </button>
+      {inReview && (
+        <a className="compare-edit" href={`#${cardPath({ id: editCard(cv.id) })}`} title="Its edits since the code was approved last, to review them">
+          See in Changes
+        </a>
+      )}
       {!isLayout && canEdit && (
         <>
           <button type="button" title="For a CV you already sent to a company: it writes down who got it, and keeps it exactly as they have it" onClick={() => open('sent')}>
             Lock as sent
           </button>
-          <button type="button" className="primary" title="Makes this the CV people download from the portfolio, once it's published" onClick={() => open('site')}>
+          <button type="button" className="primary" title="Makes its PDF and asks for it to replace one of the CVs people download from the portfolio" onClick={() => open('site')}>
             Put on the site
           </button>
         </>
@@ -650,7 +652,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       {form === 'details' && <CvDetails cv={cv} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'site' && source && <PutOnSite cv={cv} rules={rules} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
-      {form === 'sent' && source && <MarkSent cv={cv} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
+      {form === 'sent' && source && <MarkSent cv={cv} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
     </>
   );
 }

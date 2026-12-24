@@ -56,9 +56,11 @@ npm run dev        # http://localhost:4321, which .env.development points at
 1. **Edits save themselves** to a shared list of changes in the database a moment after
    you stop typing. Closing the tab loses nothing, and everyone with access sees the same
    list. When someone else saved the same file in between, both edits go in
-   (`src/saving.ts`, `src/content/merge.ts`): field by field, paragraph by paragraph, then
-   word by word. A paragraph both rewrote is kept both ways, a setting both changed keeps the
-   last one saved, and the panel says which to look at.
+   (`src/saving.ts`, `src/content/merge.ts`): field by field, paragraph by paragraph, word by
+   word, then letter by letter. A paragraph is only kept both ways when both rewrote the very
+   same letters, a setting both changed keeps the last one saved, and the panel says which to
+   look at. Approving names the version that was on the screen, so a change saved meanwhile is
+   never approved unseen.
 2. **Commit to draft** (Changes page) sends the ticked changes to the `draft` branch as one
    commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
    card or one of its files compares it before and after. A game's files are ticked together, and a new or deleted game goes
@@ -85,9 +87,20 @@ Nothing here touches `main` or the live site.
 The database enforces all of it. The panel only hides what would be refused.
 
 Everyone picks their own icon and color in the account menu (`src/ui/IconDialog.tsx`,
-`src/ui/Avatar.tsx`). Hovering someone's picture shows who they are and when they were last online
-(`src/ui/Person.tsx`). The Media page's Storage tab shows the Owner and Admins every file on
+`src/ui/Avatar.tsx`). Hovering someone's picture shows who they are and whether they're online, or when
+they last were (`src/ui/Person.tsx`). The Media page's Storage tab shows the Owner and Admins every file on
 GitHub and in Supabase, and what it takes up (`src/content/storage.ts`).
+
+## How pages stay up to date
+
+Every open panel listens to one private Realtime channel, `posts` (`src/channel.ts`), and no page
+needs a refresh. The database says there what changed: a saved edit (`change`), or only a name, like
+`people` or `words`, for the pages that show those to read them again (`useNews` in `src/news.ts`).
+A saved edit comes with its letters, so the others put it in without reading the file. Being on that
+channel is also what makes someone online (`src/people.ts`). While the channel is down, pages look
+for news themselves every 10 to 30 seconds.
+
+A new page that shows shared data needs a `useNews` for it, and its table a trigger in egito-backend.
 
 ## The career context
 
@@ -152,8 +165,17 @@ The game editor has the same list (`src/ui/Sidebar.tsx`), line, search and text 
 - **Checks:** `src/cv/checks.ts` holds plain functions with nothing of the panel in them. The words
   they look for are in the database, since this code is public, and are edited with "Words to
   avoid" on the CVs page or in a CV's Checks tab.
-- **Leaving the panel:** "Put on the site" saves the PDF as a change like any other upload.
-  "Lock as sent" freezes the CV with its layout, files and packages, and keeps the PDF.
+- **Review of the code:** a CV or layout whose code or files aren't what was approved last has a
+  card on the Changes page, which the database puts there and takes off (`cv_review` in
+  egito-backend). The card is the diff of the code (`src/ui/CvEditCard.tsx`). Approving it is the
+  last step, since the code never goes to the site or its public repo. Discard brings the
+  approved code back (`src/cv/edits.ts`).
+- **On the site:** "Put on the site" makes the PDF and asks for it to replace one of the site's
+  CVs. That's a change like any other upload, already in review, and later edits don't touch it.
+  Its card draws both CVs from the versions they were made from (`src/ui/CvCard.tsx`). What the
+  site has is recorded when the PDF is published.
+- **Sent to an employer:** "Lock as sent" freezes the CV with its layout, files and packages,
+  and keeps the PDF.
 - **Fonts:** Latin Modern, in `src/cv/fonts` with its license. A template that needs another font
   has to get it uploaded in the CV's Files.
 
@@ -180,6 +202,11 @@ pasting it somewhere else.
   comments go by game, so they stay after a commit. A comment keeps its words and some of the
   text around them, which finds it again in both views and after edits
   (`src/content/anchors.ts`). Without the words, it says they aren't in the text anymore.
+- People who have the same game open see each other's edits as they type, in both views, and
+  each other's cursors (`src/ui/usePostLive.ts`). The text travels as the ordinary saved
+  changes: the database announces each one on the private `posts` channel, and the panels read
+  it and merge it. Cursors and who's here go through a channel per game (`src/channel.ts`).
+  Without the channel, the editor asks for news every few seconds and shows no cursors.
 - `src/content/body.ts` checks the tags against the rules the site's components set.
   Problems show under the box with their line, and Commit waits until the red ones are
   fixed. The tests run that check on every game page, so it never refuses a page the site

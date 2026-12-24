@@ -15,7 +15,9 @@ export function StorageTab({ search, titleOf }: { search: string; titleOf: (fold
   const [kept, setKept] = useState<{ stored: Stored; cvFiles: CvFile[] } | null>(null);
   const [repo, setRepo] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Read again after a change is saved or committed, since that moves files.
+  const uploads = changes.filter((change) => change.kind === 'file');
+  const uploaded = uploads.map((change) => `${change.path} ${change.updatedAt}`).join('\n');
+  // Read again after an upload is saved or committed, since that moves files. Not after each letter someone types in a post.
   useEffect(() => {
     let current = true;
     Promise.all([loadStored(), loadFiles()]).then(
@@ -25,14 +27,14 @@ export function StorageTab({ search, titleOf }: { search: string; titleOf: (fold
     return () => {
       current = false;
     };
-  }, [changes, people]);
+  }, [uploaded, people]);
   useEffect(() => {
     repoSize().then(setRepo);
   }, []);
 
   if (!content) return null;
   const github = onGitHub(content.sha, [...content.media, ...(schema?.media ?? [])], titleOf);
-  const supabase = kept && inSupabase(kept.stored, people, kept.cvFiles, new Set(changes.filter((change) => change.kind === 'file').map((change) => change.path)));
+  const supabase = kept && inSupabase(kept.stored, people, kept.cvFiles, new Set(uploads.map((change) => change.path)));
   const wanted = search.trim().toLowerCase();
   const found = (groups: StoredGroup[]) =>
     groups.flatMap((group) => {

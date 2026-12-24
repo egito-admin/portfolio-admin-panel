@@ -1,0 +1,162 @@
+/**
+ * A post open in several places at once: who else has it open, and where their cursors are.
+ * The text itself comes and goes as saved changes (saving.ts), which the database announces.
+ * A cursor is said as a place in the write-up of one saved version, so it waits for that
+ * version to arrive here, and then moves along with what's typed.
+ *
+ * Without the channel (a blocked network, the free plan's limit) there are no cursors, and the
+ * others' edits are asked for every few seconds.
+ */
+import { ChangeSet } from '@codemirror/state';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { enter, TAB, type Seat } from '../channel.ts';
+import type { Cursor } from '../content/cursors.ts';
+import { editsBetween } from '../content/diff.ts';
+import { splitBody, splitMdx } from '../content/mdx.ts';
+import { pagePath } from '../content/paths.ts';
+import { useWho } from '../useWho.ts';
+import { useWorkspace } from '../workspace.tsx';
+import { peersOf } from './Peers.tsx';
+
+/** How often to ask what's new with the channel down, and how often to make sure with it up. */
+const ASK = 5_000;
+const MAKE_SURE = 30_000;
+/** The least time between two messages about where the cursor is. */
+const CURSOR = 330;
+
+/** Where a cursor is in the write-up, as positions in its text. */
+export interface Caret {
+  anchor: number;
+  head: number;
+}
+
+interface Spoken extends Caret {
+  tab: string;
+  user: string;
+  version: string;
+}
+
+const NOBODY = new Map<string, string>();
+
+interface Options {
+  slug: string;
+  /** The write-up as it's on the screen. */
+  body: string;
+  /** The whole page as it's on the screen. */
+  text: string;
+  /** Which editor it's in. Another one opens with the cursor at the start, where nobody put it. */
+  isVisual: boolean;
+  /** Where this person's cursor is in `body`, or null when it isn't in the write-up. */
+  caret: () => Caret | null;
+}
+
+export function usePostLive({ slug, body, text, isVisual, caret }: Options) {
+  const { sharedOf, readAgain } = useWorkspace();
+  const who = useWho();
+  const path = pagePath(slug);
+  const shared = sharedOf(path);
+  const sharedBody = useMemo(() => splitBody(splitMdx(shared.text ?? '').body).text, [shared.text]);
+  const isSaved = text === shared.text;
+  const [tabs, setTabs] = useState(NOBODY);
+  const [placed, setPlaced] = useState<(Caret & { tab: string; user: string; move: number })[]>([]);
+
+  /** What each tab last said about its cursor, until the version it's about is here. */
+  const early = useRef(new Map<string, Spoken>());
+  const moves = useRef(0);
+  /** The text `placed` is about. */
+  const about = useRef(body);
+  const seat = useRef<Seat | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Whether this person has put the cursor in the text yet. An editor that was only opened has it at the start. */
+  const isIn = useRef(false);
+  useLayoutEffect(() => {
+    isIn.current = false;
+  }, [slug, isVisual]);
+
+  /** Moves the cursors shown along with the text, and shows the ones whose version is here. */
+  const settle = () => {
+    const now = [...early.current.values()].filter((cursor) => cursor.version === shared.version);
+    if (about.current === body && !now.length) return;
+    // What someone typed goes before their cursor, and what's typed here at the same place after it.
+    const typed = ChangeSet.of(editsBetween(about.current, body), about.current.length);
+    const side = isSaved ? 1 : -1;
+    const unsent = now.length ? ChangeSet.of(editsBetween(sharedBody, body), sharedBody.length) : null;
+    const place = (at: number) => unsent!.mapPos(Math.min(at, sharedBody.length));
+    about.current = body;
+    for (const { tab } of now) early.current.delete(tab);
+    setPlaced((before) => [
+      ...before.filter(({ tab }) => !now.some((cursor) => cursor.tab === tab)).map((cursor) => ({ ...cursor, anchor: typed.mapPos(cursor.anchor, side), head: typed.mapPos(cursor.head, side) })),
+      ...now.map(({ tab, user, anchor, head }) => ({ tab, user, anchor: place(anchor), head: place(head), move: ++moves.current })),
+    ]);
+  };
+  // The cursors go with this very text, before the editor shows it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(settle, [body, sharedBody, shared.version]);
+
+  const tell = () => {
+    timer.current = undefined;
+    // Nobody else could tell where it is before what's typed around it is saved. It's said then.
+    const at = isSaved && isIn.current && tabs.size ? caret() : null;
+    if (at && who.me) seat.current?.send('cursor', { tab: TAB, user: who.me, version: shared.version, anchor: at.anchor, head: at.head } satisfies Spoken);
+  };
+  const latest = useRef({ settle, tell });
+  latest.current = { settle, tell };
+  const later = useCallback(() => void (timer.current ??= setTimeout(() => latest.current.tell(), CURSOR)), []);
+  useEffect(later, [later, isSaved, shared.version, tabs]);
+
+  const { me } = who;
+  useEffect(() => {
+    if (!me) return;
+    const here = enter(
+      `post:${slug}`,
+      {
+        onUp: () => void readAgain(path).catch(() => {}),
+        onPeers: (peers) => {
+          setTabs(new Map(peers));
+          for (const tab of early.current.keys()) if (!peers.has(tab)) early.current.delete(tab);
+          setPlaced((before) => before.filter(({ tab }) => peers.has(tab)));
+        },
+        onMessage: (event, payload) => {
+          if (event !== 'cursor') return;
+          const cursor = payload as unknown as Spoken;
+          early.current.set(cursor.tab, cursor);
+          latest.current.settle();
+        },
+      },
+      me,
+    );
+    seat.current = here;
+    const spoken = early.current;
+    let asked = Date.now();
+    const asking = setInterval(() => {
+      if (document.hidden || Date.now() - asked < (here.isUp() ? MAKE_SURE : ASK)) return;
+      asked = Date.now();
+      readAgain(path).catch(() => {});
+    }, ASK);
+    return () => {
+      clearInterval(asking);
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      here.leave();
+      spoken.clear();
+      setTabs(NOBODY);
+      setPlaced([]);
+    };
+  }, [slug, path, me, readAgain]);
+
+  const { nameOf, colorOf } = who;
+  const peers = useMemo(() => peersOf(tabs, { me, nameOf, colorOf }), [tabs, me, nameOf, colorOf]);
+  const cursors = useMemo(
+    () => placed.flatMap(({ tab, anchor, head, move }): Cursor[] => {
+      const peer = peers.find((item) => item.tab === tab);
+      return peer ? [{ tab, name: peer.name, color: peer.color, anchor, head, move }] : [];
+    }),
+    [placed, peers],
+  );
+  /** Tells the others that the cursor moved. */
+  const onCursor = useCallback(() => {
+    isIn.current = true;
+    later();
+  }, [later]);
+  return { peers, cursors, onCursor };
+}

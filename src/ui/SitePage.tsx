@@ -200,7 +200,7 @@ function Cvs() {
     if (file.type !== 'application/pdf') return setProblem('CVs have to be PDF.');
     setBusy(version);
     try {
-      await putCv(ws, version, file);
+      await putCv(ws, version, (path) => ws.upload(path, file, 'application/pdf'));
     } catch (failure) {
       setProblem((failure as Error).message);
     } finally {

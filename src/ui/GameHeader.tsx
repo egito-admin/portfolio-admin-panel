@@ -20,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { firstTab, type Fact, type HeaderModel, type Tab } from '../content/gameHeader.ts';
 import { coverPath } from '../content/paths.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
+import { useKeptCaret } from './useKeptCaret.ts';
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Montserrat:wght@700&display=swap';
 
@@ -92,9 +93,10 @@ const EDIT_CSS = `
 
 /** Plain text typed on the page, growing with what's in it. */
 function Typed({ label, placeholder, spelling, value, onChange }: { label: string; placeholder: string; spelling: boolean } & TypedLines) {
+  const box = useKeptCaret<HTMLTextAreaElement>(value);
   return (
     <span className="typed" data-text={value || placeholder}>
-      <textarea rows={1} spellCheck={spelling} aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
+      <textarea ref={box} rows={1} spellCheck={spelling} aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
     </span>
   );
 }

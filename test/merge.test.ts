@@ -54,6 +54,24 @@ describe('two versions of a write-up', () => {
   });
 });
 
+describe('two edits in the same word', () => {
+  const both = (base: string, mine: string, theirs: string) => mergeText(`${base}\n`, `${mine}\n`, `${theirs}\n`);
+  it('has the letters each one typed, theirs first at the same place', () => {
+    expect(both('A moonfarm.', 'A moonyfarm.', 'A moonfarms.')).toEqual({ text: 'A moonyfarms.\n', both: [] });
+    expect(both('A moonfarm.', 'A moonXfarm.', 'A moonYfarm.')).toEqual({ text: 'A moonYXfarm.\n', both: [] });
+    expect(both('go', 'g🌙o', 'g🌙🌙o')).toEqual({ text: 'g🌙🌙🌙o\n', both: [] });
+  });
+  it('loses the letters either one took out', () => {
+    expect(both('A moonfarm.', 'A moonfm.', 'A moofarm.')).toEqual({ text: 'A moofm.\n', both: [] });
+    expect(both('A moonfarm.', 'A moonfm.', 'A moonm.')).toEqual({ text: 'A moonm.\n', both: [] });
+    expect(both('A moonfarm.', 'A Xmoonfarm.', 'A barnfarm.')).toEqual({ text: 'A Xbarnfarm.\n', both: [] });
+    expect(both('A moonfarm.', 'A barnfarm.', 'A Xmoonfarm.')).toEqual({ text: 'A Xbarnfarm.\n', both: [] });
+  });
+  it('still keeps a paragraph twice when both rewrote the same letters', () => {
+    expect(both('A cat.', 'A dog.', 'A fly.').both).toHaveLength(1);
+  });
+});
+
 describe('two versions of a game', () => {
   const base = page(FIELDS, BODY);
   it('merges its fields one by one', () => {

@@ -1,6 +1,6 @@
 /** The CV library's plain logic: the checks, finding text, the blocks, and the files in and out. */
 import { describe, expect, test } from 'vitest';
-import { cvFile, putCv } from '../src/content/cvs.ts';
+import { cvFile, cvTitle, newlyListed, putCv } from '../src/content/cvs.ts';
 import type { CvDocument } from '../src/cv/api.ts';
 import { blocks, checkCv, entriesOf, warns, type Rules } from '../src/cv/checks.ts';
 import { categoryOfFile, inOrder, isIn, libraryFiles, matches, nameOfFile, pathName, readTags, siteIsBehind } from '../src/cv/library.ts';
@@ -12,6 +12,7 @@ import type { DrawnPage } from '../src/cv/page.ts';
 import { BLANK, BLOCKS, blocksFor, blockText, countWords, findInSource, isLayoutText, outlineOf, placeBlock, placeBullet, readStamp, shownOf, stamp } from '../src/cv/source.ts';
 import { cvTemplates, startFrom, untar } from '../src/cv/universe.ts';
 import { addWords, removeWord, renameWord, wordsIn } from '../src/cv/words.ts';
+import { filesToUndo } from '../src/cv/edits.ts';
 import { fileNames, zip } from '../src/cv/zip.ts';
 
 const TEXT = `#import "layout.typ": *
@@ -42,8 +43,8 @@ const run = (change: Partial<Parameters<typeof checkCv>[0]> = {}) => checkCv({ c
 const ids = (checks: ReturnType<typeof run>) => checks.map((check) => check.id);
 
 const cv = (change: Partial<CvDocument>): CvDocument => ({
-  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', name: 'Designer', folderId: null, categoryId: null, tags: [], isTemplate: false, content: TEXT, version: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
-  status: 'active', siteRole: null, siteVersion: null, siteLayoutVersion: null, frozenAt: null, frozenLayout: null, frozenLayoutVersion: null, sentTo: null, createdBy: null, createdAt: '2026-12-23T00:00:00Z', updatedBy: null, updatedAt: '2026-12-23T00:00:00Z', ...change,
+  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', name: 'Designer', folderId: null, categoryId: null, tags: [], isTemplate: false, content: TEXT, version: 1, approvedVersion: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
+  status: 'active', sitePath: null, siteVersion: null, siteLayoutId: null, siteLayoutVersion: null, frozenAt: null, frozenLayout: null, frozenLayoutVersion: null, sentTo: null, createdBy: null, createdAt: '2026-12-23T00:00:00Z', updatedBy: null, updatedAt: '2026-12-23T00:00:00Z', ...change,
 });
 
 describe('the checks', () => {
@@ -247,11 +248,12 @@ describe('the library', () => {
   });
 
   test('says when the site is behind, by the text or by the layout', () => {
-    const layout = cv({ kind: 'layout', version: 3 });
-    const live = cv({ siteRole: 'designer', siteVersion: 1, siteLayoutVersion: 3 });
+    const layout = cv({ id: 'layout', kind: 'layout', version: 3 });
+    const live = cv({ sitePath: 'public/Roger_Egito_CV.pdf', siteVersion: 1, siteLayoutId: 'layout', siteLayoutVersion: 3 });
     expect(siteIsBehind(live, layout)).toBe(false);
     expect(siteIsBehind({ ...live, version: 2 }, layout)).toBe(true);
     expect(siteIsBehind(live, { ...layout, version: 4 })).toBe(true);
+    expect(siteIsBehind({ ...live, layoutId: 'another' }, { ...layout, id: 'another' })).toBe(true);
     expect(siteIsBehind(cv({}), layout)).toBe(false);
   });
 
@@ -331,22 +333,38 @@ describe('putting a CV on the site', () => {
       saved,
       schema: { roles: [{ id: 'writer', label: 'Writer' }], cvVersions: ['general', 'writer'] } as never,
       textOf: () => JSON.stringify(cvs),
-      upload: async (path: string) => void (saved[path] = 'pdf'),
       saveText: async (path: string, text: string) => void (saved[path] = JSON.parse(text)),
     };
   };
 
   test('keeps the address a CV already has', async () => {
     const at = site({ general: '/Roger_Egito_CV.pdf' });
-    await putCv(at, 'general', new Blob());
+    await putCv(at, 'general', async (path) => void (at.saved[path] = 'pdf'));
     expect(at.saved).toEqual({ 'public/Roger_Egito_CV.pdf': 'pdf' });
   });
 
   test('lists one the site did not have', async () => {
     const at = site({ general: '/Roger_Egito_CV.pdf' });
-    await putCv(at, 'writer', new Blob());
+    await putCv(at, 'writer', async (path) => void (at.saved[path] = 'pdf'));
     expect(at.saved).toEqual({ 'public/Roger_Egito_CV_Writer.pdf': 'pdf', 'src/config/cvs.json': { general: '/Roger_Egito_CV.pdf', writer: '/Roger_Egito_CV_Writer.pdf' } });
     expect(cvFile({}, 'general', 'General')).toBe('Roger_Egito_CV.pdf');
+  });
+
+  test('names a PDF by the CV it is, and tells which ones a list adds', () => {
+    expect(['public/Roger_Egito_CV.pdf', 'public/Roger_Egito_CV_Level_Designer.pdf', 'public/Other.pdf'].map(cvTitle)).toEqual(['General CV', 'Level Designer CV', 'Other.pdf']);
+    const list = (...files: string[]) => JSON.stringify(Object.fromEntries(files.map((file) => [file, `/${file}`])));
+    expect(newlyListed(list('a.pdf', 'b.pdf'), list('a.pdf', 'c.pdf'))).toEqual(['public/c.pdf']);
+    expect(newlyListed(list('a.pdf'), undefined)).toEqual([]);
+  });
+});
+
+describe('undoing the edits to a CV', () => {
+  test('brings back the files it had and takes out the ones it did not', () => {
+    const file = (id: string, path: string, addedIn: number, removedIn: number | null): CvFile => ({ id, documentId: 'live', path, object: `object ${id}`, size: 1, addedIn, addedAt: '', addedBy: null, removedIn });
+    const files = [file('kept', 'a.png', 1, null), file('old', 'b.png', 1, 3), file('new', 'b.png', 3, null), file('removed', 'c.png', 1, 2), file('added', 'd.png', 2, null)];
+    const { remove, put } = filesToUndo(files, 1);
+    expect(remove.map(({ id }) => id)).toEqual(['added']);
+    expect(put.map(({ file: { id }, replaces }) => [id, replaces])).toEqual([['old', 'new'], ['removed', undefined]]);
   });
 });
 

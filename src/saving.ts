@@ -25,6 +25,21 @@ export interface BranchFile {
   content?: string;
 }
 
+/** An edit as the database announces it, so it can be made here without reading the whole text again. */
+export interface Heard {
+  /** The version it was made to. */
+  was: string;
+  /** Places count whole characters, as Postgres does. */
+  edit: { from: number; to: number; insert: string };
+  /** The change as it is now, all but its text. */
+  row: Change;
+}
+
+const afterEdit = (text: string, { from, to, insert }: Heard['edit']) => {
+  const letters = [...text];
+  return letters.slice(0, from).join('') + insert + letters.slice(to).join('');
+};
+
 /** Someone else's edits that a save ran into, now together with the ones made here. */
 export interface Met {
   by: string | null;
@@ -33,7 +48,9 @@ export interface Met {
 }
 
 /** How many times in a row someone else can be first before a save gives up for now. */
-const TRIES = 8;
+const TRIES = 20;
+/** The longest wait before the second of them, in ms. It grows with each one, so two people saving at the same pace don't keep meeting. */
+const APART = 20;
 
 const GONE = 'Someone deleted this while you were editing it. Copy your text from here if you still need it.';
 const inUse = (path: string) => `Someone else just made ${path}. Look at theirs first.`;
@@ -62,6 +79,11 @@ export class SavedChanges {
   /** Counts the answers to writes, to tell when a list was read before one of them. */
   private turn = 0;
   private readonly touched = new Map<string, number>();
+  /** The paths someone else saved that weren't read yet, with the version when it's known. */
+  private readonly heard = new Map<string, string | undefined>();
+  private readonly hearing = new Set<string>();
+  /** The newest version of a change that announced edits led to, until `rows` has it. */
+  private readonly news = new Map<string, Change>();
 
   constructor({ store, readBranch, tell }: { store: ChangeStore; readBranch: () => Promise<Map<string, BranchFile>>; tell: () => void }) {
     this.store = store;
@@ -78,6 +100,10 @@ export class SavedChanges {
   private savedText(path: string): string | undefined {
     const row = this.rows.get(path);
     return row ? (row.kind === 'text' ? (row.content ?? '') : undefined) : this.branch.get(path)?.content;
+  }
+  /** A file as everyone has it, and which version that is: empty when it's the branch's. */
+  shared(path: string): { version: string; text: string | undefined } {
+    return { version: this.rows.get(path)?.updatedAt ?? '', text: this.savedText(path) };
   }
   private shownText(path: string): string | undefined {
     return this.unsaved.get(path)?.content ?? this.savedText(path);
@@ -99,6 +125,64 @@ export class SavedChanges {
     const there = new Set(list.map((change) => change.path));
     const gone = [...this.rows.keys()].some((path) => !there.has(path) && this.isOlder(path, since));
     this.take(list, since, gone ? await this.readBranch() : this.branch);
+  }
+
+  /**
+   * Someone saved this path, as version `at` when that's known. This panel hears about its own
+   * saves too. An edit that was announced whole is taken in right away. Anything else is read,
+   * once for several in a row.
+   */
+  async hear(path: string, at?: string, heard?: Heard): Promise<void> {
+    if (heard && this.follow(path, heard)) {
+      if (!this.jobs.has(path) && this.takeNews(path)) this.tell();
+      return;
+    }
+    this.heard.set(path, at);
+    if (this.hearing.has(path)) return;
+    this.hearing.add(path);
+    try {
+      while (this.heard.has(path)) {
+        await this.settle(path);
+        const version = this.heard.get(path);
+        this.heard.delete(path);
+        if (version !== undefined && this.rows.get(path)?.updatedAt === version) continue;
+        const since = this.turn;
+        const row = await this.store.one(path);
+        if (row?.updatedAt === this.rows.get(path)?.updatedAt) continue;
+        const branch = await this.branchUnder(path, row);
+        // Saved from here while it was read. That save has the newest version, or finds it.
+        if (!this.isOlder(path, since)) this.heard.set(path, version);
+        else {
+          this.takeOne(path, row, branch);
+          this.tell();
+        }
+      }
+    } finally {
+      this.hearing.delete(path);
+    }
+  }
+
+  /** Makes an announced edit to the version it's about. False when that version isn't here. */
+  private follow(path: string, { was, edit, row }: Heard): boolean {
+    const known = this.newer(path) ?? this.rows.get(path);
+    if (known?.updatedAt === row.updatedAt) return true;
+    if (known?.updatedAt !== was || known.content === null || row.baseSha !== (this.branch.get(path)?.sha ?? null)) return false;
+    this.news.set(path, { ...row, content: afterEdit(known.content, edit) });
+    return true;
+  }
+
+  /** What was announced past the version in `rows`. Versions are the database's times, all written alike, so they compare as text. */
+  private newer(path: string): Change | undefined {
+    const [row, next] = [this.rows.get(path), this.news.get(path)];
+    if (row && next && next.updatedAt > row.updatedAt) return next;
+    this.news.delete(path);
+    return undefined;
+  }
+
+  private takeNews(path: string): boolean {
+    const next = this.newer(path);
+    if (next) this.takeOne(path, next, this.branch);
+    return next !== undefined;
   }
 
   /** Whether nothing was written to this path since then, so a list read then is right about it. */
@@ -126,12 +210,21 @@ export class SavedChanges {
     }
   }
 
-  /** Reads what someone else did to one path, after a write found it wasn't what it was. */
+  /** Takes in what someone else did to one path. It's read, unless it was announced already. */
   private async catchUp(path: string): Promise<void> {
+    if (this.takeNews(path)) return;
     const known = this.rows.get(path);
     const row = await this.store.one(path);
     if (row && known && row.updatedAt === known.updatedAt) throw new Error(`Your role can't change ${path}.`);
-    const branch = !row || row.baseSha !== (this.branch.get(path)?.sha ?? null) ? await this.readBranch() : this.branch;
+    this.takeOne(path, row, await this.branchUnder(path, row));
+  }
+
+  /** The branch as this version of a change needs it: read again when it was committed, thrown away or built on another commit. */
+  private async branchUnder(path: string, row: Change | null) {
+    return !row || row.baseSha !== (this.branch.get(path)?.sha ?? null) ? this.readBranch() : this.branch;
+  }
+
+  private takeOne(path: string, row: Change | null, branch: Map<string, BranchFile>) {
     this.renew(() => {
       this.keep(path, row);
       this.branch = branch;
@@ -178,6 +271,7 @@ export class SavedChanges {
       this.jobs.set(path, job);
       job.run = this.work(path, job).finally(() => {
         this.jobs.delete(path);
+        this.takeNews(path);
         this.tell();
       });
     }
@@ -193,8 +287,16 @@ export class SavedChanges {
     for (let late = 0; job.wanted !== this.savedText(path); ) {
       if (this.rows.get(path)?.kind === 'delete') return this.giveUp(path, GONE);
       const base = this.savedText(path);
-      if (await this.put(path, job.wanted)) continue;
-      if (++late > TRIES) throw new Error('Others keep saving this at the same time. It will be tried again with your next edit.');
+      // Saving over what's known to be old would only be refused.
+      if (!this.newer(path)) {
+        if (await this.put(path, job.wanted)) {
+          late = 0;
+          continue;
+        }
+        if (++late > TRIES) throw new Error('Others keep saving this at the same time. It will be tried again with your next edit.');
+        // Before reading theirs, so the next try comes right after it.
+        if (late > 1) await new Promise((resolve) => setTimeout(resolve, Math.random() * APART * late));
+      }
       await this.catchUp(path);
       const theirs = this.savedText(path);
       if (theirs === undefined) {

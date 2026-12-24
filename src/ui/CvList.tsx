@@ -2,7 +2,7 @@
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
 import { ago, madeOn } from '../content/time.ts';
-import { cvLabel } from '../content/cvs.ts';
+import { cvTitle } from '../content/cvs.ts';
 import type { Category, CvDocument, Folder } from '../cv/api.ts';
 import { byWhom, inOrder, NEWEST_FIRST, pathName, siteIsBehind, type Sort, type SortBy } from '../cv/library.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -43,7 +43,7 @@ interface Props {
 }
 
 export function CvList({ kind, shown, foldersShown, documents, folders, categories, noteCounts, withFolder, nameOf, countIn, sort, onSort, onOpenFolder, rowOf, rowOfFolder, menuOf, menuOfFolder }: Props) {
-  const { schema } = useWorkspace();
+  const { changes, cvEdits } = useWorkspace();
   const nameOfDocument = (id: string | null) => documents.find((other) => other.id === id)?.name;
   const categoryOf = (cv: CvDocument) => categories.find((category) => category.id === cv.categoryId);
   const columns: { id: SortBy | 'users'; label: string; show: (cv: CvDocument) => ReactNode }[] = [
@@ -92,9 +92,19 @@ export function CvList({ kind, shown, foldersShown, documents, folders, categori
           Sent{cv.sentTo ? `: ${cv.sentTo}` : ''}
         </span>
       ),
-      cv.siteRole && (
+      cv.sitePath && (
         <span key="site" className={`cv-badge ${behind ? 'behind' : 'site'}`}>
-          {behind ? 'Site has an older one' : 'Chosen for the site'}: {cvLabel(schema, cv.siteRole)}
+          {behind ? 'Site has an older one' : 'On the site'}: {cvTitle(cv.sitePath)}
+        </span>
+      ),
+      ...changes.filter((change) => change.cv?.id === cv.id).map((change) => (
+        <span key={change.path} className="cv-badge behind" title="Its PDF is in Changes, to replace the one on the site">
+          PDF in Changes: {cvTitle(change.path)}
+        </span>
+      )),
+      cvEdits.some((edit) => edit.id === cv.id) && (
+        <span key="edited" className="cv-badge behind" title="Its code was edited since it was approved last">
+          Edits in Changes
         </span>
       ),
       cv.isTemplate && (

@@ -7,7 +7,8 @@ import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { pullCv, pushCv, type CvDocument } from './api.ts';
 import { enter, TAB, type Seat } from '../channel.ts';
-import { keepCursors, setCursor } from './cursors.ts';
+import { keepCursors, setCursor } from '../content/cursors.ts';
+import { peersOf } from '../ui/Peers.tsx';
 import { LiveText, type Announced } from './live.ts';
 
 /** How often to ask what's new with the channel down, and how often to make sure with it up. */
@@ -15,13 +16,6 @@ const ASK = 5_000;
 const MAKE_SURE = 30_000;
 /** The least time between two messages about where the cursor is. */
 const CURSOR = 330;
-
-export interface Peer {
-  tab: string;
-  user: string;
-  name: string;
-  color: string;
-}
 
 interface Spoken {
   tab: string;
@@ -137,9 +131,6 @@ export function useLive({ cv, me, nameOf, colorOf, view, onNotes }: { cv: CvDocu
     return () => window.removeEventListener('beforeunload', warn);
   }, [status.pending]);
 
-  const peers = useMemo(
-    () => [...tabs].map(([tab, user]): Peer => ({ tab, user, name: user === me ? 'You, in another tab' : nameOf(user), color: colorOf(user) })),
-    [tabs, me, nameOf, colorOf],
-  );
+  const peers = useMemo(() => peersOf(tabs, { me, nameOf, colorOf }), [tabs, me, nameOf, colorOf]);
   return { live, text, setText, ...status, peers, up };
 }

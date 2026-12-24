@@ -8,7 +8,8 @@ import { MEDIA_BUCKET, REPO } from './config.ts';
 import type { ExportPage } from './analytics/live.ts';
 import type { FoundWord } from './content/avoid.ts';
 import type { Role } from './content/paths.ts';
-import type { ChangeStore } from './saving.ts';
+import type { Made } from './cv/site.ts';
+import type { ChangeStore, Heard } from './saving.ts';
 import { supabase } from './supabase.ts';
 
 export class ApiError extends Error {
@@ -182,9 +183,13 @@ export interface Change {
   reviewNote: string | null;
   notedBy: string | null;
   notedAt: string | null;
+  /** The library's CV this PDF was made from, and the versions it has. */
+  cv?: { id: string } & Made;
 }
 
-const CHANGE = 'path, kind, content, base_sha, updated_by, updated_at, ready_at, ready_by, approved_at, approved_by, review_note, noted_by, noted_at';
+/** What a save answers. The text isn't in it: whoever saved has it, and people typing together save three times a second. */
+const SAVED = 'path, kind, base_sha, updated_by, updated_at, ready_at, ready_by, approved_at, approved_by, review_note, noted_by, noted_at, cv_id, cv_version, cv_layout_id, cv_layout_version';
+const CHANGE = `${SAVED}, content` as const;
 const toChange = (row: Record<string, unknown>): Change => ({
   path: row.path as string,
   kind: row.kind as ChangeKind,
@@ -199,7 +204,12 @@ const toChange = (row: Record<string, unknown>): Change => ({
   reviewNote: row.review_note as string | null,
   notedBy: row.noted_by as string | null,
   notedAt: row.noted_at as string | null,
+  ...(row.cv_id !== null && { cv: { id: row.cv_id as string, version: row.cv_version as number, layoutId: row.cv_layout_id as string | null, layoutVersion: row.cv_layout_version as number | null } }),
 });
+
+/** The edit in what the "posts" channel says about a save, when it came along. */
+export const heardIn = ({ was, edit, row }: Record<string, unknown>): Heard | undefined =>
+  was ? { was: was as string, edit: edit as Heard['edit'], row: toChange({ ...(row as Record<string, unknown>), content: null }) } : undefined;
 
 /** What Postgres answers when a row with this path is there already. */
 const TAKEN = '23505';
@@ -224,18 +234,14 @@ export const changeStore: ChangeStore = {
     const { data, error } = await (over
       ? table.update({ kind, content, base_sha: baseSha }).eq('path', path).eq('updated_at', over.updatedAt)
       : table.insert({ path, kind, content, base_sha: baseSha })
-    ).select(CHANGE);
+    ).select(SAVED);
     if (error?.code === TAKEN) return null;
     fail(`Saving ${path}`, error);
-    return data?.length ? toChange(data[0]) : null;
+    return data?.length ? toChange({ ...data[0], content }) : null;
   },
   // Saves an upload under its repo path, over any other: a picture can't be merged.
   async upload(path, file, contentType, baseSha) {
-    // supabase-js sends a Blob as form data, where Storage reads the type off the Blob itself
-    // and ignores the contentType option, so the Blob has to carry it.
-    const typed = file.type === contentType ? file : file.slice(0, file.size, contentType);
-    const { error: uploading } = await supabase.storage.from(MEDIA_BUCKET).upload(path, typed, { contentType, upsert: true });
-    fail(`Uploading ${path}`, uploading);
+    await uploadFile(path, file, contentType);
     const { data, error } = await supabase.from('portfolio_changes').upsert({ path, kind: 'file', content: null, base_sha: baseSha }, { onConflict: 'path' }).select(CHANGE).single();
     fail(`Saving ${path}`, error);
     return toChange(data!);
@@ -249,15 +255,24 @@ export const changeStore: ChangeStore = {
   },
 };
 
+/** Puts a file in the bucket under its repo path, over any other. */
+export async function uploadFile(path: string, file: Blob, contentType: string): Promise<void> {
+  // supabase-js sends a Blob as form data, where Storage reads the type off the Blob itself
+  // and ignores the contentType option, so the Blob has to carry it.
+  const typed = file.type === contentType ? file : file.slice(0, file.size, contentType);
+  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, typed, { contentType, upsert: true });
+  fail(`Uploading ${path}`, error);
+}
+
 /** Marks saved changes ready for an Admin to review, or takes the mark (and any approval) off. */
 export async function setReady(paths: string[], ready: boolean): Promise<void> {
   const { error } = await supabase.rpc('portfolio_set_ready', { paths, ready });
   fail(ready ? 'Marking changes ready' : 'Taking the ready mark off', error);
 }
 
-/** Approves saved changes for the Owner to publish, or takes the approval back (Admin and up). */
-export async function setApproved(paths: string[], approved: boolean): Promise<void> {
-  const { error } = await supabase.rpc('portfolio_approve', { paths, approved });
+/** Approves these versions of saved changes for the Owner to publish, or takes the approval back (Admin and up). A newer version is refused. */
+export async function setApproved(changes: Change[], approved: boolean): Promise<void> {
+  const { error } = await supabase.rpc('portfolio_approve', { paths: changes.map((change) => change.path), approved, versions: changes.map((change) => change.updatedAt) });
   fail(approved ? 'Approving changes' : 'Taking the approval back', error);
 }
 

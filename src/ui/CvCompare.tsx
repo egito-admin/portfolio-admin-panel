@@ -1,7 +1,8 @@
 /**
  * Two CVs beside each other, or two versions of one (CvHistory.tsx): their pages with the
  * words only one of them has marked, and their text. A layout has no page of its own, so
- * for layouts it's the text alone.
+ * for layouts it's the text alone. The board's card of a CV (CvCard.tsx) is made of the
+ * same pieces.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { phraseChanges } from '../content/compare.ts';
@@ -42,7 +43,7 @@ interface Props {
   left: Side | null;
   right: Side;
   labels: [string, string];
-  hint: string;
+  hint: ReactNode;
   /** Two CVs rather than two versions of one: what only moved isn't marked. */
   apart?: boolean;
   controls: ReactNode;
@@ -50,16 +51,8 @@ interface Props {
 }
 
 export function CvSides({ kind, name, title, left, right, labels, hint, apart, controls, children }: Props) {
-  const { highlight } = useHistory();
   const [code, setCode] = useState(false);
-  const [pages, setPages] = useState<{ gone?: HTMLElement; new?: HTMLElement }>({});
-  useEffect(() => {
-    if (!highlight || !pages.gone || !pages.new) return;
-    return (apart ? markPages([pages.gone], [pages.new], unitPerLine, phraseChanges) : markPages([pages.gone], [pages.new], unitOfLines)).clear;
-  }, [highlight, apart, pages]);
-  const drawn = (side: 'gone' | 'new') => (page: HTMLElement) => setPages((now) => ({ ...now, [side]: page }));
-  const heading = (side: Side | null, label: string) => (side?.href ? <a href={side.href}>{label}</a> : label);
-  const diff = left?.content === right.content ? <p className="hint">The text is the same on both sides.</p> : <TextDiff before={left?.content ?? ''} after={right.content} isNew={!left} />;
+  const diff = <CvTextDiff left={left} right={right} labels={labels} />;
 
   return (
     <div className="compare">
@@ -81,32 +74,53 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
       <div className="compare-body">
         {code && kind === 'cv' && (
           <aside className="compare-code" aria-label="Code">
-            <DiffLegend labels={labels} />
             {diff}
           </aside>
         )}
         <div className="compare-main">
           {kind === 'cv' ? (
-            <>
-              <p className="compare-hint">{hint}</p>
-              <div className="compare-columns">
-                <Column which="gone" label={heading(left, labels[0])}>
-                  {left ? <Drawn key={left.key} side={left} onDrawn={drawn('gone')} /> : <p className="compare-empty">This is its first version.</p>}
-                </Column>
-                <Column which="new" label={heading(right, labels[1])}>
-                  <Drawn key={right.key} side={right} onDrawn={drawn('new')} />
-                </Column>
-              </div>
-            </>
+            <CvPages left={left} right={right} labels={labels} hint={hint} apart={apart} empty="This is its first version." />
           ) : (
-            <div className="compare-files">
-              <DiffLegend labels={labels} />
-              {diff}
-            </div>
+            <div className="compare-files">{diff}</div>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+/** The text of both sides, as a diff. */
+export function CvTextDiff({ left, right, labels }: Pick<Props, 'left' | 'right' | 'labels'>) {
+  return (
+    <>
+      <DiffLegend labels={labels} />
+      {left?.content === right.content ? <p className="hint">The text is the same on both sides.</p> : <TextDiff before={left?.content ?? ''} after={right.content} isNew={!left} />}
+    </>
+  );
+}
+
+/** Both pages, with the words only one of them has marked. `empty` stands where there's no first one. */
+export function CvPages({ left, right, labels, hint, apart, empty }: Pick<Props, 'left' | 'right' | 'labels' | 'hint' | 'apart'> & { empty: ReactNode }) {
+  const { highlight } = useHistory();
+  const [pages, setPages] = useState<{ gone?: HTMLElement; new?: HTMLElement }>({});
+  useEffect(() => {
+    if (!highlight || !pages.gone || !pages.new) return;
+    return (apart ? markPages([pages.gone], [pages.new], unitPerLine, phraseChanges) : markPages([pages.gone], [pages.new], unitOfLines)).clear;
+  }, [highlight, apart, pages]);
+  const drawn = (side: 'gone' | 'new') => (page: HTMLElement) => setPages((now) => ({ ...now, [side]: page }));
+  const heading = (side: Side | null, label: string) => (side?.href ? <a href={side.href}>{label}</a> : label);
+  return (
+    <>
+      <p className="compare-hint">{hint}</p>
+      <div className="compare-columns">
+        <Column which="gone" label={heading(left, labels[0])}>
+          {left ? <Drawn key={left.key} side={left} onDrawn={drawn('gone')} /> : <p className="compare-empty">{empty}</p>}
+        </Column>
+        <Column which="new" label={heading(right, labels[1])}>
+          <Drawn key={right.key} side={right} onDrawn={drawn('new')} />
+        </Column>
+      </div>
+    </>
   );
 }
 

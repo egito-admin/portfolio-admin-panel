@@ -2,16 +2,19 @@
  * What the board's cards and the comparison screen share: who the members are, running a
  * step with its refusal shown, and a card's buttons. The review ones follow review.ts: one
  * main step per column for whoever may take it, the rest as quiet links. Discard throws the
- * whole card away, once confirmed.
+ * whole card away, once confirmed. The edits to a CV's code have the same steps, in the
+ * library (cv/edits.ts), and approving them is the last one.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { ApiError, loadMembers, type Member } from '../api.ts';
+import { useMemo, useState } from 'react';
+import { ApiError, type Member } from '../api.ts';
+import { usePeople } from '../people.ts';
 import { useAuth } from '../auth.tsx';
 import { gameOfCard, isDeletion, strandedBy } from '../content/discard.ts';
-import type { Group } from '../content/groups.ts';
+import { editOfCard, type Group } from '../content/groups.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath, ORDER_PATH } from '../content/paths.ts';
 import { canMark, canReview, columnOf, reviewed } from '../content/review.ts';
+import { approveEdits, sendEditsBack, setEditsReady, undoEdits, type CvEdit } from '../cv/edits.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useConfirm } from './Confirm.tsx';
 
@@ -20,10 +23,7 @@ const nameOf = (member: Member | undefined) => member?.displayName.trim() || mem
 
 /** The members' roles by id, and their names. */
 export function useMembers() {
-  const [members, setMembers] = useState<Member[]>([]);
-  useEffect(() => {
-    loadMembers().then(setMembers, () => setMembers([]));
-  }, []);
+  const members = usePeople();
   return useMemo(() => {
     const byId = new Map(members.map((member) => [member.userId, member]));
     return {
@@ -79,10 +79,12 @@ interface Props {
   roles: Map<string, Member['role']>;
   busy: string | null;
   step: (id: string, run: () => Promise<unknown>) => Promise<void>;
+  /** The version of a CV's code that's on the screen, when it can be older than the card's. */
+  seen?: number;
 }
 
 /** A card's review buttons and Discard, and the note box Send back opens. */
-export function CardSteps({ group, roles, busy, step }: Props) {
+export function CardSteps({ group, roles, busy, step, seen }: Props) {
   const ws = useWorkspace();
   const { role } = useAuth();
   const [noting, setNoting] = useState<string | null>(null);
@@ -93,24 +95,47 @@ export function CardSteps({ group, roles, busy, step }: Props) {
   const mayReview = canReview(role) && mayMark;
   const mayApprove = mayReview && reviewed(group.changes, roles);
 
+  const edit = ws.cvEdits.find((item) => item.id === editOfCard(group.id));
+  /** Reads the edits to CVs again after a step, refused or not. */
+  const read = (action: Promise<unknown>) => action.finally(ws.lookAtCvs);
+  /** The same for a step that takes the card off, so its comparison goes back to the board. */
+  const done = (action: Promise<unknown>) => read(action).then(() => void (window.location.hash = '/changes'));
+  const markReady = (ready: boolean) => (edit ? read(setEditsReady(edit.id, ready)) : ws.markReady(paths, ready));
+  const approve = () => (edit ? done(approveEdits(edit.id, seen ?? edit.version)) : ws.approve(group.changes, true));
+
   const main =
     column === 'editing' && mayMark
-      ? { label: 'Ready for review', act: () => ws.markReady(paths, true) }
+      ? { label: 'Ready for review', act: () => markReady(true) }
       : column === 'review' && mayApprove
-        ? { label: 'Approve', act: () => ws.approve(paths, true) }
+        ? { label: 'Approve', act: approve }
         : null;
   const quiet = [
-    column === 'editing' && mayApprove && { label: 'Approve', act: () => ws.approve(paths, true) },
-    column === 'review' && mayMark && { label: 'Not ready', act: () => ws.markReady(paths, false) },
-    column === 'approved' && mayReview && { label: 'Unapprove', act: () => ws.approve(paths, false) },
-  ].filter((action): action is { label: string; act: () => Promise<void> } => Boolean(action));
+    column === 'editing' && mayApprove && { label: 'Approve', act: approve },
+    column === 'review' && mayMark && { label: 'Not ready', act: () => markReady(false) },
+    column === 'approved' && mayReview && { label: 'Unapprove', act: () => ws.approve(group.changes, false) },
+  ].filter((action): action is { label: string; act: () => Promise<unknown> } => Boolean(action));
   const [confirmDialog, confirm] = useConfirm();
 
   // The order and the hero's games can hold nothing of their own, only a game another card adds or deletes.
   const list = ws.listAfterRevert(group);
   const saved = group.id === `file:${ORDER_PATH}` ? ws.order() : ws.hero();
   const nothingOwn = list !== null && list.join() === saved.join();
+  /** A CV's code goes back to what was approved, and the database takes the card off. */
+  const undoCode = async (of: CvEdit) => {
+    const yes = await confirm({
+      title: `Undo the edits to ${of.name}?`,
+      body: (
+        <>
+          <p>It goes back to the code that was approved last. What it says now stays in its version history.</p>
+          {of.kind === 'layout' && <p className="warning">Every CV that uses this layout changes with it.</p>}
+        </>
+      ),
+      action: 'Undo the edits',
+    });
+    if (yes) await run(() => done(undoEdits(of.id)));
+  };
   const discard = async () => {
+    if (edit) return undoCode(edit);
     const isNew = gameOfCard(group) !== null && ws.branchText(pagePath(gameOfCard(group)!)) === undefined;
     const stranded = strandedBy(group, ws.changes, ws.textOf, ws.branchText).map((slug) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug);
     const yes = await confirm({
@@ -164,7 +189,7 @@ export function CardSteps({ group, roles, busy, step }: Props) {
             </button>
           )}
           {mayMark && (
-            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn} title={nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : 'Throws away every saved change on this card'} onClick={discard}>
+            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn} title={nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : edit ? 'Undoes the edits made since the code was approved' : 'Throws away every saved change on this card'} onClick={discard}>
               Discard
             </button>
           )}
@@ -177,7 +202,7 @@ export function CardSteps({ group, roles, busy, step }: Props) {
           onSubmit={(event) => {
             event.preventDefault();
             run(async () => {
-              await ws.sendBack(paths, noting);
+              await (edit ? read(sendEditsBack(edit.id, noting)) : ws.sendBack(paths, noting));
               setNoting(null);
             });
           }}

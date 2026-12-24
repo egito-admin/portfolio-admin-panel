@@ -13,6 +13,7 @@ import { mentions } from '../content/avoid.ts';
 import { readFields, splitMdx } from '../content/mdx.ts';
 import { atLeast } from '../content/paths.ts';
 import { addCompany, changeCompany, changeNames, loadRules, removeCompany, type CompanyChange } from '../cv/api.ts';
+import { useNews } from '../news.ts';
 import type { Company, Rules } from '../cv/checks.ts';
 import { addWords, removeWord, renameWord, wordsIn, type WordsChange } from '../cv/words.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -233,6 +234,12 @@ export function WordsToAvoid({ rules, onSaved, onClose }: { rules: Rules; onSave
       }
     });
   };
+  // Someone else can have them open too. Not over a change of one's own that's on its way.
+  useNews('words', () => void saving.current.then(async () => {
+    const now = await loadRules();
+    setNever(now.never);
+    setCompanies(now.companies);
+  }).catch(() => {}));
   const change = (id: string, work: CompanyChange) => {
     setCompanies((shown) => shown.map((company) => (company.id === id ? { ...company, ...work(company) } : company)));
     save(() => changeCompany(id, work));

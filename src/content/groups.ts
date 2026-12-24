@@ -11,12 +11,15 @@
  * - The tags and their logos go together, for the same reason.
  * - A game and the tags go together when one can't be built without the other's changes: the
  *   game uses a new tag, or a deleted tag was taken off it. withRequired adds them.
- * - The CV list and the CV files go together, for the same reason.
+ * - Each of the site's CVs has its own card. The list of CVs goes together with a PDF it
+ *   adds, since the site would link to a file it doesn't have. withRequired adds either one.
  * - A game that's new or deleted goes together with the game list (order.json), since the
  *   build checks that the list and the pages match. withRequired adds whichever side is
  *   missing, and says why.
  */
 import type { Change } from '../api.ts';
+import type { CvEdit } from '../cv/edits.ts';
+import { cvTitle } from './cvs.ts';
 import { named } from './media.ts';
 import { BANNER_PATH, CVS_PATH, GAME_PAGE, gameOf, HERO_PATH, isPanelPath, isShared, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from './paths.ts';
 import { tagProblems, type Tags } from './tags.ts';
@@ -34,20 +37,24 @@ const SITE_LABELS: Record<string, string> = {
   [BANNER_PATH]: 'Header background',
   [ORDER_PATH]: 'Game order',
   [HERO_PATH]: 'Hero games',
+  [CVS_PATH]: 'List of CVs',
 };
+
+/** The card of a PDF that's one of the site's CVs. */
+export const cvCard = (path: string) => `cv:${path}`;
 
 const groupOf = (path: string) => {
   const game = gameOf(path);
   if (game) return `game:${game}`;
   if (isShared(path)) return 'shared';
-  if (path === CVS_PATH || /^public\/[^/]+\.pdf$/.test(path)) return 'cvs';
+  if (/^public\/[^/]+\.pdf$/.test(path)) return cvCard(path);
   if (isTagPath(path)) return `file:${TAGS_PATH}`;
   if (!isPanelPath(path)) return 'code';
   return `file:${path}`;
 };
 
 const labelOf = (id: string, titleOf: (slug: string) => string) =>
-  id.startsWith('game:') ? titleOf(id.slice(5)) : id === 'cvs' ? 'CVs' : id === 'shared' ? 'Shared media' : id === 'code' ? 'Code' : SITE_LABELS[id.slice(5)] ?? id.slice(5);
+  id.startsWith('game:') ? titleOf(id.slice(5)) : id.startsWith('cv:') ? cvTitle(id) : id === 'shared' ? 'Shared media' : id === 'code' ? 'Code' : SITE_LABELS[id.slice(5)] ?? id.slice(5);
 
 /** Items in groups: games by title, then the site's own files, then code, each sorted. */
 function grouped<T>(items: T[], pathOf: (item: T) => string, titleOf: (slug: string) => string): { id: string; label: string; items: T[] }[] {
@@ -67,9 +74,24 @@ export function groupChanges(changes: Change[], titleOf: (slug: string) => strin
   return grouped(changes, (change) => change.path, titleOf).map(({ id, label, items }) => ({ id, label, changes: items }));
 }
 
+/** The card of the edits to a CV's or a layout's code, and which one a card is about. */
+export const editCard = (id: string) => `edit:${id}`;
+export const editOfCard = (card: string) => (card.startsWith('edit:') ? card.slice(5) : null);
+
+/**
+ * The edits to CVs as cards of the board. They only look like saved changes: each has a path
+ * that no file has, and they're never among what gets committed.
+ */
+export const editCards = (edits: CvEdit[]): Group[] =>
+  edits.map(({ id, name, updatedBy, updatedAt, readyAt, readyBy, reviewNote, notedBy, notedAt }) => ({
+    id: editCard(id),
+    label: name,
+    changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, readyAt, readyBy, approvedAt: null, approvedBy: null, reviewNote, notedBy, notedAt }],
+  }));
+
 /** What a card is about, for its colored label. */
-export type CardKind = 'game' | 'settings' | 'cvs' | 'code';
-export const kindOf = (id: string): CardKind => (id.startsWith('game:') ? 'game' : id === 'cvs' || id === 'code' ? id : 'settings');
+export type CardKind = 'game' | 'settings' | 'cv' | 'edit' | 'code';
+export const kindOf = (id: string): CardKind => (id.startsWith('game:') ? 'game' : id.startsWith('cv:') ? 'cv' : editOfCard(id) ? 'edit' : id === 'code' ? 'code' : 'settings');
 
 /** Files on the draft but not live yet, in the same groups, with whatever isn't the panel's as Code. */
 export function groupPaths(paths: string[], titleOf: (slug: string) => string): { id: string; label: string; paths: string[] }[] {
@@ -79,6 +101,7 @@ export function groupPaths(paths: string[], titleOf: (slug: string) => string): 
 const ORDER_GROUP = `file:${ORDER_PATH}`;
 const HERO_GROUP = `file:${HERO_PATH}`;
 const TAGS_GROUP = `file:${TAGS_PATH}`;
+const CVS_GROUP = `file:${CVS_PATH}`;
 
 /** The tags and the pages, as the branch has them and with every saved change. */
 export interface TagSides {
@@ -92,12 +115,14 @@ export interface TagSides {
  * The chosen groups plus the ones they can't go without, and for each one added, why.
  * `listChanges` are the games the saved game list adds or drops compared to the branch,
  * and `heroChanges` the same for the hero's games. `tags` is left out when the tags didn't change.
+ * `newCvs` are the PDFs the saved list of CVs adds.
  */
-export function withRequired(chosen: Set<string>, groups: Group[], listChanges: string[], heroChanges: string[] = [], tags?: TagSides): { ids: Set<string>; forced: Map<string, string> } {
+export function withRequired(chosen: Set<string>, groups: Group[], listChanges: string[], heroChanges: string[] = [], tags?: TagSides, newCvs: string[] = []): { ids: Set<string>; forced: Map<string, string> } {
   const ids = new Set(chosen);
   const forced = new Map<string, string>();
   const has = (id: string) => groups.some((group) => group.id === id);
   const listed = listChanges.filter((slug) => has(`game:${slug}`));
+  const added = newCvs.map(cvCard).filter(has);
   // The groups holding a new file one of this group's pages names.
   const newFilesFor = (group: Group) => {
     const names = new Set(group.changes.filter((change) => change.kind === 'text' && GAME_PAGE.test(change.path)).flatMap((change) => named(change.content ?? '')));
@@ -138,6 +163,19 @@ export function withRequired(chosen: Set<string>, groups: Group[], listChanges: 
         forced.set(needed.id, `${group.label} uses a new picture or clip from it.`);
         changed = true;
       }
+    }
+    // A CV the site didn't have needs the list that adds it, and the other way around.
+    const adding = added.find((id) => ids.has(id));
+    if (adding && has(CVS_GROUP) && !ids.has(CVS_GROUP)) {
+      ids.add(CVS_GROUP);
+      forced.set(CVS_GROUP, 'It adds a CV that goes in this commit.');
+      changed = true;
+    }
+    for (const id of ids.has(CVS_GROUP) ? added : []) {
+      if (ids.has(id)) continue;
+      ids.add(id);
+      forced.set(id, 'The list of CVs in this commit adds it.');
+      changed = true;
     }
     // A new or deleted game needs the list that adds or drops it.
     const needing = listed.find((slug) => ids.has(`game:${slug}`));

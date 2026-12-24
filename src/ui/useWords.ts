@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { findWords, type WordFile, type WordsFound } from '../api.ts';
+import { useNews } from '../news.ts';
 
 /** How long typing has to stop for. */
 const PAUSE = 600;
@@ -39,5 +40,7 @@ export function useWords(files: WordFile[]): WordCheck {
     };
   }, [asking, round]);
 
-  return { ...answer, error, again: useCallback(() => setRound((count) => count + 1), []) };
+  const again = useCallback(() => setRound((count) => count + 1), []);
+  useNews('words', again);
+  return { ...answer, error, again };
 }

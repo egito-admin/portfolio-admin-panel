@@ -1,7 +1,7 @@
 /** The comments on the games' write-ups. They go by game, so a commit doesn't take them away. */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { enter } from './channel.ts';
+import { useCallback, useEffect, useState } from 'react';
 import type { About, Anchor } from './content/anchors.ts';
+import { useNews } from './news.ts';
 import { fail, noteOf, notesIn, type Note, type Written } from './notes.ts';
 import { supabase } from './supabase.ts';
 
@@ -34,25 +34,8 @@ export async function addPostNote(game: string, { body, color }: Written, on: { 
 
 export const postNotes = notesIn('portfolio_notes');
 
-/** How often the comments are read while the channel is down, and nothing tells about them. */
-const ASK = 30_000;
-
-/** Calls `read` when a game's comments change, or any game's when none is given. Several changes in a row are read once. */
-export function useNotesHeard(read: () => void, game?: string) {
-  const latest = useRef(read);
-  latest.current = read;
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => void (timer ??= setTimeout(() => ((timer = undefined), latest.current()), 300));
-    const seat = enter('posts', { onMessage: (_event, payload) => void ((!game || payload.game === game) && soon()), onUp: soon });
-    const asking = setInterval(() => !seat.isUp() && !document.hidden && soon(), ASK);
-    return () => {
-      clearInterval(asking);
-      clearTimeout(timer);
-      seat.leave();
-    };
-  }, [game]);
-}
+/** Calls `read` when a game's comments change, or any game's when none is given. */
+export const useNotesHeard = (read: () => void, game?: string) => useNews('notes', read, (about) => !game || about.game === game);
 
 /** How many open comments each game that has any has. Without them, only the numbers are missing. */
 export function useNoteCounts(): Record<string, number> {

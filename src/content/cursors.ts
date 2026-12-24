@@ -19,6 +19,22 @@ export const setCursor = StateEffect.define<Cursor>({
 /** Leaves only the cursors of these tabs. */
 export const keepCursors = StateEffect.define<Set<string>>();
 
+/** What's shown at someone's cursor. */
+export function caretOf({ name, color }: Cursor): HTMLElement {
+  const caret = document.createElement('span');
+  caret.className = 'their-cursor';
+  caret.style.setProperty('--who', color);
+  caret.setAttribute('aria-hidden', 'true');
+  const flag = caret.appendChild(document.createElement('span'));
+  flag.textContent = name;
+  // Zero-width, so the text around the caret doesn't move.
+  caret.append('\u2060');
+  return caret;
+}
+
+/** How the words someone selected look. */
+export const selectedStyle = ({ color }: Cursor) => `background: color-mix(in srgb, ${color} 28%, transparent)`;
+
 class Caret extends WidgetType {
   readonly cursor: Cursor;
   constructor(cursor: Cursor) {
@@ -29,15 +45,7 @@ class Caret extends WidgetType {
     return other.cursor.tab === this.cursor.tab && other.cursor.move === this.cursor.move && other.cursor.name === this.cursor.name && other.cursor.color === this.cursor.color;
   }
   toDOM() {
-    const caret = document.createElement('span');
-    caret.className = 'cv-caret';
-    caret.style.setProperty('--who', this.cursor.color);
-    caret.setAttribute('aria-hidden', 'true');
-    const flag = caret.appendChild(document.createElement('span'));
-    flag.textContent = this.cursor.name;
-    // Zero-width, so the text around the caret doesn't move.
-    caret.append('\u2060');
-    return caret;
+    return caretOf(this.cursor);
   }
   override ignoreEvent() {
     return true;
@@ -63,7 +71,7 @@ const field = StateField.define<Map<string, Cursor>>({
         [...cursors.values()].flatMap((cursor): Range<Decoration>[] => {
           const [from, to] = [Math.min(cursor.anchor, cursor.head), Math.max(cursor.anchor, cursor.head)];
           return [
-            ...(from < to ? [Decoration.mark({ attributes: { style: `background: color-mix(in srgb, ${cursor.color} 28%, transparent)` } }).range(from, to)] : []),
+            ...(from < to ? [Decoration.mark({ attributes: { style: selectedStyle(cursor) } }).range(from, to)] : []),
             Decoration.widget({ widget: new Caret(cursor), side: 1 }).range(cursor.head),
           ];
         }),

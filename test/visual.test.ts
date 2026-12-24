@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EditorState, TextSelection } from '@tiptap/pm/state';
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import { describe, expect, it } from 'vitest';
 import { splitBody, splitMdx } from '../src/content/mdx.ts';
@@ -165,6 +165,100 @@ describe("someone else's edits in the visual document", () => {
     ['pictures and sections', (post) => post.replace('side="left"', 'side="right"').replace('designer', 'writer').replace('- Designed every level.\n', '')],
     ['a picture taken out', (post) => post.replace(/<Media image="destrua\/boot[\s\S]*?<\/Media>\n\n/, '')],
   ];
+  /** What's in the document while someone types in it, which the file may not have or not read back the same. */
+  const typed = (body: string, type: (tr: Transaction, end: (text: string) => number) => void) => {
+    const state = EditorState.create({ doc: visualDoc(toVisual(body)!.doc) });
+    const { tr } = state;
+    type(tr, (text) => {
+      let at = -1;
+      tr.doc.descendants((node, pos) => {
+        if (node.isText && node.text!.includes(text)) at = pos + node.text!.indexOf(text) + text.length;
+      });
+      return at;
+    });
+    return state.apply(tr);
+  };
+  /** Someone's edit of the text as the first person's document has it now. */
+  const edited = (state: EditorState, edit: (text: string) => string) => {
+    const { tr } = state;
+    const next = toVisual(edit(fromVisual(state.doc, '\n')))!;
+    updateDoc(tr, visualDoc(next.doc));
+    return { doc: tr.doc, cursor: tr.selection.$from, text: fromVisual(tr.doc, next.tail) };
+  };
+  const BODY = 'One two.\n\nThree four.\n\n- Five\n- Six\n';
+
+  it('leaves the empty line someone is on, and the space they just typed', () => {
+    const state = typed(BODY, (tr, end) => {
+      tr.split(end('One two.')).insertText(' ', end('Three four.'));
+      tr.setSelection(TextSelection.create(tr.doc, end('One two.') + 2));
+    });
+    const after = edited(state, (text) => text.replace('- Six', '- Six!').replace('One', 'Number one'));
+    expect(after.doc.children.map((node) => node.textContent)).toEqual(['Number one two.', '', 'Three four. ', 'FiveSix!']);
+    expect(after.cursor.parent.content.size).toBe(0);
+    expect(after.text).toBe('Number one two.\n\nThree four. \n\n- Five\n- Six!\n');
+  });
+
+  it('keeps a space at the end of the very paragraph or list line someone else is in', () => {
+    const state = typed(BODY, (tr, end) => {
+      tr.insertText(' ', end('Three four.')).insertText(' ', end('Five'));
+      tr.setSelection(TextSelection.create(tr.doc, end('Three four. ')));
+    });
+    const after = edited(state, (text) => text.replace('Three', 'Exactly three').replace('Five', 'Number five').replace('Six', 'Six!'));
+    expect(after.doc.children.map((node) => node.textContent)).toEqual(['One two.', 'Exactly three four. ', 'Number five Six!']);
+    expect(after.cursor.parentOffset).toBe('Exactly three four. '.length);
+  });
+
+  it('reads signs with a \\ in front of them as text', () => {
+    const state = typed(BODY, (tr, end) => tr.insertText(' 2 * 3 <ok> [a]', end('One two.')));
+    const written = fromVisual(state.doc, '\n');
+    expect(toVisual(written)!.doc.content![0].type).toBe('paragraph');
+    const after = edited(state, (text) => text.replace('One', 'Number one'));
+    expect(after.doc.child(0).textContent).toBe('Number one two. 2 * 3 <ok> [a]');
+    expect(after.text).toBe(written.replace('One', 'Number one'));
+  });
+
+  it('splits and joins a paragraph around the cursor in it', () => {
+    const place = (text: string) => typed(BODY, (tr, end) => tr.setSelection(TextSelection.create(tr.doc, end(text))));
+    const split = edited(place('Three fo'), (text) => text.replace('Three four', 'Three\n\nfour'));
+    expect(split.cursor.parent.textContent).toBe('four.');
+    expect(split.cursor.parentOffset).toBe(2);
+    const joined = edited(place('Three fo'), (text) => text.replace('two.\n\nThree', 'two. Three'));
+    expect(joined.cursor.parent.textContent).toBe('One two. Three four.');
+    expect(joined.cursor.parentOffset).toBe('One two. Three fo'.length);
+    const heading = edited(place('Three fo'), (text) => text.replace('Three', '### Three'));
+    expect(heading.cursor.parent.type.name).toBe('heading');
+    expect(heading.cursor.parentOffset).toBe('Three fo'.length);
+  });
+
+  it('always ends up as the new version, whatever changed', () => {
+    const parts = POST.trimEnd().split('\n\n');
+    let seed = 7;
+    const pick = (most: number) => (seed = (seed * 48271) % 2147483647) % most;
+    let tried = 0;
+    for (let round = 0; round < 600; round++) {
+      const next = [...parts];
+      for (let edit = 0; edit < 1 + pick(4); edit++) {
+        const at = pick(next.length);
+        const kind = pick(6);
+        if (kind === 0) next.splice(at, 0, 'A new one.');
+        if (kind === 1) next.splice(at, 1);
+        if (kind === 2) next.splice(at, 0, next.splice(pick(next.length), 1)[0]);
+        if (kind === 3) next[at] = next[at].replace(' ', ' new ');
+        if (kind === 4) next[at] = next[at].replace(/ (?=\w+\.$)/, '\n\n');
+        if (kind === 5) next[at] = next[at].replace(/^(?=[A-Z])/, '- ');
+      }
+      const text = `${next.join('\n\n')}\n`;
+      const visual = toVisual(text);
+      if (!visual) continue;
+      tried++;
+      const { tr } = EditorState.create({ doc: visualDoc(toVisual(POST)!.doc) });
+      updateDoc(tr, visualDoc(visual.doc));
+      tr.doc.check();
+      expect(fromVisual(tr.doc, visual.tail)).toBe(text);
+    }
+    expect(tried).toBeGreaterThan(100);
+  });
+
   it.each(EDITS)('keeps the cursor in its place: %s', (_, edit) => {
     const { text, after } = takeIn(POST, edit(POST), 'ends in a');
     expect(text).toBe(edit(POST));

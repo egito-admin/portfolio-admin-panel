@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { presenceOf, type Presence } from '../api.ts';
 import { ROLE_LABEL } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
-import { usePeople } from '../people.ts';
+import { useIsOnline, usePeople } from '../people.ts';
 import { Avatar } from './Avatar.tsx';
 import { useCloseOutside } from './outside.ts';
 
@@ -55,6 +55,8 @@ function Card({ user, note, anchor, onClose }: Pick<Props, 'user' | 'note'> & { 
   const [place, setPlace] = useState<{ left: number; top: number }>();
 
   const id = member?.userId;
+  const isHere = useIsOnline(id);
+  // Again when they come or go, for when they last were.
   useEffect(() => {
     if (!id) return;
     let current = true;
@@ -63,7 +65,8 @@ function Card({ user, note, anchor, onClose }: Pick<Props, 'user' | 'note'> & { 
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, isHere]);
+  const online = isHere ?? presence?.online ?? false;
 
   // Under the picture, or over it when there's no room, and inside the window.
   useLayoutEffect(() => {
@@ -86,7 +89,7 @@ function Card({ user, note, anchor, onClose }: Pick<Props, 'user' | 'note'> & { 
         <strong>{member ? member.displayName || member.email : 'Someone'}</strong>
         <span>{member ? ROLE_LABEL[member.role] : 'Not in the panel anymore'}</span>
         {/* Its line is there before the answer is, so the card doesn't grow. */}
-        {member && <span className={`person-seen${presence?.online ? ' online' : ''}`}>{presence ? seenLabel(presence) : '\u00a0'}</span>}
+        {member && <span className={`person-seen${online ? ' online' : ''}`}>{online ? 'Online' : presence ? lastSeen(presence) : '\u00a0'}</span>}
         {note && <small>{note}</small>}
       </div>
     </div>,
@@ -94,7 +97,4 @@ function Card({ user, note, anchor, onClose }: Pick<Props, 'user' | 'note'> & { 
   );
 }
 
-function seenLabel({ online, seenAt }: Presence) {
-  if (online) return 'Online';
-  return seenAt ? `Last online ${ago(seenAt)}` : 'Not online yet';
-}
+const lastSeen = ({ seenAt }: Presence) => (seenAt ? `Last online ${ago(seenAt)}` : 'Not online yet');

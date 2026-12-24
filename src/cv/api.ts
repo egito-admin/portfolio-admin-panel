@@ -41,13 +41,16 @@ export interface CvDocument {
   isTemplate: boolean;
   content: string;
   version: number;
+  /** The version whose code was approved last. */
+  approvedVersion: number;
   layoutId: string | null;
   copiedFrom: string | null;
   copiedVersion: number | null;
   status: Status;
-  /** Which of the site's CVs it is, and the version last put there. */
-  siteRole: string | null;
+  /** The PDF of the site it is, and the versions of its text and its layout that the site has. */
+  sitePath: string | null;
   siteVersion: number | null;
+  siteLayoutId: string | null;
   siteLayoutVersion: number | null;
   /** When it was sent to an employer. From then on it never changes. */
   frozenAt: string | null;
@@ -77,7 +80,7 @@ export interface CvVersion {
 
 const FILES = 'cv-files';
 const COLUMNS =
-  'id, kind, name, folder_id, category_id, tags, is_template, content, version, layout_id, copied_from, copied_version, status, site_role, site_version, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, sent_to, created_by, created_at, updated_by, updated_at';
+  'id, kind, name, folder_id, category_id, tags, is_template, content, version, approved_version, layout_id, copied_from, copied_version, status, site_path, site_version, site_layout_id, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, sent_to, created_by, created_at, updated_by, updated_at';
 
 const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
@@ -94,12 +97,14 @@ const asDocument = (row: Record<string, unknown>) =>
     isTemplate: row.is_template,
     content: row.content,
     version: row.version,
+    approvedVersion: row.approved_version,
     layoutId: row.layout_id,
     copiedFrom: row.copied_from,
     copiedVersion: row.copied_version,
     status: row.status,
-    siteRole: row.site_role,
+    sitePath: row.site_path,
     siteVersion: row.site_version,
+    siteLayoutId: row.site_layout_id,
     siteLayoutVersion: row.site_layout_version,
     frozenAt: row.frozen_at,
     frozenLayout: row.frozen_layout,
@@ -147,13 +152,12 @@ export async function createCv(cv: NewCv): Promise<CvDocument> {
   return asDocument(data!);
 }
 
-export type Details = Partial<Pick<CvDocument, 'name' | 'folderId' | 'categoryId' | 'tags' | 'isTemplate' | 'layoutId' | 'status' | 'siteRole' | 'siteVersion' | 'siteLayoutVersion'>>;
+export type Details = Partial<Pick<CvDocument, 'name' | 'folderId' | 'categoryId' | 'tags' | 'isTemplate' | 'layoutId' | 'status'>>;
 
 /** Changes anything about a CV except its text. */
 export async function changeCv(id: string, details: Details): Promise<void> {
-  const names = { name: 'name', folderId: 'folder_id', categoryId: 'category_id', tags: 'tags', isTemplate: 'is_template', layoutId: 'layout_id', status: 'status', siteRole: 'site_role', siteVersion: 'site_version', siteLayoutVersion: 'site_layout_version' } as const;
-  const row: Record<string, unknown> = Object.fromEntries(Object.entries(details).map(([key, value]) => [names[key as keyof Details], value]));
-  if (details.siteVersion !== undefined) row.site_at = details.siteVersion === null ? null : new Date().toISOString();
+  const names = { name: 'name', folderId: 'folder_id', categoryId: 'category_id', tags: 'tags', isTemplate: 'is_template', layoutId: 'layout_id', status: 'status' } as const;
+  const row = Object.fromEntries(Object.entries(details).map(([key, value]) => [names[key as keyof Details], value]));
   const { error } = await supabase.from('cv_documents').update(row).eq('id', id);
   fail('Changing the CV', error);
 }
@@ -251,7 +255,8 @@ export async function loadFiles(id?: string): Promise<CvFile[]> {
 
 const newObject = (id: string) => `${id}/files/${crypto.randomUUID()}`;
 
-async function setFile(id: string, path: string, object: string, size: number, replaces?: string): Promise<void> {
+/** Gives a document a file that's in storage already. */
+export async function setFile(id: string, path: string, object: string, size: number, replaces?: string): Promise<void> {
   const { error } = await supabase.rpc('cv_put_file', { doc: id, path, object, size, replaces: replaces ?? null });
   fail(`Adding ${path}`, error);
 }
@@ -416,6 +421,19 @@ export type CompanyChange = (company: Company) => Partial<Omit<Company, 'id'>>;
 
 export async function removeCompany(id: string): Promise<void> {
   fail('Removing the company', (await supabase.from('portfolio_companies').delete().eq('id', id)).error);
+}
+
+/** What a CV's PDF was made from. */
+export interface PdfOf {
+  id: string;
+  version: number;
+  layoutVersion: number | null;
+}
+
+/** Asks for the PDF just uploaded at `path` to replace the site's one there, which puts it in review. */
+export async function putOnSite(path: string, { id, version, layoutVersion }: PdfOf, baseSha: string | null): Promise<void> {
+  const { error } = await supabase.rpc('cv_put_on_site', { doc: id, path, version, layout_version: layoutVersion, base: baseSha });
+  fail('Putting it on the site', error);
 }
 
 // ── PDFs that went somewhere ─────────────────────────────────────────────────────────

@@ -8,13 +8,16 @@
  *
  * A game is drawn as its page, header included. The colors and site info are drawn as two
  * copies of the mock, with a list of what changed, the hero's games as their covers, and
- * the tags as a list of the ones that changed.
- * Anything else (CVs, code) shows its diffs. Opened from one of the card's files, the
+ * the tags as a list of the ones that changed. A PDF of a CV
+ * from the library is drawn too (CvCard.tsx), and the edits to a CV's code have a screen of
+ * their own (CvEditCard.tsx).
+ * Anything else (PDFs uploaded by hand, code) shows its diffs. Opened from one of the card's files, the
  * screen starts at that file wherever a diff is what shows it.
  * The history (History.tsx) draws its versions with the same pieces: GameCompare,
  * SettingsCompare and Column take both sides and their names.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
 import { changedMedia, orderChanges, outlineCss, settingsChanges, unshownChanges } from '../content/compare.ts';
 import { wordDiff } from '../content/diff.ts';
@@ -24,11 +27,12 @@ import { pageTitle, parseBody, readFields, splitBody, splitMdx } from '../conten
 import { mockState, type MockState } from '../content/mockState.ts';
 import { BANNER_PATH, coverPath, GAME_PAGE, GAMES_DIR, HERO_PATH, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, themeVariableMap, themeVariables } from '../content/preview.ts';
-import { columnOf, sendBackOf } from '../content/review.ts';
+import { canReview, columnOf, sendBackOf } from '../content/review.ts';
 import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange } from '../content/tags.ts';
 import type { Change } from '../api.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
 import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { CvCard } from './CvCard.tsx';
 import { Label } from './ChangesPage.tsx';
 import { markPages, MARK_CSS } from './compareMarks.ts';
 import { DiffView, MediaPair } from './DiffView.tsx';
@@ -40,7 +44,7 @@ import { useNarrow } from './useNarrow.ts';
 const BOARD_SIDES: [string, string] = ['On the site', 'With this change'];
 const GONE_COLOR = '#ff6b6b';
 const NEW_COLOR = '#42be65';
-const COLUMN_NAME = { editing: 'Editing', review: 'In review', approved: 'Approved' } as const;
+export const COLUMN_NAME = { editing: 'Editing', review: 'In review', approved: 'Approved' } as const;
 
 /**
  * The draft branch with only one card's changes on top: the "after" side. Drawing from every
@@ -66,6 +70,12 @@ function withChanges(branch: Source, changes: Change[], savedUrlOf: Source['urlO
 /** Whether a file needs its diff to be seen: anything but a game's page and the settings drawn on the mock. */
 export const needsDiff = (path: string) => !GAME_PAGE.test(path) && !isSettingsView(path);
 
+/** Whether two moments of a card say the same. A review step changes nothing to read, and a new picture can have the old one's name. */
+const readsSame = (a: Group, b: Group) => {
+  const said = ({ changes }: Group) => JSON.stringify(changes.map(({ path, kind, content, updatedAt }) => [path, kind, kind === 'file' ? updatedAt : content]).sort());
+  return said(a) === said(b);
+};
+
 /** Scrolls to the clicked file's diff once it's on screen, and outlines it (the section with its data-file). */
 export function useFileFocus(file: string | null, ready: boolean) {
   const box = useRef<HTMLDivElement>(null);
@@ -80,13 +90,20 @@ export function useFileFocus(file: string | null, ready: boolean) {
 
 export function ComparePage({ id, file }: { id: string; file: string | null }) {
   const ws = useWorkspace();
+  const { role } = useAuth();
   const { roles, who } = useMembers();
   const { busy, error, step } = useStep();
   const narrow = useNarrow();
   const [mode, setMode] = useState<PreviewMode>(narrow ? 'phone' : 'desktop');
   const [code, setCode] = useState(file !== null && needsDiff(file));
   const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
-  const group = groupChanges(ws.changes, titleOf).find((candidate) => candidate.id === id);
+  const newest = groupChanges(ws.changes, titleOf).find((candidate) => candidate.id === id);
+  // What's being read stays still while someone else edits it, and only that can be approved
+  // (the database compares the versions).
+  const [read, setRead] = useState(newest);
+  const isRead = !read || !newest || read.id !== newest.id || readsSame(read, newest);
+  const group = isRead ? newest : read;
+  if (isRead && newest && JSON.stringify(newest) !== JSON.stringify(read)) setRead(newest);
   // Rebuilt only when the card's changes do, so the pages aren't redrawn on every render.
   const changeKey = JSON.stringify(group?.changes.map((change) => [change.path, change.kind, change.updatedAt]) ?? []);
   const after = useMemo(
@@ -113,6 +130,8 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
   const slug = kind === 'game' ? group.id.slice(5) : null;
   const path = group.id.startsWith('file:') ? group.id.slice(5) : null;
   const settings = path !== null && isSettingsView(path);
+  // Only the Owner and Admins can read the library.
+  const cvChange = canReview(role) ? group.changes.find((change) => change.cv) : undefined;
 
   return (
     <div className="compare">
@@ -133,7 +152,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
             ))}
           </div>
         )}
-        {(slug || settings) && (
+        {(slug || settings || cvChange) && (
           <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
             Code
           </button>
@@ -143,11 +162,24 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
             Edit
           </a>
         )}
+        {cvChange && (
+          <a className="compare-edit" href={`#/cvs/${cvChange.cv!.id}`}>
+            Open the CV
+          </a>
+        )}
         <div className="compare-steps">
           <CardSteps group={group} roles={roles} busy={busy} step={step} />
         </div>
       </header>
       <RefusalBox error={error} />
+      {!isRead && (
+        <p className="notice-bar compare-newer" role="status">
+          <span>{who(newest!.changes.reduce((last, change) => (change.updatedAt > last.updatedAt ? change : last)).updatedBy)} changed this while you were reading it. What you see is the version from before.</span>
+          <button type="button" className="small" onClick={() => step(group.id, async () => setRead(newest))}>
+            Show the new version
+          </button>
+        </p>
+      )}
       {sent && (
         <p className="board-note compare-note">
           <strong>{who(sent.by)} sent this back</strong>
@@ -168,23 +200,27 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
             ))}
           </aside>
         )}
-        <div className="compare-main">
-          {slug ? (
-            <GameCompare
-              slug={slug}
-              mode={mode}
-              before={ws.branch}
-              after={after}
-              replaced={group.changes.filter((change) => change.kind !== 'text').map((change) => change.path)}
-              labels={BOARD_SIDES}
-              missing={["This game is new, so the site doesn't have it yet.", 'This change deletes the game.']}
-            />
-          ) : settings ? (
-            <SettingsCompare paths={group.changes.map((change) => change.path)} before={ws.branch} after={after} labels={BOARD_SIDES} />
-          ) : (
-            <FilesCompare group={group} />
-          )}
-        </div>
+        {cvChange ? (
+          <CvCard change={cvChange} code={code} labels={BOARD_SIDES} />
+        ) : (
+          <div className="compare-main">
+            {slug ? (
+              <GameCompare
+                slug={slug}
+                mode={mode}
+                before={ws.branch}
+                after={after}
+                replaced={group.changes.filter((change) => change.kind !== 'text').map((change) => change.path)}
+                labels={BOARD_SIDES}
+                missing={["This game is new, so the site doesn't have it yet.", 'This change deletes the game.']}
+              />
+            ) : settings ? (
+              <SettingsCompare paths={group.changes.map((change) => change.path)} before={ws.branch} after={after} labels={BOARD_SIDES} />
+            ) : (
+              <FilesCompare group={group} />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

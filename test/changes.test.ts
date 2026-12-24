@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Change } from '../src/api.ts';
 import { lineDiff, withContext, wordDiff } from '../src/content/diff.ts';
-import { groupChanges, groupPaths, listDifference, withRequired } from '../src/content/groups.ts';
+import { cvCard, editCards, editOfCard, groupChanges, groupPaths, kindOf, listDifference, withRequired } from '../src/content/groups.ts';
 import { hasOtherMarkup } from '../src/content/mdx.ts';
 import { themeVariables } from '../src/content/preview.ts';
+import { canMark, columnOf } from '../src/content/review.ts';
 
 describe('diff', () => {
   it('marks removed and added lines around the kept ones', () => {
@@ -54,6 +55,24 @@ describe('commit groups', () => {
     const { ids } = withRequired(new Set(['file:src/content/games/order.json']), groups, ['new-one']);
     expect(ids.has('game:new-one')).toBe(true);
     expect(ids.has('game:hotel-77')).toBe(false);
+  });
+
+  it('gives each CV of the site a card, and publishes one it adds together with the list', () => {
+    const [general, writer, list] = ['public/Roger_Egito_CV.pdf', 'public/Roger_Egito_CV_Writer.pdf', 'src/config/cvs.json'];
+    const cvs = groupChanges([change(general, 'file'), change(writer, 'file'), change(list)], (slug) => slug);
+    expect(cvs.map((group) => [group.id, group.label, kindOf(group.id)])).toEqual([[cvCard(writer), 'Writer CV', 'cv'], [cvCard(general), 'General CV', 'cv'], [`file:${list}`, 'List of CVs', 'settings']]);
+    const need = (id: string) => [...withRequired(new Set([id]), cvs, [], [], undefined, [writer]).ids].sort();
+    expect(need(cvCard(general))).toEqual([cvCard(general)]);
+    expect(need(cvCard(writer))).toEqual([cvCard(writer), `file:${list}`]);
+    expect(need(`file:${list}`)).toEqual([cvCard(writer), `file:${list}`]);
+  });
+
+  it("puts the edits to a CV's code in the column of where their review is", () => {
+    const edit = { id: 'some-cv', name: 'Main designer CV', kind: 'cv' as const, version: 4, updatedBy: 'ana', updatedAt: '2026-12-24T10:00:00Z', readyAt: null, readyBy: null, reviewNote: null, notedBy: null, notedAt: null };
+    const [editing, review] = editCards([edit, { ...edit, id: 'another', readyAt: '2026-12-24T11:00:00Z', readyBy: 'ana' }]);
+    expect([editing.label, kindOf(editing.id), editOfCard(editing.id), columnOf(editing.changes), columnOf(review.changes)]).toEqual(['Main designer CV', 'edit', 'some-cv', 'editing', 'review']);
+    expect(editOfCard(cvCard('public/Roger_Egito_CV.pdf'))).toBeNull();
+    expect([canMark(editing.changes, 'admin'), canMark(editing.changes, 'moderator')]).toEqual([true, false]);
   });
 
   it('publishes a post together with a new file it uses from another folder, and only then', () => {

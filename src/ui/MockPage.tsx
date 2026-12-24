@@ -9,11 +9,12 @@
  * The frame is another origin (the live site, or the portfolio's dev server locally), so
  * the two only talk through messages, and each checks where a message came from.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
 import { mergeOrder, mockState, staleCovers } from '../content/mockState.ts';
 import { draftStatus } from '../api.ts';
+import { useNews } from '../news.ts';
 import { atLeast, coverPath, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
 import type { GamesFocus } from './GamesPage.tsx';
 import { useWorkspace } from '../workspace.tsx';
@@ -45,16 +46,16 @@ export function MockPage({ openGame, openGames }: { openGame: (slug: string) => 
   /** Files the draft has and the live site doesn't yet, so the frame's built ones are old. */
   const [unpublished, setUnpublished] = useState<string[]>([]);
 
-  useEffect(() => {
-    let cancelled = false;
-    draftStatus().then(
-      (status) => !cancelled && setUnpublished(status.draft ? status.files.map((file) => file.path) : []),
-      () => !cancelled && setUnpublished([]),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [ws.content]);
+  const lookAtDraft = useCallback(
+    () =>
+      void draftStatus().then(
+        (status) => setUnpublished(status.draft ? status.files.map((file) => file.path) : []),
+        () => setUnpublished([]),
+      ),
+    [],
+  );
+  useEffect(lookAtDraft, [lookAtDraft, ws.content]);
+  useNews('site', lookAtDraft);
 
   // Pictures for the covers the page in the frame has old or none of.
   useEffect(() => {

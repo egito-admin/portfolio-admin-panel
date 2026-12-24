@@ -15,7 +15,7 @@
 import { Extension, getSchema, mergeAttributes, Node } from '@tiptap/core';
 import type { Editor as CoreEditor, JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import type { Node as PMNode, ResolvedPos, Schema } from '@tiptap/pm/model';
+import { Fragment, type Attrs, type Node as PMNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import type { EditorState, Selection, Transaction } from '@tiptap/pm/state';
 import type { Transform } from '@tiptap/pm/transform';
 import MarkdownIt from 'markdown-it';
@@ -258,8 +258,23 @@ function blockMarkdown(node: PMNode): string {
   return serializer.serialize(node.type.schema.topNodeType.create(null, [node])).replace(/\n+$/, '');
 }
 
-/** Text the parser can't be trusted with: markup, expressions, entities and escapes. */
-const UNSAFE = /[<>{}&\\]/;
+/** Text the parser can't be trusted with: markup, expressions and entities. A sign with a \ in front of it is only that sign. */
+const isUnsafe = (src: string) => /[<>{}&\\]/.test(src.replace(/\\[!-/:-@[-`{-~]/g, ''));
+
+/** A sign no post uses, in the place of spaces the parser would take away. */
+const SPACE = '\u2e2a';
+
+/** Keeps the spaces at the end of a paragraph or a list's line. Someone may be about to type the next word. */
+function parseBlocks(src: string): PMNode | null {
+  const lines = src.split('\n');
+  const kept = lines.map((line, index) => {
+    const isEnd = index === lines.length - 1 || /^ *- /.test(lines[index + 1]);
+    return isEnd && !/^ *(-|#+)? *$/.test(line) ? line.replace(/ +$/, (spaces) => SPACE.repeat(spaces.length)) : line;
+  });
+  const doc = parser.parse(kept.join('\n'));
+  if (!kept.some((line) => line.endsWith(SPACE))) return doc;
+  return doc && visualSchema.nodeFromJSON(JSON.parse(JSON.stringify(doc).replaceAll(SPACE, ' ')));
+}
 
 /**
  * A chunk of lines with no blank line between them, as its blocks. Markdown can read two
@@ -267,7 +282,7 @@ const UNSAFE = /[<>{}&\\]/;
  * lines (markdown-it's token maps) become a block of their own.
  */
 function leavesOf(src: string, gap: string): JSONContent[] {
-  if (UNSAFE.test(src)) return [leafOf(src, gap)];
+  if (isUnsafe(src)) return [leafOf(src, gap)];
   const maps = markdown
     .parse(src, {})
     .filter((token) => token.level === 0 && token.nesting === 1 && token.map)
@@ -288,9 +303,9 @@ function leavesOf(src: string, gap: string): JSONContent[] {
 /** A block of Markdown as the one block it makes, carrying its source, or a raw block. */
 function leafOf(src: string, gap: string): JSONContent {
   const raw = { type: 'raw', attrs: { src, gap } };
-  if (UNSAFE.test(src)) return raw;
+  if (isUnsafe(src)) return raw;
   try {
-    const doc = parser.parse(src);
+    const doc = parseBlocks(src);
     if (!doc || doc.childCount !== 1) return raw;
     const block = doc.child(0);
     return { ...block.toJSON(), attrs: { ...block.attrs, src, gap, fp: blockMarkdown(block) } } as JSONContent;
@@ -436,48 +451,88 @@ export function fromVisual(doc: PMNode, tail: string): string {
 /** The document from toVisual as ProseMirror nodes, the way the editor loads it. */
 export const visualDoc = (json: JSONContent) => visualSchema.nodeFromJSON(json);
 
-/** What a block says, without where it came from, to find the same one in another version. */
-const saysOf = (node: PMNode): string => JSON.stringify([node.type.name, node.attrs.attrs, node.attrs.section, node.attrs.level, node.isTextblock ? node.content.toJSON() : node.type.name === 'raw' ? node.attrs.src : node.children.map(saysOf)]);
+/** What a block says, however its file wrote it, to find the same one in another version. */
+const saysOf = (node: PMNode): string =>
+  JSON.stringify([node.type.name, node.attrs.attrs, node.attrs.section, node.type.name === 'media' || node.type.name === 'work' ? node.children.filter(isWritten).map(saysOf) : writeBlock(node)]);
+
+/** An empty paragraph isn't in the file, so another version says nothing about it. */
+const isWritten = (node: PMNode) => node.type.name !== 'paragraph' || node.textContent.trim() !== '';
 
 /**
  * Turns the document into another version of it by changing only what differs, so a cursor
- * anywhere else stays where it was while someone else's edits come in.
+ * anywhere else stays where it was while someone else's edits come in. What the file can't
+ * hold yet, like the empty line someone just started, stays too.
  */
 export function updateDoc(transform: Transform, next: PMNode): void {
   updateChildren(transform, transform.doc, next, 0);
 }
 
+interface Child {
+  node: PMNode;
+  from: number;
+  to: number;
+}
+
 /** `start` is where the content of `old` begins. Goes from the last child to the first, so the places before stay right. */
 function updateChildren(transform: Transform, old: PMNode, next: PMNode, start: number) {
-  const [before, after] = [old.children, next.children];
-  const starts = before.map(() => 0);
-  let end = start;
-  before.forEach((child, index) => {
-    starts[index] = end;
-    end += child.nodeSize;
+  const before: Child[] = [];
+  old.forEach((node, offset) => {
+    if (isWritten(node)) before.push({ node, from: start + offset, to: start + offset + node.nodeSize });
   });
+  const after = next.children;
   let [i, j] = [before.length, after.length];
-  for (const [keptOld, keptNext] of [...common(before.map(saysOf), after.map(saysOf)).reverse(), [-1, -1]]) {
+  for (const [keptOld, keptNext] of [...common(before.map(({ node }) => saysOf(node)), after.map(saysOf)).reverse(), [-1, -1]]) {
     const [removed, added] = [before.slice(keptOld + 1, i), after.slice(keptNext + 1, j)];
-    if (removed.length === added.length && removed.every((node, index) => node.type === added[index].type)) {
-      for (let index = removed.length - 1; index >= 0; index--) updateNode(transform, removed[index], added[index], starts[keptOld + 1 + index]);
-    } else transform.replaceWith(starts[keptOld + 1] ?? end, i < before.length ? starts[i] : end, added);
-    if (keptOld >= 0) updateNode(transform, before[keptOld], after[keptNext], starts[keptOld]);
+    if (removed.length === added.length) {
+      for (let index = removed.length - 1; index >= 0; index--) updateNode(transform, removed[index], added[index]);
+    } else if (!removed.length) transform.insert(before[keptOld]?.to ?? start, added);
+    else replaceBlocks(transform, removed[0].from, removed.at(-1)!.to, Fragment.from(added));
+    if (keptOld >= 0) updateNode(transform, before[keptOld], after[keptNext]);
     [i, j] = [keptOld, keptNext];
   }
 }
 
-/** The same block in both versions, at `at`. */
-function updateNode(transform: Transform, old: PMNode, next: PMNode, at: number) {
-  if (old.eq(next)) return;
-  if (old.isTextblock) {
-    const from = old.content.findDiffStart(next.content);
-    if (from !== null) {
-      const { a, b } = old.content.findDiffEnd(next.content)!;
-      // The same letter on both sides of an edit counts for only one of them.
-      const over = Math.max(0, from - Math.min(a, b));
-      transform.replace(at + 1 + from, at + 1 + a + over, next.slice(from, b + over));
-    }
-  } else if (!old.isLeaf) updateChildren(transform, old, next, at + 1);
-  if (JSON.stringify(old.attrs) !== JSON.stringify(next.attrs)) transform.setNodeMarkup(at, undefined, next.attrs);
+/** The same block in both versions, or the one that's in its place. */
+function updateNode(transform: Transform, { node: old, from, to }: Child, next: PMNode) {
+  const isContainer = old.type.name === 'media' || old.type.name === 'work';
+  if (old.type !== next.type && !(old.isTextblock && next.isTextblock)) return void transform.replaceWith(from, to, next);
+  if (isContainer) updateChildren(transform, old, next, from + 1);
+  // The same text can be read back a little differently from how it was typed, and that's no edit.
+  else if (writeBlock(old) === writeBlock(next)) return setAttrs(transform, from, { gap: next.attrs.gap });
+  else {
+    if (old.isTextblock) transform.setNodeMarkup(from, next.type, next.attrs);
+    replaceBlocks(transform, from, to, Fragment.from(next));
+  }
+  setAttrs(transform, from, next.attrs);
+}
+
+/** Settings of a block. Only what differs, and no cursor moves for it. */
+function setAttrs(transform: Transform, at: number, attrs: Attrs) {
+  const now = transform.doc.nodeAt(at)!.attrs;
+  for (const [name, value] of Object.entries(attrs)) if (JSON.stringify(now[name]) !== JSON.stringify(value)) transform.setNodeAttribute(at, name, value);
+}
+
+/** Blocks without what's only about how the file wrote them. */
+const bare = (blocks: Fragment): Fragment =>
+  Fragment.from(blocks.content.map((node) => (node.isText ? node : node.type.create(Object.fromEntries(Object.entries(node.attrs).filter(([name]) => !HOW_WRITTEN.has(name))), bare(node.content), node.marks))));
+const HOW_WRITTEN = new Set(['src', 'gap', 'fp', 'original', 'close', 'tail', 'selfClosing', 'tight']);
+
+/** Puts blocks in the place of others, touching only what's between the first difference and the last. */
+function replaceBlocks(transform: Transform, from: number, to: number, next: Fragment) {
+  const wanted = bare(next);
+  const old = bare(transform.doc.slice(from, to).content);
+  const start = old.findDiffStart(wanted);
+  if (start !== null) {
+    const { a, b } = old.findDiffEnd(wanted)!;
+    // The same letter on both sides of an edit counts for only one of them.
+    const over = Math.max(0, start - Math.min(a, b));
+    const rest = transform.doc.content.size - to;
+    transform.replace(from + start, from + a + over, transform.doc.type.create(null, next).slice(start, b + over));
+    const end = transform.doc.content.size - rest;
+    // Fitting an edit across several blocks can take more than what's between those two places.
+    if (!bare(transform.doc.slice(from, end).content).eq(wanted)) transform.replaceWith(from, end, next);
+  }
+  next.descendants((node, offset) => {
+    if (!node.isText) setAttrs(transform, from + offset, node.attrs);
+  });
 }

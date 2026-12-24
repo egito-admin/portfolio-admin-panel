@@ -17,13 +17,17 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import { Extension, InputRule, textblockTypeInputRule, type NodeViewRenderer } from '@tiptap/core';
 import prosemirrorCss from 'prosemirror-view/style/prosemirror.css?raw';
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import commentsCss from '../comments.css?raw';
+import cursorsCss from '../cursors.css?raw';
 import { aboutDoc, lettersOfDoc, placeOf, type Anchor, type Range } from '../content/anchors.ts';
+import type { Cursor } from '../content/cursors.ts';
 import type { Attr } from '../content/mdx.ts';
 import { GAMES_DIR } from '../content/paths.ts';
 import { fromVisual, Media, startSection, toVisual, updateDoc, visualExtensions, Work } from '../content/visual.ts';
+import { docToSource, sourceToDoc } from '../content/spots.ts';
+import { showCursors, VisualCursors } from '../content/visualCursors.ts';
 import { FoundMarks, partsOf, type Place } from '../content/visualFind.ts';
 import { showComments, VisualComments } from '../content/visualComments.ts';
 import { MarkWords, markWords, wordPlaces, type MarkedWord } from '../content/visualWords.ts';
@@ -34,6 +38,7 @@ import { attrOf, MediaFields } from './MediaFields.tsx';
 import { Popover } from './Popover.tsx';
 import { GoTo } from './textLook.tsx';
 import type { PostComments } from './usePostComments.ts';
+import type { Caret } from './usePostLive.ts';
 import { QUIET, VisualMargin } from './VisualMargin.tsx';
 
 /** What the blocks' views need from the editor around them, read when they need it. */
@@ -241,6 +246,7 @@ ${prosemirrorCss}
 .ProseMirror .found { background: rgb(255 159 90 / 0.3); }
 .ProseMirror .found.on { background: rgb(255 159 90 / 0.65); }
 ${commentsCss}
+${cursorsCss}
 .ProseMirror .media-block.comment { border: 0; background: none; box-shadow: none; }
 .ProseMirror .media-block.comment > figure { outline: 2px solid var(--bright, rgb(255 213 77 / 0.7)); outline-offset: 4px; }
 .ProseMirror .media-block.comment.active > figure { outline-width: 4px; }
@@ -262,6 +268,10 @@ export interface VisualHandle {
   goToWord: (word: string, nth: number) => void;
   /** Selects a comment's words. */
   goToComment: (anchor: Anchor) => void;
+  /** Where the cursor is, as places in the text `onChange` gave last. */
+  caret: () => Caret;
+  /** Puts the cursor at a place in that text. */
+  goTo: (place: number) => void;
 }
 
 interface Props {
@@ -269,6 +279,9 @@ interface Props {
   /** Words to avoid, underlined in the text. */
   words: MarkedWord[];
   notes: PostComments;
+  /** Everyone else's cursors, by their places in `value`. */
+  others: Cursor[];
+  onCursor: () => void;
   value: string;
   onChange: (value: string) => void;
   slug: string;
@@ -291,7 +304,7 @@ function reveal(editor: Editor, pos: number, block: boolean) {
   (dom instanceof Element ? dom : dom?.parentElement)?.scrollIntoView({ block: 'center' });
 }
 
-export function VisualEditor({ ref, words, notes, value, onChange, slug, narrow, spelling, sections, css, above, below, onOpenCode }: Props) {
+export function VisualEditor({ ref, words, notes, others, onCursor, value, onChange, slug, narrow, spelling, sections, css, above, below, onOpenCode }: Props) {
   const { urlOf } = useWorkspace();
   const visual = useMemo(() => toVisual(value), [value]);
   /** The text this editor last wrote, to tell its own changes from ones made elsewhere (a revert, a restored version). */
@@ -344,7 +357,7 @@ export function VisualEditor({ ref, words, notes, value, onChange, slug, narrow,
         if (extension === Media) return Media.extend({ addNodeView: () => mediaView(host) });
         if (extension === Work) return Work.extend({ addNodeView: () => workView(host) });
         return extension;
-      }).concat(docsHeadings(host), MarkWords, FoundMarks, VisualComments(host), panelKeys(host)),
+      }).concat(docsHeadings(host), MarkWords, FoundMarks, VisualCursors, VisualComments(host), panelKeys(host)),
     [],
   );
 
@@ -369,14 +382,19 @@ export function VisualEditor({ ref, words, notes, value, onChange, slug, narrow,
 
   // Text changed somewhere else, like another person's edits: only what differs goes in, so the
   // cursor stays where it was. It's no edit of this person's, so it isn't saved or undone as one.
-  useEffect(() => {
+  // At once: a letter typed before it's in would be the old text's.
+  useLayoutEffect(() => {
     if (!editor || !mounted || value === written.current || !visual) return;
     written.current = value;
     tail.current = visual.tail;
-    setPicked(null);
     const { tr } = editor.state;
     updateDoc(tr, editor.schema.nodeFromJSON(visual.doc));
     editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false));
+    // The settings that are open stay with their picture or section, unless it's gone.
+    setPicked((now) => {
+      const at = now && tr.mapping.mapResult(now.pos, 1);
+      return at && !at.deletedAfter ? { ...now, pos: at.pos } : null;
+    });
   }, [editor, mounted, value, visual]);
 
   useEffect(() => {
@@ -386,6 +404,18 @@ export function VisualEditor({ ref, words, notes, value, onChange, slug, narrow,
   useEffect(() => {
     if (editor && mounted) showComments(editor.view, shown);
   }, [editor, mounted, shown]);
+
+  useEffect(() => {
+    if (!editor || !mounted) return;
+    const place = (at: number) => sourceToDoc(written.current, editor.state.doc, at);
+    showCursors(editor.view, others.map((cursor) => ({ ...cursor, anchor: place(cursor.anchor), head: place(cursor.head) })));
+  }, [editor, mounted, others]);
+  useEffect(() => {
+    if (!editor) return;
+    const listen = ({ transaction }: { transaction: { selectionSet: boolean } }) => void (transaction.selectionSet && onCursor());
+    editor.on('transaction', listen);
+    return () => void editor.off('transaction', listen);
+  }, [editor, onCursor]);
 
   /** Selects a place without taking the cursor there from the search or the comments. */
   const show = ({ from, to }: Range, block = false) => {
@@ -406,6 +436,15 @@ export function VisualEditor({ ref, words, notes, value, onChange, slug, narrow,
     goToComment: (anchor) => {
       const place = editor && mounted && placeOf(lettersOfDoc(editor.state.doc), anchor);
       if (place) show(place, editor.state.doc.nodeAt(place.from)?.isBlock ?? false);
+    },
+    caret: () => {
+      const { doc, selection } = editor!.state;
+      return { anchor: docToSource(doc, written.current, selection.anchor), head: docToSource(doc, written.current, selection.head) };
+    },
+    goTo: (place) => {
+      const at = sourceToDoc(written.current, editor!.state.doc, place);
+      editor!.chain().setTextSelection(at).focus(null, { scrollIntoView: false }).run();
+      reveal(editor!, at, false);
     },
   }), [editor, mounted]);
 

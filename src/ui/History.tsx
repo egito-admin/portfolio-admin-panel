@@ -26,6 +26,7 @@ import { useNews } from '../news.ts';
 import { usePeople } from '../people.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
 import { useClaudeWorksOn } from './ClaudeBar.tsx';
+import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, useListed } from './ChangeList.tsx';
 import { GameCompare, isSettingsView, SettingsCompare } from './Compare.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { MediaPair, TextDiff } from './DiffView.tsx';
@@ -291,6 +292,20 @@ const OMITTED: Record<NonNullable<VersionFile['omitted']>, string> = {
 };
 const STATUS: Record<VersionFile['status'], string> = { added: 'Added', modified: 'Edited', removed: 'Deleted', unchanged: 'Same' };
 
+/** A file that changed and can't be shown here, and why. */
+function OmittedFile({ file, commitUrl }: { file: VersionFile; commitUrl: string }) {
+  const box = useRef<HTMLParagraphElement>(null);
+  useListed([{ label: file.path, what: STATUS[file.status], go: () => showElement(box.current) }]);
+  return (
+    <p ref={box} className="hint">
+      {OMITTED[file.omitted!]}{' '}
+      <a href={commitUrl} target="_blank" rel="noreferrer">
+        See it on GitHub
+      </a>
+    </p>
+  );
+}
+
 /** Each file's diff, left to right, or why it has none. */
 export function FileDiffs({ files, version, labels, commitUrl }: { files: VersionFile[]; version: Version; labels: [string, string]; commitUrl: string }) {
   if (files.length === 0) return <p className="hint">Nothing here.</p>;
@@ -302,17 +317,12 @@ export function FileDiffs({ files, version, labels, commitUrl }: { files: Versio
             <small>{STATUS[file.status]}</small> <code>{file.path}</code>
           </h3>
           {file.omitted ? (
-            <p className="hint">
-              {OMITTED[file.omitted]}{' '}
-              <a href={commitUrl} target="_blank" rel="noreferrer">
-                See it on GitHub
-              </a>
-            </p>
+            <OmittedFile file={file} commitUrl={commitUrl} />
           ) : file.before !== null || file.after !== null ? (
             file.status === 'unchanged' ? (
               <p className="hint">The same on both sides.</p>
             ) : (
-              <TextDiff before={file.before ?? ''} after={file.after ?? ''} isNew={file.before === null} />
+              <TextDiff path={file.path} before={file.before ?? ''} after={file.after ?? ''} isNew={file.before === null} />
             )
           ) : (
             <MediaPair
@@ -436,7 +446,7 @@ export function HistoryComparePage({ sha, part }: { sha: string; part: Part }) {
   }
 
   return (
-    <div className="compare">
+    <Comparison>
       <header className="compare-bar">
         <strong className="compare-title" title={message}>
           {title}
@@ -447,6 +457,7 @@ export function HistoryComparePage({ sha, part }: { sha: string; part: Part }) {
         {part.kind === 'game' && (
           <CompareModes label="Page width" modes={WIDTHS} value={mode} onChange={setMode} />
         )}
+        <ChangeListButton />
         {part.kind !== 'code' && (
           <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
             Code
@@ -458,15 +469,16 @@ export function HistoryComparePage({ sha, part }: { sha: string; part: Part }) {
       </header>
       {version && sides && part.kind !== 'code' && <RestoreBar files={files} source={sides[0]} label={labels[0]} />}
       <div className="compare-body">
+        <ChangeList />
         {code && part.kind !== 'code' && version && (
-          <aside className="compare-code" aria-label="Code">
+          <CodeDrawer>
             <DiffLegend labels={labels} />
             <FileDiffs files={files} version={version} labels={labels} commitUrl={commitUrl} />
-          </aside>
+          </CodeDrawer>
         )}
         <div className="compare-main">{main}</div>
       </div>
-    </div>
+    </Comparison>
   );
 }
 

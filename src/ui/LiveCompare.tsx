@@ -12,6 +12,7 @@ import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
 import { useNews } from '../news.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { ChangeList, ChangeListButton, CodeDrawer, Comparison } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
 import { GameCompare, isSettingsView, needsDiff, SettingsCompare, useFileFocus } from './Compare.tsx';
 import { DiffLegend, FileDiffs } from './History.tsx';
@@ -92,7 +93,7 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
   }
 
   return (
-    <div className="compare">
+    <Comparison>
       <header className="compare-bar">
         <a className="compare-back" href="#/changes" aria-label="Back to the board">
           ←
@@ -110,6 +111,7 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
             ))}
           </div>
         )}
+        <ChangeListButton />
         {drawn && (
           <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
             Code
@@ -120,14 +122,15 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
         </a>
       </header>
       <div className="compare-body" ref={body}>
+        <ChangeList />
         {code && drawn && version && (
-          <aside className="compare-code" aria-label="Code">
+          <CodeDrawer>
             <DiffLegend labels={SIDES} />
             <FileDiffs files={version.files} version={version} labels={SIDES} commitUrl={GITHUB} />
-          </aside>
+          </CodeDrawer>
         )}
         <div className="compare-main">{main}</div>
       </div>
-    </div>
+    </Comparison>
   );
 }

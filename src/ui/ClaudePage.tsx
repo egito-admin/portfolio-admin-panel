@@ -4,15 +4,16 @@
  * leaves the others' words alone.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { loadRequest, useRequests } from '../claude.ts';
-import { claudeFor, withoutClaude, type ClaudeEdit, type ClaudeRequest } from '../content/claude.ts';
+import { loadRequest, stop, useRequests } from '../claude.ts';
+import { claudeFor, standingOf, withoutClaude, type ClaudeEdit, type ClaudeRequest } from '../content/claude.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
 import { openText, presentSource } from '../cv/api.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
-import { useClaudeWorksOn } from './ClaudeBar.tsx';
+import { ChangeList, ChangeListButton, CodeDrawer, Comparison } from './ChangeList.tsx';
+import { useClaudeWorksOn, useGotIt } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { GameCompare } from './Compare.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -58,12 +59,20 @@ function About({ request, nothing, undo }: { request: ClaudeRequest; /** Nothing
   const { nameOf } = useWho();
   const [dialog, confirm] = useConfirm();
   const isWorking = useClaudeWorksOn([request.game ? { game: request.game } : { documentId: request.documentId! }]);
+  const isUnfinished = !isWorking && standingOf(request, Date.now()) === 'quiet';
+  const { gotIt } = useGotIt();
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const run = async () => {
     const yes = await confirm({ title: 'Undo what Claude changed?', body: <p>Its edits come out of the text. What people wrote stays, also where they changed Claude's words since.</p>, action: 'Undo it' });
     if (!yes) return;
     setState({ busy: true });
-    await undo!().then(() => setState({ busy: false }), (failure: Error) => setState({ busy: false, error: failure.message }));
+    // One that never finished is over with that, so its chat can't bring back what was undone.
+    await undo!()
+      .then(() => {
+        gotIt(isUnfinished ? { ...request, stoppedAt: 'now' } : request);
+        return isUnfinished ? stop(request.id) : undefined;
+      })
+      .then(() => setState({ busy: false }), (failure: Error) => setState({ busy: false, error: failure.message }));
   };
   return (
     <div className="notice-bar claude-bar">
@@ -73,6 +82,7 @@ function About({ request, nothing, undo }: { request: ClaudeRequest; /** Nothing
         <strong>{nameOf(claudeFor(request.askedBy))}</strong>
         <small>Asked for: {request.instructions}</small>
         {request.summary && <small>Claude said: {request.summary}</small>}
+        {isUnfinished && !nothing && <small>It stopped before it finished, so part of that may be missing.</small>}
         {state.error && <small className="error">{state.error}</small>}
       </span>
       {nothing ? (
@@ -135,7 +145,7 @@ function OfGame({ request, edits, slug }: Props & { slug: string }) {
   if (now === undefined || before === undefined) return <p className="empty">This game doesn't exist anymore.</p>;
 
   return (
-    <div className="compare">
+    <Comparison>
       <header className="compare-bar">
         <strong className="compare-title">
           {pageTitle(now) ?? slug}
@@ -143,6 +153,7 @@ function OfGame({ request, edits, slug }: Props & { slug: string }) {
         </strong>
         <span className="compare-spacer" />
         <CompareModes label="Page width" modes={WIDTHS} value={mode} onChange={setMode} />
+        <ChangeListButton />
         <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
           Code
         </button>
@@ -152,16 +163,17 @@ function OfGame({ request, edits, slug }: Props & { slug: string }) {
       </header>
       <About request={request} nothing={before === now} undo={() => ws.saveText(path, before, now)} />
       <div className="compare-body">
+        <ChangeList />
         {code && (
-          <aside className="compare-code" aria-label="Code">
+          <CodeDrawer>
             <DiffLegend labels={LABELS} />
             <TextDiff before={before} after={now} isNew={false} />
-          </aside>
+          </CodeDrawer>
         )}
         <div className="compare-main">
           <GameCompare slug={slug} mode={mode} before={sides[0]} after={sides[1]} replaced={[]} labels={LABELS} missing={['', '']} />
         </div>
       </div>
-    </div>
+    </Comparison>
   );
 }

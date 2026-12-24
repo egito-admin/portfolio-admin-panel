@@ -1,7 +1,7 @@
 /** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
 import { describe, expect, test } from 'vitest';
 import { mediaReference, readAttachment } from '../src/attachments.ts';
-import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, isInPortfolio, saverOf, SILENT, standingOf, toShow, UNSENT, withoutClaude, type ClaudeRequest } from '../src/content/claude.ts';
+import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, isInPortfolio, saverOf, silence, SILENT, SLOW, standingOf, toShow, UNSENT, withoutClaude, type ClaudeRequest } from '../src/content/claude.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -32,13 +32,23 @@ describe('where a request stands', () => {
     expect(standingOf(request({ startedAt: ago(9e5), heardAt: ago(1000), stoppedAt: ago(1000) }), NOW)).toBe('stopped');
   });
 
+  test('how long it has been silent', () => {
+    expect(silence(request(), NOW)).toBe(0);
+    expect(silence(request({ startedAt: ago(9e5), heardAt: ago(SLOW) }), NOW)).toBe(SLOW);
+    expect(silence(request({ startedAt: ago(-1000) }), NOW)).toBe(0);
+    expect(SLOW).toBeLessThan(SILENT);
+  });
+
   test('is shown over its own text only, and one not sent yet only to whoever asked', () => {
     const shown = (change: Partial<ClaudeRequest>, me = 'ana') => toShow([request(change)], { game: 'snake' }, me, NOW).length === 1;
     expect(shown({})).toBe(true);
     expect(shown({}, 'bia')).toBe(false);
     expect(shown({ askedAt: ago(UNSENT) })).toBe(false);
     expect(shown({ startedAt: ago(1000), heardAt: ago(1000) }, 'bia')).toBe(true);
-    expect(shown({ startedAt: ago(9e5), heardAt: ago(9e5) })).toBe(false);
+    // One that ended early is told to whoever asked, also when it changed nothing, until it's closed.
+    expect(shown({ startedAt: ago(9e5), heardAt: ago(9e5) })).toBe(true);
+    expect(shown({ startedAt: ago(9e5), heardAt: ago(9e5) }, 'bia')).toBe(false);
+    expect(shown({ startedAt: ago(9e5), heardAt: ago(9e5), stoppedAt: ago(1000) })).toBe(false);
     expect(shown({ startedAt: ago(9e5), heardAt: ago(9e5), saves: 1 }, 'bia')).toBe(true);
     expect(toShow([request()], { game: 'other' }, 'ana', NOW)).toEqual([]);
     expect(toShow([request()], { documentId: 'x' }, 'ana', NOW)).toEqual([]);

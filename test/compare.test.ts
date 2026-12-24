@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changedMedia, orderChanges, outlineCss, phraseChanges, settingsChanges, textChanges, unshownChanges, type Span } from '../src/content/compare.ts';
+import { changedMedia, lineEdits, orderChanges, outlineCss, phraseChanges, quoteOf, settingsChanges, textChanges, unshownChanges, type Marks, type Span } from '../src/content/compare.ts';
+import { lineDiff, type Segment } from '../src/content/diff.ts';
 
 /** The marked text of each unit, to read the results at a glance. */
 const marked = (units: string[], spans: Span[][]) => units.map((text, index) => spans[index].map(([start, end]) => text.slice(start, end)));
@@ -7,7 +8,7 @@ const marked = (units: string[], spans: Span[][]) => units.map((text, index) => 
 describe('marking a page drawn before and after', () => {
   it('leaves matching paragraphs alone, even when only their spacing differs', () => {
     const result = textChanges(['One paragraph.', 'Two  paragraphs\n'], ['One paragraph.', 'Two paragraphs']);
-    expect(result).toEqual({ before: [[], []], after: [[], []] });
+    expect(result).toEqual({ before: [[], []], after: [[], []], edits: [] });
   });
 
   it('marks the words that changed inside an edited paragraph, without the spaces around them', () => {
@@ -77,6 +78,49 @@ describe('settings and the game order', () => {
 
   it('tells added, removed and moved games apart', () => {
     expect(orderChanges(['a', 'b', 'c', 'd'], ['b', 'a', 'c', 'e'])).toEqual({ added: ['e'], removed: ['d'], moved: ['a'] });
+  });
+});
+
+describe('the summary of the changes', () => {
+  /** A quote with its changed words in brackets. */
+  const read = (segments: Segment[]) => segments.map(({ text, changed }) => (changed ? `[${text}]` : text)).join('');
+  const listed = (before: string[], after: string[], { edits }: Marks) => edits.map((edit) => [read(quoteOf(edit.before, before)), read(quoteOf(edit.after, after))]);
+
+  it('lists edits far apart in a paragraph on their own, and near ones together', () => {
+    const before = ['Students play in teams of four or five on the first day, and later they all come together to vote on one budget.'];
+    const after = ['Students play in teams of six or seven on the first day, and later they all come together to vote on one national budget.'];
+    expect(listed(before, after, textChanges(before, after))).toEqual([
+      ['Students play in teams of [four] or [five] on the first day, and later…', 'Students play in teams of [six] or [seven] on the first day, and later…'],
+      ['', '…come together to vote on one [national] budget.'],
+    ]);
+  });
+
+  it('keeps the place on the side that has no words for it, so both pages can go there', () => {
+    const before = ['Intro.', 'Old middle.', 'End.'];
+    const after = ['Intro.', 'End.', 'A new closing line.'];
+    const result = textChanges(before, after);
+    expect(listed(before, after, result)).toEqual([['[Old middle.]', ''], ['', '[A new closing line.]']]);
+    expect(result.edits.map((edit) => [edit.before[0].unit, edit.after[0].unit])).toEqual([[1, 1], [2, 2]]);
+    expect(textChanges([], ['New.']).edits).toEqual([{ before: [], after: [{ unit: 0, spans: [[0, 4]], at: 0 }] }]);
+  });
+
+  it('puts neighboring lines of another CV together', () => {
+    const before = ['Red Game', 'Designed five bosses', 'and their arenas.', 'Same line here.'];
+    const after = ['Same line here.', 'Wrote every quest.'];
+    expect(listed(before, after, phraseChanges(before, after))).toEqual([['[Red Game] [Designed five bosses] [and their arenas.]', ''], ['', '[Wrote every quest.]']]);
+  });
+
+  it('lists the lines of a text diff: edited ones each, new ones as a block, cut short', () => {
+    const rows = lineDiff('one two three four\nkeep\nfive six seven eight', `one two 3 four\nkeep\nfive six 7 eight\n${'new words '.repeat(30)}\nlast`);
+    const edits = lineEdits(rows);
+    expect(edits.map((edit) => [read(edit.before), read(edit.after)]).slice(0, 2)).toEqual([
+      ['one two [three] four', 'one two [3] four'],
+      ['five six [seven] eight', 'five six [7] eight'],
+    ]);
+    expect(edits).toHaveLength(3);
+    expect(read(edits[2].after)).toMatch(/^\[new words .+\]…$/);
+    expect(read(edits[2].after).length).toBeLessThan(170);
+    expect(rows).toContain(edits[2].row);
   });
 });
 

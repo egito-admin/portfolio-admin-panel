@@ -64,7 +64,9 @@ npm run dev        # http://localhost:4321, which .env.development points at
 2. **Commit to draft** (Changes page) sends the ticked changes to the `draft` branch as one
    commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
    card or one of its files compares it before and after, and Edit opens it where it's edited (`editPath` in
-   `src/content/cardRoute.ts`). A game's files are ticked together, and a new or deleted game goes
+   `src/content/cardRoute.ts`). "See in Changes" in the game and CV editors is the way back
+   (`src/ui/ChangesButton.tsx`). Every comparison has "What changed", a list of its changes that
+   goes to the one that's clicked (`src/ui/ChangeList.tsx`). A game's files are ticked together, and a new or deleted game goes
    with the game list, so a commit of only some changes still builds. GitHub then builds
    the site on that commit and the Changes page shows whether it passed.
    A commit with a private name from "Words to avoid" in it is refused, since `draft` is
@@ -136,6 +138,12 @@ never runs Claude by itself: nothing starts until that person sends the message.
   Claude saves each piece straight to the database, so the open editor shows it like anyone else's
   edit, with Claude's cursor. A notice says who asked and for what, and has Stop
   (`src/ui/ClaudeBar.tsx`).
+- **If it stops halfway** (its limit, a closed chat): nothing tells the panel, so silence is the
+  sign. After 2 minutes the notice points to Stop, and after 5 the text unlocks. Each save is
+  whole, so what's there stays. The notice then offers to go on, to undo it, or to keep it, and
+  the card on the Changes page says that something may be missing. Going on in a new chat uses the
+  same request, which then comes with the text from before Claude's edits, so it does only what's
+  left.
 - **After:** its edits wait under Editing on the Changes page like any other. `#/claude/<id>`
   compares the text with and without what Claude changed, and undoes only that, keeping what
   people wrote (`withoutClaude` in `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).

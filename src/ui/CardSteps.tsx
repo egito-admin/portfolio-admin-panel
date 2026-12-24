@@ -20,6 +20,8 @@ import { pagePath, ORDER_PATH } from '../content/paths.ts';
 import { canMark, canReview, columnOf, reviewed } from '../content/review.ts';
 import { approveEdits, sendEditsBack, setEditsReady, undoEdits, type CvEdit } from '../cv/edits.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { useClaudeLeft } from './ClaudeBar.tsx';
+import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
 
 /** The name a member goes by: their display name, else their email's local part. */
@@ -108,6 +110,8 @@ export function EditButton({ group }: { group: Group }) {
   );
 }
 
+const WRITING = "Claude is writing here. Wait until it's done, or press Stop in the editor.";
+
 /** A card's review buttons and Discard, and the note box Send back opens. */
 export function CardSteps({ group, roles, busy, step, seen }: Props) {
   const ws = useWorkspace();
@@ -121,6 +125,9 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
   const mayApprove = mayReview && reviewed(group.changes, roles);
 
   const edit = ws.cvEdits.find((item) => item.id === editOfCard(group.id));
+  const game = gameOfCard(group);
+  const claude = useClaudeLeft(edit ? { documentId: edit.id } : game ? { game } : null);
+  const isWriting = claude === 'working';
   /** Reads the edits to CVs again after a step, refused or not. */
   const read = (action: Promise<unknown>) => action.finally(ws.lookAtCvs);
   /** The same for a step that takes the card off, so its comparison goes back to the board. */
@@ -196,15 +203,21 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
   return (
     <>
       {confirmDialog}
+      {claude && (
+        <p className="claude-left">
+          <ClaudeIcon />
+          {isWriting ? 'Claude is still writing here.' : 'Claude stopped before it finished, so something may be missing.'}
+        </p>
+      )}
       {(main || quiet.length > 0 || canSendBack || mayMark) && (
         <div className="board-actions">
           {main && (
-            <button type="button" className="primary small" disabled={busy !== null} onClick={() => run(main.act)}>
+            <button type="button" className="primary small" disabled={busy !== null || isWriting} title={isWriting ? WRITING : undefined} onClick={() => run(main.act)}>
               {busy === group.id ? 'Saving…' : main.label}
             </button>
           )}
           {quiet.map((action) => (
-            <button key={action.label} type="button" className="ghost small" disabled={busy !== null} onClick={() => run(action.act)}>
+            <button key={action.label} type="button" className="ghost small" disabled={busy !== null || isWriting} title={isWriting ? WRITING : undefined} onClick={() => run(action.act)}>
               {action.label}
             </button>
           ))}
@@ -214,7 +227,7 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
             </button>
           )}
           {mayMark && (
-            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn} title={nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : edit ? 'Undoes the edits made since the code was approved' : 'Throws away every saved change on this card'} onClick={discard}>
+            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn || isWriting} title={isWriting ? WRITING : nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : edit ? 'Undoes the edits made since the code was approved' : 'Throws away every saved change on this card'} onClick={discard}>
               Discard
             </button>
           )}

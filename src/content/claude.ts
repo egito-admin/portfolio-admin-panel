@@ -68,10 +68,15 @@ export interface ClaudeEdit {
 
 /** How long Claude can be silent before the panel stops saying it's at work. */
 export const SILENT = 5 * 60_000;
+/** How long until the panel says that it's silent, and that Stop unlocks the text sooner. */
+export const SLOW = 2 * 60_000;
 /** How long a request nobody sent stays on the screen. */
 export const UNSENT = 15 * 60_000;
 
-/** waiting: not sent in Claude yet. quiet: it went silent without saying it's done. */
+/**
+ * waiting: not sent in Claude yet. quiet: it went silent without saying it's done, because it
+ * reached its limit or its chat was closed. Claude can't tell, so silence is all there is to go by.
+ */
 export type Standing = 'waiting' | 'working' | 'done' | 'quiet' | 'stopped';
 
 export function standingOf({ startedAt, heardAt, finishedAt, stoppedAt }: Pick<ClaudeRequest, 'startedAt' | 'heardAt' | 'finishedAt' | 'stoppedAt'>, now: number): Standing {
@@ -83,13 +88,16 @@ export function standingOf({ startedAt, heardAt, finishedAt, stoppedAt }: Pick<C
 
 export const isAbout = (request: ClaudeRequest, { documentId, game }: Subject) => (documentId ? request.documentId === documentId : request.game === game);
 
+/** For how long Claude has said nothing. */
+export const silence = ({ startedAt, heardAt }: Pick<ClaudeRequest, 'startedAt' | 'heardAt'>, now: number) => (startedAt ? Math.max(0, now - Date.parse(heardAt ?? startedAt)) : 0);
+
 /** The ones to show over a text, newest first. `me` also sees what they asked for and didn't send yet. */
 export function toShow(requests: ClaudeRequest[], subject: Subject, me: string | undefined, now: number): ClaudeRequest[] {
   return requests.filter((request) => {
     if (!isAbout(request, subject)) return false;
     const standing = standingOf(request, now);
     if (standing === 'waiting') return request.askedBy === me && now - Date.parse(request.askedAt) < UNSENT;
-    return standing === 'working' || request.saves > 0 || (standing === 'done' && request.askedBy === me);
+    return standing === 'working' || request.saves > 0 || ((standing === 'done' || standing === 'quiet') && request.askedBy === me);
   });
 }
 

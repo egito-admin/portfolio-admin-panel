@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { MAX_FILES, mediaReference, readAttachment } from '../attachments.ts';
-import { ask, stop, useClaudeApp, useConnection, useRequests } from '../claude.ts';
+import { ask, reopen, stop, useClaudeApp, useConnection, useRequests } from '../claude.ts';
 import { CLAUDE_CLIENT_ID, CONNECTOR_NAME } from '../config.ts';
 import { chatLink, CONNECT_LINK, isInPortfolio, requestText, type ClaudeApp, type SentFile, type Subject } from '../content/claude.ts';
 import { inGames } from '../content/paths.ts';
@@ -28,7 +28,8 @@ interface Props {
   ready: () => Promise<{ content: string; sha: string } | null>;
 }
 
-export type ClaudeStep = 'ask' | 'connect';
+/** `goOn` is a request Claude didn't finish. */
+export type ClaudeStep = 'ask' | 'connect' | { goOn: string };
 
 /** Apart from its box, since on a phone it's in a menu that closes once it's pressed. */
 export function ClaudeButton({ onOpen, isWorking }: { onOpen: (step: ClaudeStep) => void; /** Claude is at work here already. */ isWorking: boolean }) {
@@ -67,7 +68,8 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
   /** Where the menu that changes the app is open. */
   const [switching, setSwitching] = useState<Point | null>(null);
   const [folded, setFolded] = useState(false);
-  const floating = useFloating({ key: 'claude-box', initial: { side: 'right', x: 16, end: 'bottom', y: 16, width: 368, height: null }, least: { width: 352, height: 220 }, isShort: folded || sent !== null });
+  const [copiedAgain, setCopiedAgain] = useState(false);
+  const floating = useFloating({ key: 'claude-box', initial: { side: 'right', x: 16, end: 'bottom', y: 16, width: 368, height: null }, least: { width: 352, height: 220 }, isShort: folded || sent !== null || typeof step === 'object' });
   const other = floating.place.side === 'right' ? 'left' : 'right';
   const [over, setOver] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
@@ -80,7 +82,23 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
   const app = canSwitch ? picked : 'web';
   const canSend = !busy && (words.trim() !== '' || comments > 0);
 
-  const request = useRequests().find(({ id }) => id === sent?.id);
+  const requests = useRequests();
+  const goOn = typeof step === 'object' ? step?.goOn : undefined;
+  const left = requests.find(({ id }) => id === goOn);
+  /** When Claude was last heard from before going on. Anything newer means it's back. */
+  const [before, setBefore] = useState<{ id: string; heardAt: string | null } | null>(null);
+  if (left && before?.id !== left.id) setBefore({ id: left.id, heardAt: left.heardAt });
+  const isBack = goOn !== undefined && before?.id === goOn && left?.heardAt !== before.heardAt;
+  useEffect(() => {
+    if (goOn === undefined) {
+      setBefore(null);
+      setCopiedAgain(false);
+    }
+    if (isBack) onStep(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goOn, isBack]);
+
+  const request = requests.find(({ id }) => id === sent?.id);
   const hasStarted = Boolean(request?.startedAt);
   const isCanceled = Boolean(request?.stoppedAt);
   useEffect(() => {
@@ -256,6 +274,45 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
     </>
   );
 
+  /** Before a new chat with the same request. One that was stopped takes edits again from here. */
+  const again = async (run: () => unknown) => {
+    try {
+      if (left?.stoppedAt) await reopen(left.id);
+      await run();
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  };
+  const goingOn = goOn !== undefined && (
+    <>
+      <p>
+        <strong>In a new chat:</strong> Claude sees what it already saved, and does only what's left.
+      </p>
+      <div className="row claude-send">
+        <button type="button" className="primary" title="To paste in a chat yourself, in any of Claude's apps" onClick={() => again(() => navigator.clipboard.writeText(requestText(goOn)).then(() => setCopiedAgain(true)))}>
+          {copiedAgain ? 'Copied' : 'Copy'}
+        </button>
+        <a className="button" href={chatLink(app, goOn)} target={app === 'web' ? '_blank' : undefined} rel="noreferrer" title="Opens a new chat with the request typed in" onClick={() => void again(() => {})}>
+          {APP_LABEL[app]}
+        </a>
+      </div>
+      <p>
+        <strong>In the same chat:</strong> if it's still open in Claude, write "go on" there.{' '}
+        {left?.stoppedAt && (
+          <button type="button" className="small" onClick={() => again(() => setError(null))}>
+            Let it save again
+          </button>
+        )}
+      </p>
+      <p className="hint">If Claude reached its limit, it says there when you can use it again. What it saved waits here until then.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="row claude-foot">
+        <span />
+        {switcher}
+      </div>
+    </>
+  );
+
   return (
     <section
       data-floating=""
@@ -265,14 +322,14 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
       // Keys pressed in what opens from it come through here too, and are for that.
       onKeyDown={(event) => event.key === 'Escape' && event.currentTarget.contains(event.target as Node) && onStep(null)}
       onDragOver={(event) => {
-        if (sent || !event.dataTransfer.types.includes('Files')) return;
+        if (sent || goingOn || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setOver(true);
       }}
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(false)}
       onDrop={(event) => {
         setOver(false);
-        if (sent || !event.dataTransfer.files.length) return;
+        if (sent || goingOn || !event.dataTransfer.files.length) return;
         event.preventDefault();
         void add([...event.dataTransfer.files]);
       }}
@@ -293,7 +350,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
         </button>
       </header>
       {/* Hidden and not gone, so the cursor and the scrolling stay where they were. */}
-      <div hidden={folded}>{sending ?? asking}</div>
+      <div hidden={folded}>{goingOn || (sending ?? asking)}</div>
       {!narrow && floating.grips}
       {attaching?.step === 'where' && (
         <Menu

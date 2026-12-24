@@ -33,6 +33,7 @@ import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
+import { ChangesButton } from './ChangesButton.tsx';
 import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
 import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
 import { Details, HeaderSettings, useLines } from './GameFields.tsx';
@@ -369,13 +370,17 @@ export function GameEditor({ slug }: { slug: string }) {
     field?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
   }, [wantedField]);
 
+  /** Saves what's typed now, instead of a moment after typing stops. */
+  const saveNow = async () => {
+    if (waiting.current === null) return;
+    const next = waiting.current;
+    waiting.current = null;
+    await send(next);
+  };
+
   /** Saves what's typed and gives the page as the draft has it, for Claude to start from. */
   const readyForClaude = async () => {
-    if (waiting.current !== null) {
-      const next = waiting.current;
-      waiting.current = null;
-      await send(next);
-    }
+    await saveNow();
     const file = branchFile(path);
     return file ? { content: file.content, sha: file.sha } : null;
   };
@@ -487,6 +492,7 @@ export function GameEditor({ slug }: { slug: string }) {
     </p>
   );
   const claudeButton = atLeast(role, 'admin') && original !== undefined && <ClaudeButton isWorking={claude.isWorking} onOpen={(step) => (setMenuOpen(false), setClaudeStep(step))} />;
+  const changesButton = <ChangesButton card={gameChanges.length ? `game:${slug}` : null} ready={saveNow} />;
   const commentsLabel = `Comments${comments.openCount ? ` (${comments.openCount})` : ''}`;
   const commentsPanel = <Notes {...comments.panel} changes={postNotes} onShow={showComment} />;
   const details = (
@@ -518,6 +524,7 @@ export function GameEditor({ slug }: { slug: string }) {
           <button type="button" aria-haspopup="dialog" title={visual ? 'Spelling. Code has the text size and long lines too.' : 'Text size, spelling and long lines'} onClick={(event) => setLookAnchor(event.currentTarget.getBoundingClientRect())}>
             Editor settings
           </button>
+          {changesButton}
           {claudeButton}
           {revertButton}
           {branchText(path) !== undefined && (
@@ -536,7 +543,7 @@ export function GameEditor({ slug }: { slug: string }) {
       {confirmDialog}
       <div className="editor-notices">
         {metNotice}
-        <ClaudeBar on={claude} isAsking={claudeStep === 'ask'} />
+        <ClaudeBar on={claude} step={claudeStep} onGoOn={(request) => setClaudeStep({ goOn: request })} />
       </div>
       {narrow ? (
         // On a phone the panel's own bar is hidden while editing (App.tsx), and this bar
@@ -726,6 +733,7 @@ export function GameEditor({ slug }: { slug: string }) {
             <LookFields look={look} onChange={setLook} code={!visual} />
           </div>
           <div className="menu-list">
+            {changesButton}
             {claudeButton}
             <button type="button" onClick={() => (setMenuOpen(false), setDetailsOpen(true))}>
               Game details

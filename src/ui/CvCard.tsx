@@ -10,6 +10,7 @@ import { loadCvs, type CvDocument } from '../cv/api.ts';
 import { siteIsBehind } from '../cv/library.ts';
 import { asMade, onSite } from '../cv/site.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { CodeDrawer } from './ChangeList.tsx';
 import { CvPages, CvTextDiff, PAIR_HINT, type Side } from './CvCompare.tsx';
 import { DiffView } from './DiffView.tsx';
 
@@ -79,9 +80,9 @@ export function CvCard({ change, code, labels }: { change: Change; code: boolean
   return (
     <>
       {code && (
-        <aside className="compare-code" aria-label="Code">
+        <CodeDrawer>
           <CvTextDiff left={left} right={right} labels={labels} />
-        </aside>
+        </CodeDrawer>
       )}
       <div className="compare-main">
         <CvPages

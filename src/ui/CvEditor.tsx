@@ -9,8 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { cardPath } from '../content/cardRoute.ts';
-import { editCard } from '../content/groups.ts';
+import { cvCard, editCard } from '../content/groups.ts';
 import { cvPath } from '../content/history.ts';
 import { addNote, changeCv, cvNotes, keptPdf, loadNotes, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
 import { blocks, checkCv, warns, type Check } from '../cv/checks.ts';
@@ -32,6 +31,7 @@ import { useLive } from '../cv/useLive.ts';
 import { useStored } from './useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
+import { ChangesButton } from './ChangesButton.tsx';
 import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
 import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
 import { activeLayouts, CvDetails } from './CvDetails.tsx';
@@ -83,7 +83,10 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const { folders, categories, rules, reload, follow, keep, nameOf, colorOf, me } = library;
   const isLayout = cv.kind === 'layout';
   /** Its code isn't what was approved last, so it has a card on the board. */
-  const inReview = useWorkspace().cvEdits.some((edit) => edit.id === cv.id);
+  const { cvEdits, changes } = useWorkspace();
+  /** Its code's edits on the Changes page, or else a PDF made from it. */
+  const pdf = changes.find((change) => change.cv?.id === cv.id);
+  const card = cvEdits.some((edit) => edit.id === cv.id) ? editCard(cv.id) : pdf ? cvCard(pdf.path) : null;
   const category = categories.find((item) => item.id === cv.categoryId);
   const categoryName = category ? `${category.name} CV` : 'CV';
   const canEdit = cv.frozenAt === null && cv.status !== 'trashed';
@@ -421,11 +424,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       <button type="button" onClick={() => open('details')} disabled={cv.status === 'trashed'}>
         Details
       </button>
-      {inReview && (
-        <a className="button" href={`#${cardPath({ id: editCard(cv.id) })}`} title="Its edits since the code was approved last, to review them">
-          See in Changes
-        </a>
-      )}
+      <ChangesButton card={card} ready={() => live.flush()} />
       {!isLayout && canEdit && (
         <>
           <ClaudeButton isWorking={claude.isWorking} onOpen={(step) => (setMenu(null), setClaudeStep(step))} />
@@ -635,7 +634,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       </div>
 
       <div className="editor-notices">
-        <ClaudeBar on={claude} isAsking={claudeStep === 'ask'} />
+        <ClaudeBar on={claude} step={claudeStep} onGoOn={(request) => setClaudeStep({ goOn: request })} />
       </div>
       {away && createPortal(pageBox, away.document.body)}
       {menu && (

@@ -2,17 +2,24 @@
  * The board's card of edits to a CV's or a layout's code: what was approved last against what
  * it says now. It stays as it was opened while someone edits on, and only that can be approved.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { saverOf } from '../content/claude.ts';
 import { editCards } from '../content/groups.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { readEdits, type ReadEdits } from '../cv/edits.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { ChangeList, ChangeListButton, Comparison, showElement, useListed } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
 import { COLUMN_NAME } from './Compare.tsx';
 import { TextDiff } from './DiffView.tsx';
 import { DiffLegend } from './History.tsx';
+
+function FileEdits({ files }: Pick<ReadEdits, 'files'>) {
+  const box = useRef<HTMLParagraphElement>(null);
+  useListed(files.map(({ path, what }) => ({ group: 'Files', label: path, what, go: () => showElement(box.current) })));
+  return <p ref={box}>Files: {files.map(({ path, what }) => `${path} (${what.toLowerCase()})`).join(', ')}</p>;
+}
 
 export function CvEditPage({ id }: { id: string }) {
   const ws = useWorkspace();
@@ -40,7 +47,7 @@ export function CvEditPage({ id }: { id: string }) {
   const sent = sendBackOf(group.changes);
 
   return (
-    <div className="compare">
+    <Comparison>
       <header className="compare-bar">
         <a className="compare-back" href="#/changes" aria-label="Back to the board">
           ←
@@ -49,6 +56,7 @@ export function CvEditPage({ id }: { id: string }) {
         <strong className="compare-title">{group.label}</strong>
         <span className={`compare-state ${column}`}>{COLUMN_NAME[column]}</span>
         <span className="compare-spacer" />
+        <ChangeListButton />
         <EditButton group={group} />
         <div className="compare-steps">{read && <CardSteps group={group} roles={roles} busy={busy} step={step} seen={read.version} />}</div>
       </header>
@@ -68,6 +76,7 @@ export function CvEditPage({ id }: { id: string }) {
         </p>
       )}
       <div className="compare-body">
+        <ChangeList />
         <div className="compare-main">
           {failure ? (
             <p className="error">{failure}</p>
@@ -76,12 +85,12 @@ export function CvEditPage({ id }: { id: string }) {
           ) : (
             <div className="compare-files">
               <DiffLegend labels={['Approved before', 'With these edits']} />
-              {read.files.length > 0 && <p>Files: {read.files.map(({ path, what }) => `${path} (${what.toLowerCase()})`).join(', ')}</p>}
+              {read.files.length > 0 && <FileEdits files={read.files} />}
               {read.before === read.after ? <p className="hint">The code is the same. Only its files changed.</p> : <TextDiff before={read.before} after={read.after} isNew={false} />}
             </div>
           )}
         </div>
       </div>
-    </div>
+    </Comparison>
   );
 }

@@ -117,10 +117,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .editor-topbar .editing small { overflow: hidden; font-size: 0.75em; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.06em; }
 .editor-topbar .editing strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Smaller buttons on the way to a phone's layout, so all of them stay in the bar. */
-@media (min-width: 900px) and (max-width: 1279px) {
+@media (min-width: 900px) and (max-width: 1399px) {
   .editor-topbar { gap: 0.6rem; }
   .editor-topbar .bar-end { gap: 0.35rem; }
   .editor-topbar .bar-end > :is(button, a.button):not(.account-button) { padding: 0.35em 0.6em; font-size: 0.82em; white-space: nowrap; }
+}
+@media (min-width: 900px) and (max-width: 1279px) {
   .editor-topbar .when-wide { display: none; }
 }
 .editor-main-area { padding: 0; }
@@ -613,11 +615,22 @@ main:has(> .compare) { padding: 0; }
 .compare-bar button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .compare-steps { display: flex; flex-direction: column; align-items: flex-end; }
 .compare-steps .board-actions { margin-top: 0; }
+.claude-left { display: flex; gap: 0.4rem; align-items: center; margin: 0.5rem 0 0; color: #f6d9cd; font-size: 0.85em; }
+.claude-left .claude-icon { flex: none; width: 1rem; height: 1rem; }
+.compare-steps .claude-left { order: 1; margin-top: 0.3rem; }
 .compare-steps .board-send-back { width: min(22rem, 80vw); }
 .compare > .error, .compare-note { margin: 0.5rem 1rem 0; }
 .compare-body { flex: 1; min-height: 0; display: flex; }
 .compare-code { flex: 0 0 min(30rem, 42vw); overflow: auto; padding: 0.5rem 0.8rem; border-right: 1px solid var(--line); background: var(--panel); }
 .compare-code h3, .compare-files h3 { margin: 0.6rem 0 0.3rem; font-size: 0.9rem; }
+.compare-list { flex: 0 0 17rem; overflow: auto; padding: 0.5rem 0.7rem 1rem; border-right: 1px solid var(--line); background: var(--panel); }
+.compare-list header { display: flex; align-items: center; justify-content: space-between; }
+.compare-list h3 { margin: 0.8rem 0 0.35rem; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.compare-list ul { display: grid; gap: 0.35rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
+.compare-list li button { display: grid; gap: 0.15rem; width: 100%; padding: 0.4rem 0.6rem; font-size: 0.82rem; font-weight: 400; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
+.compare-list li button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.compare-list small { color: var(--muted); font-size: 0.72rem; font-weight: 600; }
+.compare-list small:empty { display: none; }
 .compare-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0.6rem 1rem 0.8rem; overflow: auto; }
 .compare-columns { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.8rem; min-height: 22rem; }
 .compare-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -649,6 +662,7 @@ main:has(> .compare) { padding: 0; }
 .compare-changes dd.color { display: flex; gap: 0.5rem; align-items: center; }
 .compare-changes dd.text { display: grid; gap: 0.15rem; }
 .compare-value.color { display: inline-flex; gap: 0.35rem; align-items: center; }
+:is(.compare-changes, .compare-list) mark { border-radius: 2px; }
 .compare-value.gone mark { background: rgb(255 107 107 / 0.35); color: inherit; }
 .compare-value.new mark { background: rgb(66 190 101 / 0.35); color: inherit; }
 .compare-value.gone { color: #ffb3b3; }
@@ -657,7 +671,7 @@ main:has(> .compare) { padding: 0; }
 .compare-swatch { width: 1.1rem; height: 1.1rem; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 4px; }
 @media (max-width: 900px) {
   .compare-columns { flex: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 78dvh; }
-  .compare-code { position: absolute; z-index: 2; inset: auto 0 0 0; max-height: 60dvh; flex-basis: auto; border-right: 0; border-top: 1px solid var(--line); }
+  :is(.compare-code, .compare-list) { position: absolute; z-index: 2; inset: auto 0 0 0; max-height: 60dvh; flex-basis: auto; border-right: 0; border-top: 1px solid var(--line); }
 }
 /* A game's post over the mock, with its saved changes. */
 .game-dialog { width: min(64rem, 94vw); max-width: none; height: 92dvh; max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }

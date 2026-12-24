@@ -65,9 +65,15 @@ export async function ask(id: string, subject: Subject, instructions: string, fi
   await readRequests().catch(() => {});
 }
 
-/** Refuses whatever Claude would still save for a request. What it saved stays. */
+/** Refuses whatever Claude would still save for a request, until it's reopened. What it saved stays. */
 export async function stop(id: string): Promise<void> {
   fail('Stopping Claude', (await supabase.from('claude_requests').update({ stopped_at: new Date().toISOString() }).eq('id', id)).error);
+  await readRequests().catch(() => {});
+}
+
+/** Lets Claude save for a stopped request again, to go on with it. */
+export async function reopen(id: string): Promise<void> {
+  fail('Going on with the request', (await supabase.from('claude_requests').update({ stopped_at: null }).eq('id', id)).error);
   await readRequests().catch(() => {});
 }
 

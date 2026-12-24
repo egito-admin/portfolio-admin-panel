@@ -60,6 +60,15 @@ export function wordDiff(before: string, after: string): { before: Segment[]; af
   return { before: side(a, new Set(kept.map(([i]) => i))), after: side(b, new Set(kept.map(([, j]) => j))) };
 }
 
+/** Whether so few of the words were kept (under a third) that it's another text rather than an edited one. */
+export function isRewritten({ before, after }: { before: Segment[]; after: Segment[] }): boolean {
+  const share = (segments: Segment[]) => {
+    const kept = segments.flatMap((segment) => segment.text.match(/\w+/g)?.map(() => !segment.changed) ?? []);
+    return kept.length ? kept.filter(Boolean).length / kept.length : 1;
+  };
+  return Math.min(share(before), share(after)) < 1 / 3;
+}
+
 /** Every line of both versions, in order, marked as kept, removed or added. Numbers count from 1. */
 export function lineDiff(beforeText: string, afterText: string): Row[] {
   const a = beforeText.split('\n');

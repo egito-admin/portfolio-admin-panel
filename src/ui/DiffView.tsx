@@ -4,24 +4,30 @@
  * long stretches nobody touched folded away (a click unfolds them). An uploaded picture
  * or clip is shown before and after instead.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { Change } from '../api.ts';
 import { REPO } from '../config.ts';
-import { lineDiff, withContext, type Segment } from '../content/diff.ts';
+import { lineEdits } from '../content/compare.ts';
+import { lineDiff, withContext, type Row, type Segment } from '../content/diff.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { showElement, useListed } from './ChangeList.tsx';
 
 export function DiffView({ change }: { change: Change }) {
   const { branchText } = useWorkspace();
   const before = branchText(change.path);
 
   if (change.kind === 'file' || (change.kind === 'delete' && before === undefined)) return <MediaDiff change={change} />;
-  return <TextDiff before={before ?? ''} after={change.kind === 'delete' ? '' : (change.content ?? '')} isNew={before === undefined} />;
+  return <TextDiff path={change.path} before={before ?? ''} after={change.kind === 'delete' ? '' : (change.content ?? '')} isNew={before === undefined} />;
 }
 
-export function TextDiff({ before, after, isNew }: { before: string; after: string; isNew: boolean }) {
+export function TextDiff({ path, before, after, isNew }: { /** The file it's of, where there are others beside it. */ path?: string; before: string; after: string; isNew: boolean }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   const [open, setOpen] = useState<Set<number>>(new Set());
   const shown = useMemo(() => withContext(rows), [rows]);
+  const lines = useRef(new Map<Row, HTMLElement>());
+  const placed = (row: Row) => (element: HTMLElement | null) => void (element ? lines.current.set(row, element) : lines.current.delete(row));
+  const edits = useMemo(() => lineEdits(rows), [rows]);
+  useListed(edits.map(({ row, before: old, after: now }) => ({ group: path, before: old, after: now, go: () => showElement(lines.current.get(row)) })));
 
   return (
     <div className="diff" role="table" aria-label="Changed lines">
@@ -38,16 +44,16 @@ export function TextDiff({ before, after, isNew }: { before: string; after: stri
           return rows.slice(row.from, row.from + row.count).map((same) => same.kind === 'same' && <Line key={`same-${same.before}`} kind="same" before={same.before} after={same.after} segments={[{ text: same.text, changed: false }]} />);
         }
         if (row.kind === 'same') return <Line key={index} kind="same" before={row.before} after={row.after} segments={[{ text: row.text, changed: false }]} />;
-        if (row.kind === 'removed') return <Line key={index} kind="removed" before={row.before} segments={row.segments} />;
-        return <Line key={index} kind="added" after={row.after} segments={row.segments} />;
+        if (row.kind === 'removed') return <Line key={index} ref={placed(row)} kind="removed" before={row.before} segments={row.segments} />;
+        return <Line key={index} ref={placed(row)} kind="added" after={row.after} segments={row.segments} />;
       })}
     </div>
   );
 }
 
-function Line({ kind, before, after, segments }: { kind: 'same' | 'removed' | 'added'; before?: number; after?: number; segments: Segment[] }) {
+function Line({ ref, kind, before, after, segments }: { ref?: Ref<HTMLDivElement>; kind: 'same' | 'removed' | 'added'; before?: number; after?: number; segments: Segment[] }) {
   return (
-    <div className={`diff-line ${kind}`} role="row">
+    <div ref={ref} className={`diff-line ${kind}`} role="row">
       <span className="diff-number" role="cell">
         {before ?? ''}
       </span>
@@ -92,6 +98,8 @@ interface Side {
 
 /** A picture, clip or PDF before and after, side by side. A null address shows as none. */
 export function MediaPair({ path, before, after }: { path: string; before: Side; after: Side }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListed([{ label: path.split('/').at(-1), what: !before.url ? 'Added' : after.url ? 'Replaced' : 'Removed', go: () => showElement(box.current) }]);
   const show = ({ url, label }: Side) => (
     <figure>
       {url ? path.endsWith('.mp4') ? <video src={url} muted loop autoPlay playsInline /> : path.endsWith('.pdf') ? <a href={url} target="_blank" rel="noreferrer">Open the PDF</a> : <img src={url} alt="" /> : <div className="missing">None</div>}
@@ -99,7 +107,7 @@ export function MediaPair({ path, before, after }: { path: string; before: Side;
     </figure>
   );
   return (
-    <div className="media-diff">
+    <div ref={box} className="media-diff">
       {show(before)}
       {show(after)}
     </div>

@@ -11,6 +11,7 @@ import { presentSource, type CvDocument } from '../cv/api.ts';
 import type { Source } from '../cv/files.ts';
 import { useDrawing } from '../cv/useDrawing.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
+import { ChangeList, ChangeListButton, CodeDrawer, Comparison, useListed, type ListedChange } from './ChangeList.tsx';
 import { Column } from './Compare.tsx';
 import { markPages, unitOfLines, unitPerLine } from './compareMarks.ts';
 import { CvPage } from './CvPage.tsx';
@@ -55,7 +56,7 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
   const diff = <CvTextDiff left={left} right={right} labels={labels} />;
 
   return (
-    <div className="compare">
+    <Comparison>
       <header className="compare-bar">
         <SidebarButton list="cvs" />
         <strong className="compare-title">
@@ -63,6 +64,7 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
           <small> {title}</small>
         </strong>
         <span className="compare-spacer" />
+        <ChangeListButton />
         {kind === 'cv' && (
           <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
             Code
@@ -72,10 +74,11 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
       </header>
       {children}
       <div className="compare-body">
+        <ChangeList />
         {code && kind === 'cv' && (
-          <aside className="compare-code" aria-label="Code">
+          <CodeDrawer>
             {diff}
-          </aside>
+          </CodeDrawer>
         )}
         <div className="compare-main">
           {kind === 'cv' ? (
@@ -85,7 +88,7 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
           )}
         </div>
       </div>
-    </div>
+    </Comparison>
   );
 }
 
@@ -103,10 +106,15 @@ export function CvTextDiff({ left, right, labels }: Pick<Props, 'left' | 'right'
 export function CvPages({ left, right, labels, hint, apart, empty }: Pick<Props, 'left' | 'right' | 'labels' | 'hint' | 'apart'> & { empty: ReactNode }) {
   const { highlight } = useHistory();
   const [pages, setPages] = useState<{ gone?: HTMLElement; new?: HTMLElement }>({});
+  const [edits, setEdits] = useState<ListedChange[]>([]);
   useEffect(() => {
-    if (!highlight || !pages.gone || !pages.new) return;
-    return (apart ? markPages([pages.gone], [pages.new], unitPerLine, phraseChanges) : markPages([pages.gone], [pages.new], unitOfLines)).clear;
+    if (!pages.gone || !pages.new) return;
+    const { changes, clear } = markPages([pages.gone], [pages.new], { ...(apart ? { read: unitPerLine, changesOf: phraseChanges } : { read: unitOfLines }), isColored: highlight });
+    setEdits(changes);
+    return clear;
   }, [highlight, apart, pages]);
+  // Between two CVs nothing says which wording became which, so each side has its own.
+  useListed(apart ? edits.map((edit) => ({ ...edit, what: '', group: `Only in ${labels[edit.before?.length ? 0 : 1]}` })) : edits);
   const drawn = (side: 'gone' | 'new') => (page: HTMLElement) => setPages((now) => ({ ...now, [side]: page }));
   const heading = (side: Side | null, label: string) => (side?.href ? <a href={side.href}>{label}</a> : label);
   return (

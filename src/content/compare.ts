@@ -8,10 +8,30 @@
  * lines). Units left between two matches are paired in order and compared word by word, and
  * anything unpaired is new or gone as a whole.
  */
-import { common, wordDiff } from './diff.ts';
+import { common, isRewritten, wordDiff, type Row, type Segment } from './diff.ts';
 
 /** A stretch of a unit's text, by character offsets: start included, end not. */
 export type Span = [start: number, end: number];
+
+/** Where a change is on one side. Without spans, only the other side has its words, and `at` is where they'd be. */
+export interface Place {
+  unit: number;
+  spans: Span[];
+  at: number;
+}
+
+/** One change, as the summary lists it. */
+export interface Edit {
+  before: Place[];
+  after: Place[];
+}
+
+export interface Marks {
+  /** For each unit on each side, the stretches only that side has. */
+  before: Span[][];
+  after: Span[][];
+  edits: Edit[];
+}
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
 
@@ -34,13 +54,50 @@ const whole = (text: string): Span[] => {
   return end > start ? [[start, end]] : [];
 };
 
+/** Two edits in one paragraph are listed as one when fewer characters than this are between them. */
+const NEAR = 40;
+
+/** The edits inside a unit both sides have. */
+function editsInside(diff: { before: Segment[]; after: Segment[] }, spans: [Span[], Span[]], units: [number, number]): Edit[] {
+  const [left, right] = [diff.before, diff.after].map((segments) => segments.map((segment) => ({ ...segment })));
+  const found: { from: [number, number]; to: [number, number] }[] = [];
+  const at: [number, number] = [0, 0];
+  while (left.length || right.length) {
+    const from: [number, number] = [...at];
+    while (left[0]?.changed) at[0] += left.shift()!.text.length;
+    while (right[0]?.changed) at[1] += right.shift()!.text.length;
+    if (at[0] > from[0] || at[1] > from[1]) {
+      const last = found.at(-1);
+      if (last && from[1] - last.to[1] < NEAR) last.to = [...at];
+      else found.push({ from, to: [...at] });
+    }
+    // What both kept is the same text, but an edit on one side can cut it in two there.
+    const same = Math.min(left[0]?.text.length ?? 0, right[0]?.text.length ?? 0);
+    for (const [side, segments] of [left, right].entries()) {
+      at[side] += same;
+      if (!segments.length) continue;
+      segments[0].text = segments[0].text.slice(same);
+      if (!segments[0].text) segments.shift();
+    }
+  }
+  return found
+    .map(({ from, to }) => {
+      const [before, after] = ([0, 1] as const).map((side) => [{ unit: units[side], spans: spans[side].filter(([start, end]) => start >= from[side] && end <= to[side]), at: from[side] }]);
+      return { before, after };
+    })
+    .filter(({ before, after }) => before[0].spans.length + after[0].spans.length > 0);
+}
+
 /**
  * For each unit on each side, the stretches only that side has. A paired unit that shares
  * less than a third of its words with its partner counts as replaced, marked whole, since
  * a few kept words like "the" scattered through it would only make it harder to read.
  */
-export function textChanges(before: string[], after: string[]): { before: Span[][]; after: Span[][] } {
-  const result = { before: before.map((): Span[] => []), after: after.map((): Span[] => []) };
+export function textChanges(before: string[], after: string[]): Marks {
+  const result: Marks = { before: before.map((): Span[] => []), after: after.map((): Span[] => []), edits: [] };
+  /** Where a unit the other side doesn't have would be: at the one that comes after it. */
+  const beside = (units: string[], unit: number): Place[] => (units.length ? [{ unit: Math.min(unit, units.length - 1), spans: [], at: 0 }] : []);
+  const listed = (unit: number, spans: Span[]): Place[] => [{ unit, spans, at: 0 }];
   const kept = common(before.map(squash), after.map(squash));
   let i = 0;
   let j = 0;
@@ -49,17 +106,24 @@ export function textChanges(before: string[], after: string[]): { before: Span[]
     const added = after.slice(j, untilB);
     gone.forEach((text, index) => {
       const partner = added[index];
-      if (partner === undefined) return void (result.before[i + index] = whole(text));
+      const [a, b] = [i + index, j + index];
+      if (partner === undefined) {
+        result.before[a] = whole(text);
+        result.edits.push({ before: listed(a, result.before[a]), after: beside(after, untilB) });
+        return;
+      }
       const diff = wordDiff(text, partner);
-      const share = (segments: { text: string; changed: boolean }[]) => {
-        const words = segments.flatMap((segment) => segment.text.match(/\w+/g)?.map(() => segment.changed) ?? []);
-        return words.length ? words.filter((changed) => !changed).length / words.length : 1;
-      };
-      const replaced = Math.min(share(diff.before), share(diff.after)) < 1 / 3;
-      result.before[i + index] = replaced ? whole(text) : spansOf(diff.before);
-      result.after[j + index] = replaced ? whole(partner) : spansOf(diff.after);
+      const replaced = isRewritten(diff);
+      result.before[a] = replaced ? whole(text) : spansOf(diff.before);
+      result.after[b] = replaced ? whole(partner) : spansOf(diff.after);
+      if (replaced) result.edits.push({ before: listed(a, result.before[a]), after: listed(b, result.after[b]) });
+      else result.edits.push(...editsInside(diff, [result.before[a], result.after[b]], [a, b]));
     });
-    added.slice(gone.length).forEach((text, index) => (result.after[j + gone.length + index] = whole(text)));
+    added.slice(gone.length).forEach((text, index) => {
+      const b = j + gone.length + index;
+      result.after[b] = whole(text);
+      result.edits.push({ before: beside(before, untilA), after: listed(b, result.after[b]) });
+    });
     i = untilA + 1;
     j = untilB + 1;
   }
@@ -75,9 +139,11 @@ const PIECES = /[\p{L}\p{N}]+|[^\s\p{L}\p{N}•◦‣|]/gu;
  * For each line of two different texts, the stretches the other doesn't have anywhere. Two
  * CVs put the same project in different places, so shared phrases are matched wherever they
  * are, the longest first, until none has enough words left ("greedy string tiling"). Lines
- * can break inside a phrase, and a short line that's whole in both is shared too.
+ * can break inside a phrase, and a short line that's whole in both is shared too. Nothing
+ * says which stretch became which, so each side's are edits of their own, neighboring lines
+ * as one.
  */
-export function phraseChanges(before: string[], after: string[]): { before: Span[][]; after: Span[][] } {
+export function phraseChanges(before: string[], after: string[]): Marks {
   const read = (lines: string[]) => lines.flatMap((text, line) => [...text.matchAll(PIECES)].map((match) => ({ text: match[0], line, at: match.index, isWord: /[\p{L}\p{N}]/u.test(match[0]), shared: false })));
   const [a, b] = [read(before), read(after)];
 
@@ -122,7 +188,106 @@ export function phraseChanges(before: string[], after: string[]): { before: Span
     });
     return result;
   };
-  return { before: spans(before, a, after), after: spans(after, b, before) };
+  const runs = (lines: Span[][]) => {
+    const places: Place[][] = [];
+    lines.forEach((marked, unit) => {
+      if (!marked.length) return;
+      const last = places.at(-1);
+      const place = { unit, spans: marked, at: 0 };
+      if (last?.at(-1)?.unit === unit - 1) last.push(place);
+      else places.push([place]);
+    });
+    return places;
+  };
+  const [gone, added] = [spans(before, a, after), spans(after, b, before)];
+  return { before: gone, after: added, edits: [...runs(gone).map((place) => ({ before: place, after: [] })), ...runs(added).map((place) => ({ before: [], after: place }))] };
+}
+
+/** How much of the unchanged text is quoted around a change, and how long a quote gets. */
+const AROUND = 30;
+const LONGEST = 160;
+
+/** The words that changed with a few around them, for the summary. */
+function quote(text: string, spans: Span[]): Segment[] {
+  if (!spans.length) return [];
+  const first = spans[0][0];
+  const wanted = Math.max(0, first - AROUND);
+  const space = wanted ? text.indexOf(' ', wanted) : -1;
+  const from = space >= 0 && space < first ? space + 1 : wanted && first;
+  let to = Math.min(text.length, spans.at(-1)![1] + AROUND, from + LONGEST);
+  if (to < text.length && text.lastIndexOf(' ', to) > first) to = text.lastIndexOf(' ', to);
+
+  const segments: Segment[] = [];
+  const add = (start: number, end: number, changed: boolean) => {
+    const words = text.slice(Math.max(start, from), Math.min(end, to)).replace(/\s+/g, ' ');
+    if (words) segments.push({ text: words, changed });
+  };
+  if (from > 0) segments.push({ text: '…', changed: false });
+  let at = from;
+  for (const [start, end] of spans) {
+    add(at, start, false);
+    add(start, end, true);
+    at = end;
+  }
+  add(at, to, false);
+  if (to < text.length) segments.push({ text: '…', changed: false });
+  return segments;
+}
+
+/** What one side of an edit says, or nothing when only the other side has words there. */
+export function quoteOf(places: Place[], units: string[]): Segment[] {
+  let text = '';
+  const spans: Span[] = [];
+  for (const place of places) {
+    const start = text ? text.length + 1 : 0;
+    text += `${text && ' '}${units[place.unit]}`;
+    spans.push(...place.spans.map(([from, to]): Span => [start + from, start + to]));
+  }
+  return quote(text, spans);
+}
+
+/** A change in a text's diff: the row it starts at, and what it says on each side. */
+export interface LineEdit {
+  row: Row;
+  before: Segment[];
+  after: Segment[];
+}
+
+/** The changes of a line diff (diff.ts): an edited line each, and lines added or removed together as one. */
+export function lineEdits(rows: Row[]): LineEdit[] {
+  const edits: LineEdit[] = [];
+  const textOf = (segments: Segment[]) => segments.map(({ text }) => text).join('');
+  const quoteLines = (lines: { segments: Segment[] }[]) => {
+    const text = lines.map(({ segments }) => textOf(segments)).join(' ');
+    return quote(text, whole(text));
+  };
+  for (let index = 0; index < rows.length; ) {
+    const removed: Extract<Row, { kind: 'removed' }>[] = [];
+    const added: Extract<Row, { kind: 'added' }>[] = [];
+    for (let row = rows[index]; row && row.kind !== 'same'; row = rows[++index]) {
+      if (row.kind === 'removed') removed.push(row);
+      else added.push(row);
+    }
+    if (!removed.length && !added.length) {
+      index++;
+      continue;
+    }
+    // Lines that were edited, each on its own, and between them the ones that came, went or were rewritten.
+    let from = 0;
+    const flush = (until: number) => {
+      const [gone, fresh] = [removed.slice(from, until), added.slice(from, until)];
+      if (gone.length || fresh.length) edits.push({ row: gone[0] ?? fresh[0], before: quoteLines(gone), after: quoteLines(fresh) });
+      from = until + 1;
+    };
+    for (let line = 0; line < Math.min(removed.length, added.length); line++) {
+      const [before, after] = [removed[line].segments, added[line].segments];
+      if (!textOf(before).trim() || !textOf(after).trim() || isRewritten({ before, after })) continue;
+      flush(line);
+      edits.push({ row: removed[line], before: quote(textOf(before), spansOf(before)), after: quote(textOf(after), spansOf(after)) });
+    }
+    flush(Math.max(removed.length, added.length));
+  }
+  return edits;
 }
 
 /** A game's fields the page itself doesn't show, by the labels the editor gives them. */

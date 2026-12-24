@@ -16,12 +16,12 @@
  * The history (History.tsx) draws its versions with the same pieces: GameCompare,
  * SettingsCompare and Column take both sides and their names.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
 import { saverOf } from '../content/claude.ts';
-import { changedMedia, orderChanges, outlineCss, settingsChanges, unshownChanges } from '../content/compare.ts';
-import { wordDiff } from '../content/diff.ts';
+import { changedMedia, orderChanges, outlineCss, settingsChanges, unshownChanges, type SettingChange } from '../content/compare.ts';
+import { wordDiff, type Segment } from '../content/diff.ts';
 import { headerModel } from '../content/gameHeader.ts';
 import { groupChanges, kindOf, listDifference, type Group } from '../content/groups.ts';
 import { pageTitle, parseBody, readFields, splitBody, splitMdx } from '../content/mdx.ts';
@@ -29,13 +29,14 @@ import { mockState, type MockState } from '../content/mockState.ts';
 import { BANNER_PATH, coverPath, GAME_PAGE, GAMES_DIR, HERO_PATH, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, themeVariableMap, themeVariables } from '../content/preview.ts';
 import { canReview, columnOf, sendBackOf } from '../content/review.ts';
-import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange } from '../content/tags.ts';
+import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange, type Tags } from '../content/tags.ts';
 import type { Change } from '../api.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, useListed, type ListedChange } from './ChangeList.tsx';
 import { CvCard } from './CvCard.tsx';
 import { Label } from './ChangesPage.tsx';
-import { markPages, MARK_CSS } from './compareMarks.ts';
+import { markPages, MARK_CSS, showMedia } from './compareMarks.ts';
 import { DiffView, MediaPair } from './DiffView.tsx';
 import { GameFooter, GameHeader, useShadowCss } from './GameHeader.tsx';
 import { Preview, type PreviewHandle, type PreviewMode } from './Preview.tsx';
@@ -135,7 +136,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
   const cvChange = canReview(role) ? group.changes.find((change) => change.cv) : undefined;
 
   return (
-    <div className="compare">
+    <Comparison>
       <header className="compare-bar">
         <a className="compare-back" href="#/changes" aria-label="Back to the board">
           ←
@@ -153,6 +154,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
             ))}
           </div>
         )}
+        <ChangeListButton />
         {(slug || settings || cvChange) && (
           <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
             Code
@@ -180,8 +182,9 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
       )}
 
       <div className="compare-body" ref={body}>
+        <ChangeList />
         {code && (slug || settings) && (
-          <aside className="compare-code" aria-label="Code">
+          <CodeDrawer>
             {group.changes.map((change) => (
               <section key={change.path} data-file={change.path}>
                 <h3>
@@ -190,7 +193,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
                 <DiffView change={change} />
               </section>
             ))}
-          </aside>
+          </CodeDrawer>
         )}
         {cvChange ? (
           <CvCard change={cvChange} code={code} labels={BOARD_SIDES} />
@@ -214,7 +217,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
           </div>
         )}
       </div>
-    </div>
+    </Comparison>
   );
 }
 
@@ -283,7 +286,8 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
     if (!ws.schema) return [null, null];
     return [withTags(ws.schema, { ...second, ...ws.tags, ...first }), withTags(ws.schema, { ...first, ...ws.tags, ...second })].map((schema) => (schema.tags.length ? schema : ws.schema));
   }, [beforeSource, afterSource, ws.schema, ws.tags]);
-  const outlined = highlight ? changedMedia(before?.media ?? [], after?.media ?? [], replaced) : { before: [], after: [] };
+  const media = changedMedia(before?.media ?? [], after?.media ?? [], replaced);
+  const outlined = highlight ? media : { before: [], after: [] };
   const goneCss = `${MARK_CSS}\n${outlineCss(outlined.before, GONE_COLOR)}`;
   const newCss = `${MARK_CSS}\n${outlineCss(outlined.after, NEW_COLOR)}`;
   const beforeShadow = useShadowCss(`${before?.theme ?? ''}\n${goneCss}`);
@@ -291,24 +295,42 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
   const left = useRef<PreviewHandle>(null);
   const right = useRef<PreviewHandle>(null);
   const [drawn, setDrawn] = useState({ left: 0, right: 0 });
-  const [marked, setMarked] = useState<boolean | null>(null);
+  /** What changed in the pages' text. Null until both are drawn. */
+  const [edits, setEdits] = useState<ListedChange[] | null>(null);
   const unshown = before && after ? unshownChanges(before.fields, after.fields) : [];
+  const unshownBox = useRef<HTMLElement>(null);
+  /** While both pages go to a change, neither takes the other along. */
+  const going = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const goTo = (show: () => void) => () => {
+    clearTimeout(going.current);
+    going.current = setTimeout(() => (going.current = undefined), 1200);
+    show();
+  };
+  const pages = () => [left.current?.parts() ?? [], right.current?.parts() ?? []];
+  useListed([
+    ...(edits ?? []).map((edit) => ({ ...edit, go: goTo(edit.go) })),
+    ...[...new Set([...media.before, ...media.after])].map((path) => ({
+      group: 'Pictures and clips',
+      label: path.startsWith(`${GAMES_DIR}/`) ? path.slice(GAMES_DIR.length + 1) : path,
+      what: !media.before.includes(path) ? 'Added' : media.after.includes(path) ? 'Replaced' : 'Removed',
+      go: goTo(() => showMedia(pages(), path)),
+    })),
+    ...listedSettings(unshown, unshownBox, 'Not shown on the page'),
+  ]);
 
   // Once both sides are drawn, and again whenever either redraws or the width changes.
   useEffect(() => {
-    if (!highlight || !left.current || !right.current || (before && !drawn.left) || (after && !drawn.right)) return;
+    if ((before && !left.current) || (after && !right.current) || (before && !drawn.left) || (after && !drawn.right)) return;
     let clear = () => {};
     const frame = requestAnimationFrame(() => {
-      const result = markPages(left.current?.parts() ?? [], right.current?.parts() ?? []);
+      const result = markPages(left.current?.parts() ?? [], right.current?.parts() ?? [], { isColored: highlight });
       clear = result.clear;
-      setMarked(result.marked || outlined.before.length + outlined.after.length > 0);
+      setEdits(result.changes);
     });
     return () => {
       cancelAnimationFrame(frame);
       clear();
     };
-    // outlined is rebuilt each render, and only its size matters here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawn, mode, before, after, highlight]);
 
   // The two pages scroll together, by how far down each is, since they differ in length.
@@ -317,7 +339,7 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
     if (!boxes[0] || !boxes[1]) return;
     let leader: HTMLElement | null = null;
     const follow = (from: HTMLElement, to: HTMLElement) => () => {
-      if (leader && leader !== from) return;
+      if (going.current || (leader && leader !== from)) return;
       leader = from;
       const ratio = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
       to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
@@ -357,7 +379,7 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
 
   return (
     <>
-      {marked === false && unshown.length === 0 && <p className="compare-hint">Nothing changed that the page shows. Open Code to see the change itself.</p>}
+      {edits?.length === 0 && media.before.length + media.after.length === 0 && unshown.length === 0 && <p className="compare-hint">Nothing changed that the page shows. Open Code to see the change itself.</p>}
       <div className="compare-columns">
         <Column which="gone" label={labels[0]}>
           {side(before, beforeSource, left, goneCss, beforeShadow, 'left')}
@@ -366,15 +388,29 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
           {side(after, afterSource, right, newCss, afterShadow, 'right')}
         </Column>
       </div>
-      {unshown.length > 0 && <Changes title="Also changed, not shown on the page" items={unshown} />}
+      {unshown.length > 0 && <Changes ref={unshownBox} title="Also changed, not shown on the page" items={unshown} />}
     </>
   );
 }
 
+/** Finds a row by its data-change, to show it from the list of changes. */
+const showRow = (box: RefObject<HTMLElement | null>, key: string) => {
+  const row = box.current?.querySelector(`[data-change=${JSON.stringify(key)}]`);
+  showElement(row && getComputedStyle(row).display === 'contents' ? row.lastElementChild : row);
+};
+
+const asWords = (text: string): Segment[] => (text ? [{ text, changed: false }] : []);
+/** Settings for the list of changes, which leads to their row in `box`. */
+const listedSettings = (items: SettingChange[], box: RefObject<HTMLElement | null>, group?: string): ListedChange[] =>
+  items.map(({ label, before, after, color }) => {
+    const words = color ? { before: asWords(before), after: asWords(after) } : wordDiff(before, after);
+    return { group, label, ...words, go: () => showRow(box, label) };
+  });
+
 /** Settings that changed, each before and after, words marked, colors as swatches. */
-function Changes({ title, items }: { title: string; items: { label: string; before: string; after: string; color?: boolean }[] }) {
+function Changes({ ref, title, items }: { ref: RefObject<HTMLElement | null>; title: string; items: SettingChange[] }) {
   return (
-    <section className="compare-changes">
+    <section ref={ref} className="compare-changes">
       <h3>{title}</h3>
       <dl>
         {items.map((item) => {
@@ -389,7 +425,7 @@ function Changes({ title, items }: { title: string; items: { label: string; befo
               <span className={`compare-value ${side}`}>{text ? segments!.map((segment, index) => (segment.changed ? <mark key={index}>{segment.text}</mark> : <span key={index}>{segment.text}</span>)) : <em>empty</em>}</span>
             );
           return (
-            <div key={item.label}>
+            <div key={item.label} data-change={item.label}>
               <dt>{item.label}</dt>
               <dd className={item.color ? 'color' : 'text'}>
                 {show(item.before, words?.before, 'gone')}
@@ -450,6 +486,17 @@ function HeroCompare({ before, after, labels, highlight = true }: Omit<SettingsC
   const changed = new Set(listDifference(before.textOf(HERO_PATH), after.textOf(HERO_PATH)));
   // Versions from before hero.json kept the list in the site's code, which isn't read here.
   const listed = before.textOf(HERO_PATH) !== undefined && after.textOf(HERO_PATH) !== undefined;
+  const ws = useWorkspace();
+  const box = useRef<HTMLDivElement>(null);
+  const now = listAt(after, HERO_PATH);
+  useListed(
+    (listed ? [...changed] : []).map((slug) => ({
+      group: 'Games behind the header',
+      label: pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug,
+      what: now.includes(slug) ? 'Added' : 'Removed',
+      go: () => showRow(box, slug),
+    })),
+  );
   const side = (source: Source) =>
     source.textOf(HERO_PATH) === undefined ? (
       <p className="compare-empty">This version lists its games in the site's code (heroClips in src/config/hero.ts), not in hero.json.</p>
@@ -466,7 +513,7 @@ function HeroCompare({ before, after, labels, highlight = true }: Omit<SettingsC
         The games whose clips play behind the header. They play in random order, so only which games are listed matters.
         {listed && changed.size === 0 && ' Both sides list the same games.'}
       </p>
-      <div className="compare-columns covers">
+      <div ref={box} className="compare-columns covers">
         <Column which="gone" label={labels[0]}>
           {side(before)}
         </Column>
@@ -479,16 +526,28 @@ function HeroCompare({ before, after, labels, highlight = true }: Omit<SettingsC
 }
 
 /** The tags added, changed and removed, each as it was and as it is. */
-function TagsCompare({ paths, before, after, labels }: SettingsCompareProps) {
-  const { schema } = useWorkspace();
+function TagsCompare({ before, after, labels, ...rest }: SettingsCompareProps) {
   const [first, second] = [readTags(before.textOf(TAGS_PATH)), readTags(after.textOf(TAGS_PATH))];
-  if (!first || !second) {
-    return <p className="compare-hint">{first || second ? `"${labels[first ? 1 : 0]}" keeps its tags in the site's code (src/config/tags.ts), not in tags.json, so there's nothing to compare here.` : "Both sides keep their tags in the site's code (src/config/tags.ts)."}</p>;
-  }
+  if (first && second) return <TagChanges first={first} second={second} before={before} after={after} {...rest} />;
+  return <p className="compare-hint">{first || second ? `"${labels[first ? 1 : 0]}" keeps its tags in the site's code (src/config/tags.ts), not in tags.json, so there's nothing to compare here.` : "Both sides keep their tags in the site's code (src/config/tags.ts)."}</p>;
+}
+
+function TagChanges({ paths, before, after, first, second }: Pick<SettingsCompareProps, 'paths' | 'before' | 'after'> & { first: Tags; second: Tags }) {
+  const { schema } = useWorkspace();
+  const box = useRef<HTMLDivElement>(null);
   // A logo uploaded again under the same name changes no tag's text.
   const redrawn = Object.keys(second).filter((id) => second[id].icon && paths.includes(logoPath(second[id].icon!)));
   const changes = tagChanges(first, second);
   const all: TagChange[] = [...changes, ...redrawn.filter((id) => !changes.some((change) => change.id === id)).map((id) => ({ id, before: first[id], after: second[id] }))];
+  useListed(
+    all.map(({ id, before: was, after: now }) => ({
+      group: 'Tags',
+      what: !was ? 'Added' : !now ? 'Removed' : 'Edited',
+      // Its name, or the old and new one.
+      ...(was && now && was.label !== now.label ? wordDiff(was.label, now.label) : { label: (now ?? was)!.label }),
+      go: () => showRow(box, id),
+    })),
+  );
   const categoryOf = (tag: Tag) => schema?.categories.find((category) => category.id === tag.category)?.plural ?? tag.category;
   const side = (tag: Tag | undefined, other: Tag | undefined, source: Source, which: 'gone' | 'new') => {
     if (!tag) return <span className={`compare-value ${which}`}><em>{which === 'gone' ? 'not a tag yet' : 'deleted'}</em></span>;
@@ -503,12 +562,12 @@ function TagsCompare({ paths, before, after, labels }: SettingsCompareProps) {
     );
   };
   return (
-    <div className="compare-summary">
+    <div ref={box} className="compare-summary">
       <section className="compare-changes">
         <h3>{all.length === 0 ? 'No tag changed' : `${all.length} tag${all.length === 1 ? '' : 's'} changed`}</h3>
         <dl>
           {all.map((change) => (
-            <div key={change.id}>
+            <div key={change.id} data-change={change.id}>
               <dt>{!change.before ? 'Added' : !change.after ? 'Deleted' : 'Edited'}</dt>
               <dd className="text">
                 {side(change.before, change.after, before, 'gone')}
@@ -532,7 +591,7 @@ function HeroCover({ slug, source, changed }: { slug: string; source: Source; ch
     };
   }, [slug, source]);
   return (
-    <li className={changed ? 'changed' : ''}>
+    <li className={changed ? 'changed' : ''} data-change={slug}>
       {url && <img src={url} alt="" />}
       <span>{pageTitle(source.textOf(pagePath(slug))) ?? slug}</span>
     </li>
@@ -562,7 +621,7 @@ function MockCompare({ paths, before, after, labels, highlight = true }: Setting
     if (hasBanner) Promise.all([before.urlOf(BANNER_PATH), after.urlOf(BANNER_PATH)]).then(setBanner);
   }, [hasBanner, before, after]);
 
-  const items = [];
+  const items: SettingChange[] = [];
   if (paths.includes(THEME_PATH) || paths.includes(SITE_PATH)) items.push(...settingsChanges([before.textOf(THEME_PATH), after.textOf(THEME_PATH)], [before.textOf(SITE_PATH), after.textOf(SITE_PATH)]));
   if (paths.includes(ORDER_PATH)) {
     items.push(
@@ -571,11 +630,13 @@ function MockCompare({ paths, before, after, labels, highlight = true }: Setting
       ...moves.moved.map((slug) => ({ label: titleOf(slug), before: `Place ${orders[0].indexOf(slug) + 1}`, after: `Place ${orders[1].indexOf(slug) + 1}` })),
     );
   }
+  const box = useRef<HTMLElement>(null);
+  useListed(listedSettings(items, box, 'Settings'));
 
   return (
     <>
       <div className="compare-summary">
-        {items.length > 0 && <Changes title="What changed" items={items} />}
+        {items.length > 0 && <Changes ref={box} title="What changed" items={items} />}
         {hasBanner && <MediaPair path={BANNER_PATH} before={{ url: banner[0], label: labels[0] }} after={{ url: banner[1], label: labels[1] }} />}
       </div>
       {hasBanner && <p className="compare-hint">The mock shows the site's own header picture on both sides. The pictures above are the ones to compare.</p>}

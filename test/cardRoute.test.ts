@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { cardPath, cardRoute } from '../src/content/cardRoute.ts';
+import type { Change } from '../src/api.ts';
+import { cardPath, cardRoute, editPath } from '../src/content/cardRoute.ts';
+import { editCard, groupChanges } from '../src/content/groups.ts';
+import { BANNER_PATH, CVS_PATH, HERO_PATH, ORDER_PATH, SITE_PATH, TAGS_PATH, THEME_PATH, type Role } from '../src/content/paths.ts';
 
 describe('card addresses', () => {
   test.each([
@@ -14,5 +17,44 @@ describe('card addresses', () => {
 
   test('the board and other pages are no card', () => {
     for (const hash of ['/changes', '/changes/', '/games/hotel-77', '/']) expect(cardRoute(hash)).toBeNull();
+  });
+});
+
+describe("where a card's Edit button leads", () => {
+  const PAGE = 'src/content/games/moon-farm.mdx';
+  const change = (path: string, extra: Partial<Change> = {}): Change => ({
+    path, kind: 'text', content: '', baseSha: null, updatedBy: null, updatedAt: '', readyAt: null, readyBy: null, approvedAt: null, approvedBy: null, reviewNote: null, notedBy: null, notedAt: null,
+    ...extra,
+  });
+  const lead = (changed: Change, role: Role = 'owner') => editPath(groupChanges([changed], (slug) => slug)[0], role);
+
+  test.each([
+    [PAGE, '/games/moon-farm'],
+    ['src/content/games/moon-farm/moon.webp', '/games/moon-farm'],
+    ['src/content/games/shared/logo.webp', '/media?shared'],
+    [THEME_PATH, '/site?theme'],
+    [SITE_PATH, '/site?site'],
+    [BANNER_PATH, '/site?banner'],
+    [CVS_PATH, '/site?cvs'],
+    ['public/Some_CV.pdf', '/site?cvs'],
+    [TAGS_PATH, '/tags'],
+    [ORDER_PATH, '/games'],
+    [HERO_PATH, '/games?hero'],
+    ['src/lib/games.ts', null],
+  ])('%s goes to %s', (path, to) => {
+    expect(lead(change(path))).toBe(to);
+  });
+
+  test('a CV opens in its editor, from its code or from a PDF made of it', () => {
+    expect(lead(change('public/Some_CV.pdf', { kind: 'file', cv: { id: 'one', version: 1, layoutId: null, layoutVersion: null } }))).toBe('/cvs/one');
+    expect(editPath({ id: editCard('one'), label: 'CV', changes: [change('cvs/one')] }, 'admin')).toBe('/cvs/one');
+  });
+
+  test("there's none for a game being deleted, or for what the role can't edit", () => {
+    expect(lead(change(PAGE, { kind: 'delete' }))).toBeNull();
+    expect(lead(change(THEME_PATH), 'editor')).toBeNull();
+    expect(lead(change(TAGS_PATH), 'moderator')).toBeNull();
+    expect(lead(change(PAGE), 'editor')).toBe('/games/moon-farm');
+    expect(lead(change(HERO_PATH), 'editor')).toBe('/games?hero');
   });
 });

@@ -63,7 +63,8 @@ npm run dev        # http://localhost:4321, which .env.development points at
    never approved unseen.
 2. **Commit to draft** (Changes page) sends the ticked changes to the `draft` branch as one
    commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
-   card or one of its files compares it before and after. A game's files are ticked together, and a new or deleted game goes
+   card or one of its files compares it before and after, and Edit opens it where it's edited (`editPath` in
+   `src/content/cardRoute.ts`). A game's files are ticked together, and a new or deleted game goes
    with the game list, so a commit of only some changes still builds. GitHub then builds
    the site on that commit and the Changes page shows whether it passed.
    A commit with a private name from "Words to avoid" in it is refused, since `draft` is

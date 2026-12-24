@@ -39,14 +39,15 @@ function useJson<T>(path: string): [T | null, (next: T) => void, string | null] 
   return [value, save, error];
 }
 
-export function SitePage() {
+/** `focus` is the part a card's Edit button leads to (cardRoute.ts). */
+export function SitePage({ focus }: { focus?: string }) {
   return (
     <div className="page">
       <div className="page-head">
         <h1>Site</h1>
         <p>Changes here save like any other edit, and reach the draft when someone commits.</p>
       </div>
-      <SiteSettings />
+      <SiteSettings focus={focus} />
     </div>
   );
 }
@@ -54,7 +55,7 @@ export function SitePage() {
 /**
  * The site's colors, text, CVs and header background: on the Site page, and in the portfolio
  * mock's side panel. `focus` is a site info field a pencil on the mock pointed at (like
- * "email"): its section opens, and the field scrolls into view and flashes, the way a
+ * "email"), or a whole section: its section opens, and the field scrolls into view and flashes, the way a
  * clicked line flashes in the editor's preview. A new `flash` count flashes it again.
  */
 export function SiteSettings({ focus, flash }: { focus?: string; flash?: number }) {
@@ -65,7 +66,7 @@ export function SiteSettings({ focus, flash }: { focus?: string; flash?: number 
     // Its section may be folded.
     const section = field.closest('details');
     if (section) section.open = true;
-    field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    field.scrollIntoView({ block: field === section ? 'start' : 'center', behavior: 'smooth' });
     field.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
     for (const flashed of root.current!.querySelectorAll('.field-flash')) flashed.classList.remove('field-flash');
     void field.offsetWidth;
@@ -74,7 +75,7 @@ export function SiteSettings({ focus, flash }: { focus?: string; flash?: number 
   return (
     <div ref={root}>
       <Theme open={!focus} />
-      <SiteInfo open={Boolean(focus)} />
+      <SiteInfo />
       <Cvs />
       <Banner />
     </div>
@@ -94,7 +95,7 @@ function Theme({ open = true }: { open?: boolean }) {
   if (!theme) return null;
   const setColor = (name: string, value: string) => save({ ...theme, colors: { ...theme.colors, [name]: { ...theme.colors[name], value } } });
   return (
-    <details className="panel" open={open || undefined}>
+    <details className="panel" data-field="theme" open={open || undefined}>
       <summary>Colors</summary>
       {error && <p className="error">{error}</p>}
       {Object.entries(theme.groups).map(([id, group]) => (
@@ -127,7 +128,7 @@ interface SiteFile {
   social?: { icon: string; label: string; url: string; tip?: string }[];
 }
 
-function SiteInfo({ open = false }: { open?: boolean }) {
+function SiteInfo() {
   const { schema } = useWorkspace();
   const [site, save, error] = useJson<SiteFile>(SITE_PATH);
   if (!site) return null;
@@ -136,7 +137,7 @@ function SiteInfo({ open = false }: { open?: boolean }) {
   const social = site.social ?? [];
   const setSocial = (next: typeof social) => set('social', next);
   return (
-    <details className="panel" open={open || undefined}>
+    <details className="panel" data-field="site">
       <summary>Site info</summary>
       {error && <p className="error">{error}</p>}
       {Object.entries(site)

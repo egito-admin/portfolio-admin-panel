@@ -34,14 +34,17 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--raised); }
 small { color: var(--muted); }
 
 button, input, select, textarea { font: inherit; color: inherit; }
-button {
+button, a.button {
   padding: 0.4em 0.8em;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--raised);
   cursor: pointer;
 }
-button:hover:not(:disabled) { border-color: var(--muted); }
+button:hover:not(:disabled), a.button:hover { border-color: var(--muted); }
+/* A link that looks like the buttons beside it. */
+a.button { display: inline-flex; gap: 0.4em; align-items: center; color: inherit; text-decoration: none; }
+a.button svg { width: 0.85em; height: 0.85em; color: var(--accent); }
 button:disabled { opacity: 0.4; cursor: default; }
 button.primary { border-color: var(--accent); background: var(--accent); color: #0b1a33; font-weight: 600; }
 button.danger { color: var(--danger); }
@@ -418,7 +421,9 @@ main { padding: 1.25rem; }
 .board-cover { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
 .board-card-body { padding: 0.55rem 0.65rem 0.6rem; }
 .board-card-top { display: flex; gap: 0.4rem; align-items: center; }
-.board-card-top + .board-title { margin-top: 0.35rem; }
+.board-card-top + :is(.board-title, .board-heading) { margin-top: 0.35rem; }
+.board-heading { display: flex; gap: 0.5rem; justify-content: space-between; align-items: flex-start; }
+.board-heading a.button { flex: none; }
 .board-label { padding: 0.05em 0.55em; border-radius: 4px; font-size: 0.72em; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
 .board-label.game { background: rgb(120 169 255 / 0.18); color: #a6c8ff; }
 .board-label.settings { background: rgb(61 219 217 / 0.16); color: #3ddbd9; }
@@ -480,7 +485,7 @@ main { padding: 1.25rem; }
 .board-kind.delete { color: var(--danger); }
 
 .board-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin-top: 0.55rem; }
-button.small { padding: 0.25em 0.7em; font-size: 0.85em; }
+button.small, a.button.small { padding: 0.25em 0.7em; font-size: 0.85em; }
 button.ghost { border-color: transparent; background: none; color: var(--muted); }
 button.ghost:hover:not(:disabled) { border-color: transparent; background: rgb(255 255 255 / 0.07); color: var(--text); }
 button.ghost.danger { color: var(--danger); }
@@ -529,7 +534,6 @@ main:has(> .compare) { padding: 0; }
 .compare-spacer { flex: 1; }
 .compare-modes { margin: 0; }
 .compare-bar button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
-.compare-edit { padding: 0.25em 0.7em; font-size: 0.85em; }
 .compare-steps { display: flex; flex-direction: column; align-items: flex-end; }
 .compare-steps .board-actions { margin-top: 0; }
 .compare-steps .board-send-back { width: min(22rem, 80vw); }

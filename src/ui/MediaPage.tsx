@@ -37,11 +37,11 @@ type Tab = (typeof TABS)[number];
 
 const WAITING = { added: 'New, not committed', replaced: 'Replaced, not committed', deleted: 'Deleted, not committed' };
 
-export function MediaPage() {
+export function MediaPage({ start }: { start: Tab }) {
   const ws = useWorkspace();
   const { role } = useAuth();
   const [confirmDialog, confirm] = useConfirm();
-  const [tab, setTab] = useState<Tab>('Posts');
+  const [tab, setTab] = useState<Tab>(start);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
   const uploadSizes = useUploadSizes();

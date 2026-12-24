@@ -414,7 +414,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
         Details
       </button>
       {inReview && (
-        <a className="compare-edit" href={`#${cardPath({ id: editCard(cv.id) })}`} title="Its edits since the code was approved last, to review them">
+        <a className="button" href={`#${cardPath({ id: editCard(cv.id) })}`} title="Its edits since the code was approved last, to review them">
           See in Changes
         </a>
       )}

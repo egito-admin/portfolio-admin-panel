@@ -157,7 +157,7 @@ export function CvComparePage({ id, which }: { id: string; which: string }) {
       controls={
         <>
           {(!original || copied) && <CompareModes label="Compare" modes={original ? ORIGINAL_MODES : MODES} value={mode} onChange={setMode} />}
-          <a className="compare-edit" href={`#/cvs/${id}`}>
+          <a className="button small" href={`#/cvs/${id}`}>
             Open the {cv.kind === 'cv' ? 'CV' : 'layout'}
           </a>
         </>

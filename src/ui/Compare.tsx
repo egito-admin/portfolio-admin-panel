@@ -31,7 +31,7 @@ import { canReview, columnOf, sendBackOf } from '../content/review.ts';
 import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange } from '../content/tags.ts';
 import type { Change } from '../api.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
-import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { CvCard } from './CvCard.tsx';
 import { Label } from './ChangesPage.tsx';
 import { markPages, MARK_CSS } from './compareMarks.ts';
@@ -157,16 +157,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
             Code
           </button>
         )}
-        {slug && (
-          <a className="compare-edit" href={`#/games/${slug}`}>
-            Edit
-          </a>
-        )}
-        {cvChange && (
-          <a className="compare-edit" href={`#/cvs/${cvChange.cv!.id}`}>
-            Open the CV
-          </a>
-        )}
+        <EditButton group={group} />
         <div className="compare-steps">
           <CardSteps group={group} roles={roles} busy={busy} step={step} />
         </div>

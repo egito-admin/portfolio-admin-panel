@@ -27,7 +27,7 @@ import { ago } from '../content/time.ts';
 import { companiesOf, type FoundWord } from '../content/avoid.ts';
 import { useNews } from '../news.ts';
 import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
-import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { useNarrow } from './useNarrow.ts';
@@ -335,9 +335,12 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
           )}
         </div>
 
-        <h3 className="board-title">
-          <a href={`#${cardPath({ id: group.id })}`}>{group.label}</a>
-        </h3>
+        <div className="board-heading">
+          <h3 className="board-title">
+            <a href={`#${cardPath({ id: group.id })}`}>{group.label}</a>
+          </h3>
+          <EditButton group={group} />
+        </div>
 
         {sent && (
           <p className="board-note">

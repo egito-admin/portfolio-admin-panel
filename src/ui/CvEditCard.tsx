@@ -7,7 +7,7 @@ import { editCards } from '../content/groups.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { readEdits, type ReadEdits } from '../cv/edits.ts';
 import { useWorkspace } from '../workspace.tsx';
-import { CardSteps, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { Label } from './ChangesPage.tsx';
 import { COLUMN_NAME } from './Compare.tsx';
 import { TextDiff } from './DiffView.tsx';
@@ -48,9 +48,7 @@ export function CvEditPage({ id }: { id: string }) {
         <strong className="compare-title">{group.label}</strong>
         <span className={`compare-state ${column}`}>{COLUMN_NAME[column]}</span>
         <span className="compare-spacer" />
-        <a className="compare-edit" href={`#/cvs/${id}`}>
-          Edit
-        </a>
+        <EditButton group={group} />
         <div className="compare-steps">{read && <CardSteps group={group} roles={roles} busy={busy} step={step} seen={read.version} />}</div>
       </header>
       <RefusalBox error={error} />

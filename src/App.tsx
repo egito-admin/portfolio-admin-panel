@@ -149,6 +149,8 @@ function Shell() {
   const history = useHistory();
   const card = cardRoute(hash);
   const edits = card && editOfCard(card.id);
+  // The Site page opened at one of its parts, from a card's Edit button.
+  const siteFocus = /^\/site(?:\?([a-zA-Z]+))?$/.exec(hash);
   // The Games page opened at the New game form or the Hero toggles, from the mock.
   const gamesFocus = /^\/games\?(new|hero)$/.exec(hash)?.[1] as GamesFocus | undefined;
 
@@ -161,9 +163,9 @@ function Shell() {
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
   else if (hash === '/context' && atLeast(role, 'admin')) page = <ContextPage />;
-  else if (hash === '/site' && atLeast(role, 'admin')) page = <SitePage />;
+  else if (siteFocus && atLeast(role, 'admin')) page = <SitePage focus={siteFocus[1]} />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
-  else if (hash === '/media') page = <MediaPage />;
+  else if (hash === '/media' || hash === '/media?shared') page = <MediaPage key={hash} start={hash === '/media' ? 'Posts' : 'Shared'} />;
   else if (hash === '/analytics' && atLeast(role, 'admin')) page = <AnalyticsPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;

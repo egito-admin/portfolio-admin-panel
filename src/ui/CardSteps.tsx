@@ -1,14 +1,17 @@
 /**
  * What the board's cards and the comparison screen share: who the members are, running a
  * step with its refusal shown, and a card's buttons. The review ones follow review.ts: one
- * main step per column for whoever may take it, the rest as quiet links. Discard throws the
+ * main step per column for whoever may take it, the rest as quiet links. Edit goes to where the
+ * card's files are edited. Discard throws the
  * whole card away, once confirmed. The edits to a CV's code have the same steps, in the
  * library (cv/edits.ts), and approving them is the last one.
  */
 import { useMemo, useState } from 'react';
+import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
 import { ApiError, type Member } from '../api.ts';
 import { usePeople } from '../people.ts';
 import { useAuth } from '../auth.tsx';
+import { editPath } from '../content/cardRoute.ts';
 import { gameOfCard, isDeletion, strandedBy } from '../content/discard.ts';
 import { editOfCard, type Group } from '../content/groups.ts';
 import { pageTitle } from '../content/mdx.ts';
@@ -81,6 +84,23 @@ interface Props {
   step: (id: string, run: () => Promise<unknown>) => Promise<void>;
   /** The version of a CV's code that's on the screen, when it can be older than the card's. */
   seen?: number;
+}
+
+/** Leads to where a card's files are edited. Nothing when they can't be (editPath). */
+export function EditButton({ group }: { group: Group }) {
+  const { role } = useAuth();
+  const to = editPath(group, role);
+  if (!to) return null;
+  const isPdf = group.changes.some((change) => change.cv);
+  const [width, height, , , path] = faPen.icon;
+  return (
+    <a className="button small" href={`#${to}`} title={isPdf ? 'Opens the CV this PDF was made from. The PDF stays the same until a new one is made.' : `Edit ${group.label}`}>
+      <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+        <path fill="currentColor" d={path as string} />
+      </svg>
+      Edit
+    </a>
+  );
 }
 
 /** A card's review buttons and Discard, and the note box Send back opens. */

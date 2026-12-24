@@ -176,7 +176,7 @@ export function CvPairPage({ id, other }: { id: string; other: string }) {
       apart
       hint={PAIR_HINT}
       controls={
-        <a className="compare-edit" href={`#${cvComparePath(other, id)}`}>
+        <a className="button small" href={`#${cvComparePath(other, id)}`}>
           Swap sides
         </a>
       }

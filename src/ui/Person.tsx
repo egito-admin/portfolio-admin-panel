@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { presenceOf, type Presence } from '../api.ts';
+import { askerOf } from '../content/claude.ts';
 import { ROLE_LABEL } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
 import { useIsOnline, usePeople } from '../people.ts';
@@ -50,7 +51,10 @@ export function Person({ user, note, tone }: Props) {
 
 function Card({ user, note, anchor, onClose }: Pick<Props, 'user' | 'note'> & { anchor: DOMRect; onClose: () => void }) {
   const card = useRef<HTMLDivElement>(null);
-  const member = usePeople().find((person) => person.userId === user);
+  const people = usePeople();
+  const member = people.find((person) => person.userId === user);
+  const asker = askerOf(user);
+  const askedBy = people.find((person) => person.userId === asker);
   const [presence, setPresence] = useState<Presence | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number }>();
 
@@ -86,8 +90,8 @@ function Card({ user, note, anchor, onClose }: Pick<Props, 'user' | 'note'> & { 
     <div ref={card} className="person-card" role="tooltip" style={place ?? { visibility: 'hidden' }}>
       <Avatar user={user} />
       <div>
-        <strong>{member ? member.displayName || member.email : 'Someone'}</strong>
-        <span>{member ? ROLE_LABEL[member.role] : 'Not in the panel anymore'}</span>
+        <strong>{member ? member.displayName || member.email : asker !== undefined ? 'Claude' : 'Someone'}</strong>
+        <span>{member ? ROLE_LABEL[member.role] : asker !== undefined ? `For ${askedBy?.displayName || askedBy?.email || 'someone'}` : 'Not in the panel anymore'}</span>
         {/* Its line is there before the answer is, so the card doesn't grow. */}
         {member && <span className={`person-seen${online ? ' online' : ''}`}>{online ? 'Online' : presence ? lastSeen(presence) : '\u00a0'}</span>}
         {note && <small>{note}</small>}

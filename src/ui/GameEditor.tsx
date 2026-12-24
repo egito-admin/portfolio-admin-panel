@@ -18,20 +18,23 @@ import { SITE_ORIGIN } from '../config.ts';
 import { aboutSource } from '../content/anchors.ts';
 import { attachParagraph, contextAt, paragraphAfter, rewriteTag, sourceOffset, type Problem } from '../content/body.ts';
 import { placesOf } from '../content/avoid.ts';
+import { saverOf } from '../content/claude.ts';
 import { headerModel } from '../content/gameHeader.ts';
 import { mergeFile } from '../content/merge.ts';
 import { joinBody, joinMdx, parseBody, readFields, setField, splitBody, splitMdx, titleLines } from '../content/mdx.ts';
-import { gameOf, pagePath, THEME_PATH } from '../content/paths.ts';
+import { atLeast, gameOf, pagePath, THEME_PATH } from '../content/paths.ts';
 import { themeVariableMap, themeVariables } from '../content/preview.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { useAuth } from '../auth.tsx';
-import { usePeople } from '../people.ts';
 import { postNotes } from '../postNotes.ts';
 import { Peers, type Peer } from './Peers.tsx';
 import type { Met } from '../saving.ts';
+import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
+import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
+import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
 import { Details, HeaderSettings, useLines } from './GameFields.tsx';
 import { GameFooter, GameHeader, useShadowCss, type HeaderPart } from './GameHeader.tsx';
 import { validHighlight } from './HighlightField.tsx';
@@ -85,7 +88,7 @@ function lineRange(text: string, line: number) {
 }
 
 export function GameEditor({ slug }: { slug: string }) {
-  const { textOf, branchText, saveText, schema, changes, cvEdits, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
+  const { textOf, branchText, branchFile, saveText, schema, changes, cvEdits, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
   const { role, session, signOut } = useAuth();
   const path = pagePath(slug);
   const original = textOf(path);
@@ -101,7 +104,7 @@ export function GameEditor({ slug }: { slug: string }) {
   const shared = useRef('');
   /** Someone else's edits that came in next to the ones made here. */
   const [met, setMet] = useState<Met | null>(null);
-  const people = usePeople();
+  const { nameOf } = useWho();
 
   const editor = useRef<CodeEditorHandle>(null);
   const visualEditor = useRef<VisualHandle>(null);
@@ -138,6 +141,10 @@ export function GameEditor({ slug }: { slug: string }) {
   const text = useMemo(() => joinMdx({ frontmatter, body: joinBody(lead, body) }), [frontmatter, lead, body]);
   const typed = useRef(text);
   typed.current = text;
+  const claude = useClaudeOn({ game: slug });
+  const [claudeStep, setClaudeStep] = useState<ClaudeStep | null>(null);
+  /** Claude is writing in it, so for now nobody else does. */
+  const isLocked = claude.isWorking;
   const live = usePostLive({
     slug,
     body,
@@ -148,15 +155,17 @@ export function GameEditor({ slug }: { slug: string }) {
       const cursor = editor.current?.view()?.state.selection.main;
       return cursor ? { anchor: cursor.anchor, head: cursor.head } : null;
     },
+    withClaude: claude.isWorking,
   });
   /** With someone else here, their edits come in all the time, and that's no news. */
   const together = useRef(false);
-  together.current = live.peers.length > 0;
+  together.current = live.peers.length > 0 || claude.isWorking;
 
   // Opens the page, and takes in every newer version of it: what someone else saved, or one
   // restored from the history. What's typed here and not sent yet is redone on top. It runs
   // before anything else can be typed, so no letter falls between the two versions.
-  const savedBy = changeOf(path)?.updatedBy ?? null;
+  const saved = changeOf(path);
+  const savedBy = saved ? saverOf(saved) : null;
   const me = session?.user.id ?? null;
   useLayoutEffect(() => {
     if (original === undefined) return;
@@ -284,6 +293,12 @@ export function GameEditor({ slug }: { slug: string }) {
   /** The part of the page around the write-up being changed in Visual, and what was clicked for it. */
   const [headerPart, setHeaderPart] = useState<{ part: HeaderPart; element: HTMLElement; fact?: string } | null>(null);
   const closeHeaderPart = useCallback(() => setHeaderPart(null), []);
+  // Settings left open would change the text under Claude, and closed ones don't come back after it.
+  useEffect(() => {
+    if (!isLocked) return;
+    setPopover(null);
+    setHeaderPart(null);
+  }, [isLocked]);
 
   /** A click in the text: a tag's line opens its popover, any other line shows its part of the preview. */
   const onPointer = useCallback(
@@ -291,17 +306,18 @@ export function GameEditor({ slug }: { slug: string }) {
       // Its popover goes beside the preview, which the comments are in the place of.
       if (narrow || commentsOpen || !editor.current) return;
       const context = contextAt(editor.current.text(), line - 1);
-      if (context.media?.index === line - 1) setPopover({ kind: 'media', line });
+      if (isLocked) setPopover(null);
+      else if (context.media?.index === line - 1) setPopover({ kind: 'media', line });
       else if (context.work?.index === line - 1) setPopover({ kind: 'work', line });
       else setPopover(null);
       preview.current?.reveal(line, !(context.media?.index === line - 1 || context.work?.index === line - 1));
     },
-    [narrow, commentsOpen],
+    [narrow, commentsOpen, isLocked],
   );
 
   /** A click on a picture or a section heading in the preview: its popover, and its tag in the text. */
   const pickTag = (kind: 'media' | 'work', line: number) => {
-    setPopover({ kind, line });
+    if (!isLocked) setPopover({ kind, line });
     if (!narrow && editor.current) editor.current.goTo(editor.current.lineStart(line));
   };
 
@@ -352,6 +368,17 @@ export function GameEditor({ slug }: { slug: string }) {
     field?.scrollIntoView({ block: 'center' });
     field?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
   }, [wantedField]);
+
+  /** Saves what's typed and gives the page as the draft has it, for Claude to start from. */
+  const readyForClaude = async () => {
+    if (waiting.current !== null) {
+      const next = waiting.current;
+      waiting.current = null;
+      await send(next);
+    }
+    const file = branchFile(path);
+    return file ? { content: file.content, sha: file.sha } : null;
+  };
 
   /** Throws away every saved change to this game, once confirmed, and opens the page again as the branch has it. */
   const revertAll = async () => {
@@ -431,7 +458,7 @@ export function GameEditor({ slug }: { slug: string }) {
     : { editing: sentBack ? `Sent back${sentBack.note ? `: ${sentBack.note}` : ''}` : 'Saved', review: 'In review', approved: 'Approved' }[columnOf(gameChanges)];
   const saveLabel = saving === 'error' ? saveError : slow ? 'Still saving…' : boardLabel;
   const revertButton = (
-    <button type="button" className="danger" disabled={!gameChanges.length || saving === 'saving'} onClick={revertAll} title="Throws away every saved change to this game">
+    <button type="button" className="danger" disabled={!gameChanges.length || saving === 'saving' || isLocked} onClick={revertAll} title={isLocked ? "Claude is writing in this game. You can revert it once it's done." : 'Throws away every saved change to this game'}>
       Revert all changes
     </button>
   );
@@ -445,10 +472,11 @@ export function GameEditor({ slug }: { slug: string }) {
     // After the text is on the screen: a hidden box can't scroll.
     requestAnimationFrame(() => requestAnimationFrame(() => (visual ? visualEditor.current?.goTo(at) : editor.current?.goTo(at))));
   };
-  const peers = live.peers.length > 0 && <Peers peers={live.peers} onPick={goToPeer} />;
-  const metName = people.find((person) => person.userId === met?.by)?.displayName ?? 'Someone else';
+  const here = [...live.peers, ...claude.here];
+  const peers = here.length > 0 && <Peers peers={here} onPick={goToPeer} />;
+  const metName = met?.by ? nameOf(met.by) : 'Someone else';
   const metNotice = met && (
-    <p className="notice-bar met-notice" role="status">
+    <p className="notice-bar" role="status">
       <span>
         {metName} changed this game while you were editing it, and both of your edits are in it now.
         {met.both.length > 0 && ` You both changed ${met.both.join(', ')}. Where only one version fits, yours was kept, so give ${met.both.length === 1 ? 'it' : 'them'} a look.`}
@@ -458,9 +486,14 @@ export function GameEditor({ slug }: { slug: string }) {
       </button>
     </p>
   );
+  const claudeButton = atLeast(role, 'admin') && original !== undefined && <ClaudeButton isWorking={claude.isWorking} onOpen={(step) => (setMenuOpen(false), setClaudeStep(step))} />;
   const commentsLabel = `Comments${comments.openCount ? ` (${comments.openCount})` : ''}`;
   const commentsPanel = <Notes {...comments.panel} changes={postNotes} onShow={showComment} />;
-  const details = <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} body={body} />;
+  const details = (
+    <fieldset className="unboxed" disabled={isLocked}>
+      <Details slug={slug} fields={fields} set={setFieldValue} schema={schema} body={body} />
+    </fieldset>
+  );
 
   return (
     <>
@@ -485,6 +518,7 @@ export function GameEditor({ slug }: { slug: string }) {
           <button type="button" aria-haspopup="dialog" title={visual ? 'Spelling. Code has the text size and long lines too.' : 'Text size, spelling and long lines'} onClick={(event) => setLookAnchor(event.currentTarget.getBoundingClientRect())}>
             Editor settings
           </button>
+          {claudeButton}
           {revertButton}
           {branchText(path) !== undefined && (
             <a className="bar-link" href={`${SITE_ORIGIN}/games/${slug}/`} target="_blank" rel="noreferrer">
@@ -497,9 +531,13 @@ export function GameEditor({ slug }: { slug: string }) {
       </header>
     )}
     {!narrow && <CatchUpNotice />}
-    <div className={narrow ? `editor narrow show-${view}` : visual ? `editor visual${commentsOpen ? ' commenting' : ''}` : 'editor'} style={splitOf(visual ? pageShare : split)}>
+    <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ game: slug }} name={plainTitle} comments={comments.openCount} ready={readyForClaude} />
+    <div className={`editor${narrow ? ` narrow show-${view}` : visual ? ` visual${commentsOpen ? ' commenting' : ''}` : ''}${isLocked ? ' locked' : ''}`} style={splitOf(visual ? pageShare : split)}>
       {confirmDialog}
-      {metNotice}
+      <div className="editor-notices">
+        {metNotice}
+        <ClaudeBar on={claude} isAsking={claudeStep === 'ask'} />
+      </div>
       {narrow ? (
         // On a phone the panel's own bar is hidden while editing (App.tsx), and this bar
         // takes its place: the menu, then the two tabs, always in reach.
@@ -581,14 +619,15 @@ export function GameEditor({ slug }: { slug: string }) {
                 spelling={look.spelling}
                 sections={sections}
                 css={`${shadowCss}${validHighlight(fields.highlight) ? `\n.long-form { --color-highlight: ${validHighlight(fields.highlight)}; }` : ''}`}
-                above={<GameHeader model={pageModel} slug={slug} phone={narrow} css={shadowCss} edit={{ title, description, spelling: look.spelling, onPick: pickHeaderPart }} />}
-                below={<GameFooter model={pageModel} css={shadowCss} onPick={pickHeaderPart} />}
+                above={<GameHeader model={pageModel} slug={slug} phone={narrow} css={shadowCss} edit={isLocked ? undefined : { title, description, spelling: look.spelling, onPick: pickHeaderPart }} />}
+                below={<GameFooter model={pageModel} css={shadowCss} onPick={isLocked ? undefined : pickHeaderPart} />}
                 onOpenCode={() => setView('write')}
+                isLocked={isLocked}
               />
             </Suspense>
           </>
         ) : (
-          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} look={look} notes={comments.editors} others={live.cursors} onCursor={live.onCursor} />
+          <BodyEditor slug={slug} value={body} onChange={setBodyValue} sections={sections} problems={problems} words={wordProblems} editor={editor} onPointer={onPointer} narrow={narrow} look={look} notes={comments.editors} others={live.cursors} onCursor={live.onCursor} isLocked={isLocked} />
         )}
       </div>
       {!narrow && !visual && <SplitDivider label="Between the text and the preview" value={split} onChange={setSplit} />}
@@ -687,6 +726,7 @@ export function GameEditor({ slug }: { slug: string }) {
             <LookFields look={look} onChange={setLook} code={!visual} />
           </div>
           <div className="menu-list">
+            {claudeButton}
             <button type="button" onClick={() => (setMenuOpen(false), setDetailsOpen(true))}>
               Game details
             </button>

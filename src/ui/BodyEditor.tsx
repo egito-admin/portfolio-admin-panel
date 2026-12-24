@@ -39,9 +39,11 @@ interface Props {
   /** Everyone else's cursors, by their places in `value`. */
   others: Cursor[];
   onCursor: () => void;
+  /** Claude is writing in it, so for now nobody else does. */
+  isLocked: boolean;
 }
 
-export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow, look, notes, others, onCursor }: Props) {
+export function BodyEditor({ slug, value, onChange, sections, problems, words, editor, onPointer, narrow, look, notes, others, onCursor, isLocked }: Props) {
   const [adding, setAdding] = useState<{ anchor: DOMRect; start: number; end: number } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const code = () => editor.current!;
@@ -117,47 +119,49 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
   return (
     <div className="body-editor">
       <div className="toolbar" role="toolbar" aria-label="Write-up formatting">
-        <button type="button" title="Bold (Ctrl+B)" onClick={() => wrap('**', 'bold text')}>
-          <b>B</b>
-        </button>
-        <button type="button" title="Italic (Ctrl+I)" onClick={() => wrap('*', 'italic text')}>
-          <i>I</i>
-        </button>
-        <button type="button" title="Heading" onClick={() => prefixLines('### ')}>
-          H
-        </button>
-        <button type="button" title="Bullet list (shown with gamepad bullets)" onClick={() => prefixLines('- ')}>
-          • List
-        </button>
-        <button type="button" title="Link" onClick={link}>
-          Link
-        </button>
-        <span className="toolbar-gap" />
-        <select
-          aria-label="Add a section"
-          value=""
-          title="Puts the selected text in a section. With nothing selected, adds an empty one."
-          onChange={(event) => {
-            if (event.target.value) addBlock(workTag(event.target.value), code().selection());
-          }}
-        >
-          <option value="">+ Section…</option>
-          {sections.map((section) => (
-            <option key={section.id} value={section.id}>
-              {section.label}
-            </option>
-          ))}
-        </select>
-        <button
-          ref={addButton}
-          type="button"
-          className={adding ? 'on' : ''}
-          title="Adds a picture or clip. Selected text becomes the text beside it."
-          onClick={() => setAdding({ anchor: addButton.current!.getBoundingClientRect(), ...code().selection() })}
-        >
-          + Picture or clip
-        </button>
-        <span className="toolbar-gap" />
+        <fieldset className="unboxed" disabled={isLocked}>
+          <button type="button" title="Bold (Ctrl+B)" onClick={() => wrap('**', 'bold text')}>
+            <b>B</b>
+          </button>
+          <button type="button" title="Italic (Ctrl+I)" onClick={() => wrap('*', 'italic text')}>
+            <i>I</i>
+          </button>
+          <button type="button" title="Heading" onClick={() => prefixLines('### ')}>
+            H
+          </button>
+          <button type="button" title="Bullet list (shown with gamepad bullets)" onClick={() => prefixLines('- ')}>
+            • List
+          </button>
+          <button type="button" title="Link" onClick={link}>
+            Link
+          </button>
+          <span className="toolbar-gap" />
+          <select
+            aria-label="Add a section"
+            value=""
+            title="Puts the selected text in a section. With nothing selected, adds an empty one."
+            onChange={(event) => {
+              if (event.target.value) addBlock(workTag(event.target.value), code().selection());
+            }}
+          >
+            <option value="">+ Section…</option>
+            {sections.map((section) => (
+              <option key={section.id} value={section.id}>
+                {section.label}
+              </option>
+            ))}
+          </select>
+          <button
+            ref={addButton}
+            type="button"
+            className={adding ? 'on' : ''}
+            title="Adds a picture or clip. Selected text becomes the text beside it."
+            onClick={() => setAdding({ anchor: addButton.current!.getBoundingClientRect(), ...code().selection() })}
+          >
+            + Picture or clip
+          </button>
+          <span className="toolbar-gap" />
+        </fieldset>
         <span className="toolbar-group">
           <GoTo parts={() => outlineOf(value, (id) => sections.find((section) => section.id === id)?.label ?? id)} onPick={(part) => code().goTo(code().lineStart(part.line))} />
           <button type="button" title="Find and replace (Ctrl+F)" onClick={() => code().run(openSearchPanel)}>
@@ -169,7 +173,7 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
         </span>
       </div>
 
-      {adding && (
+      {adding && !isLocked && (
         <NewPicture
           slug={slug}
           anchor={adding.anchor}
@@ -190,6 +194,7 @@ export function BodyEditor({ slug, value, onChange, sections, problems, words, e
         problems={underlined}
         language={language}
         label="Write-up"
+        readOnly={isLocked}
         onCursor={onCursor}
         onPointer={(line, position) => {
           notes.pick(markAt(code().view()!, position)?.id ?? null);

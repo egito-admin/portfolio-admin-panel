@@ -19,6 +19,8 @@ export interface CvEdit {
   version: number;
   updatedBy: string | null;
   updatedAt: string;
+  /** Claude made the last ones, for that person. */
+  throughClaude?: boolean;
   readyAt: string | null;
   readyBy: string | null;
   reviewNote: string | null;
@@ -43,6 +45,7 @@ export async function loadEdits(): Promise<CvEdit[]> {
         version: row.version,
         updatedBy: row.updated_by,
         updatedAt: row.updated_at,
+        throughClaude: row.through_claude,
         readyAt: row.ready_at,
         readyBy: row.ready_by,
         reviewNote: row.review_note,

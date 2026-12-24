@@ -35,11 +35,13 @@ interface Props {
   onSelect: () => boolean;
   onOpenComment: (id: string) => void;
   readOnly: boolean;
+  /** Claude is writing in it, so for now nobody else does. */
+  isLocked: boolean;
   /** A layout has no projects or jobs to add. */
   isLayout: boolean;
 }
 
-export function CvText({ editor, value, onChange, live, problems, fixes, names, explain, look, onPointer, onComment, onSelect, onOpenComment, readOnly, isLayout }: Props) {
+export function CvText({ editor, value, onChange, live, problems, fixes, names, explain, look, onPointer, onComment, onSelect, onOpenComment, readOnly, isLocked, isLayout }: Props) {
   const code = () => editor.current!;
   const latest = useRef({ names, explain, onComment, onSelect, onOpenComment });
   latest.current = { names, explain, onComment, onSelect, onOpenComment };
@@ -91,7 +93,7 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
       {!readOnly && (
         <div className="toolbar" role="toolbar" aria-label="CV formatting">
           {!isLayout && (
-            <>
+            <fieldset className="unboxed" disabled={isLocked}>
               <button type="button" title="Bold (Ctrl+B)" onClick={bold}>
                 <b>B</b>
               </button>
@@ -117,7 +119,7 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
                 ))}
               </select>
               <span className="toolbar-gap" />
-            </>
+            </fieldset>
           )}
           {tools}
         </div>
@@ -136,7 +138,7 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
         language={extensions}
         live
         label="CV text"
-        readOnly={readOnly}
+        readOnly={readOnly || isLocked}
         keys={[{ key: 'Mod-Alt-m', run: () => (latest.current.onComment(), true) }, ...(readOnly ? [] : [{ key: 'Mod-b', run: bold }])]}
       />
       {problems.length > 0 && (
@@ -148,6 +150,7 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
               </button>{' '}
               {problem.message}
               {!readOnly &&
+                !isLocked &&
                 fixes.get(index)?.map((fix) => (
                   <button key={fix.label} type="button" className="cv-fix" onClick={() => code().replace(fix.from, fix.to, fix.insert)}>
                     {fix.label}

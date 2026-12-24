@@ -10,6 +10,7 @@ import { atLeast } from './content/paths.ts';
 import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
+import { ClaudePage } from './ui/ClaudePage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
 import { CvEditPage } from './ui/CvEditCard.tsx';
 import { ContextPage } from './ui/ContextPage.tsx';
@@ -28,6 +29,8 @@ import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from '
 import { cardRoute } from './content/cardRoute.ts';
 import { editOfCard } from './content/groups.ts';
 import { cvCompareRoute, cvHistoryRoute, cvRoute, historyRoute } from './content/history.ts';
+import { useClaudeNews } from './claude.ts';
+import { claudeRoute } from './content/claude.ts';
 import { usePresence } from './people.ts';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
@@ -139,6 +142,7 @@ function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
 function Shell() {
   const { role } = useAuth();
   usePresence();
+  useClaudeNews();
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
@@ -149,6 +153,7 @@ function Shell() {
   const history = useHistory();
   const card = cardRoute(hash);
   const edits = card && editOfCard(card.id);
+  const claude = claudeRoute(hash);
   // The Site page opened at one of its parts, from a card's Edit button.
   const siteFocus = /^\/site(?:\?([a-zA-Z]+))?$/.exec(hash);
   // The Games page opened at the New game form or the Hero toggles, from the mock.
@@ -160,6 +165,7 @@ function Shell() {
   else if (game) page = <GameEditor key={game} slug={game} />;
   else if (cv) page = <CvEditor {...cv} />;
   else if (compared) page = <CvComparePage key={hash} {...compared} />;
+  else if (claude) page = <ClaudePage key={claude} id={claude} />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
   else if (hash === '/context' && atLeast(role, 'admin')) page = <ContextPage />;

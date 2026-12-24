@@ -12,6 +12,7 @@ import { ApiError, type Member } from '../api.ts';
 import { usePeople } from '../people.ts';
 import { useAuth } from '../auth.tsx';
 import { editPath } from '../content/cardRoute.ts';
+import { askerOf } from '../content/claude.ts';
 import { gameOfCard, isDeletion, strandedBy } from '../content/discard.ts';
 import { editOfCard, type Group } from '../content/groups.ts';
 import { pageTitle } from '../content/mdx.ts';
@@ -31,7 +32,11 @@ export function useMembers() {
     const byId = new Map(members.map((member) => [member.userId, member]));
     return {
       roles: new Map(members.map((member) => [member.userId, member.role])),
-      who: (id: string | null) => (id ? nameOf(byId.get(id)) : 'someone'),
+      who: (id: string | null) => {
+        const asker = askerOf(id);
+        const named = (user: string | null) => (user ? nameOf(byId.get(user)) : 'someone');
+        return asker === undefined ? named(id) : asker === null ? 'Claude' : `Claude, for ${named(asker)}`;
+      },
     };
   }, [members]);
 }

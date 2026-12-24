@@ -7,6 +7,7 @@
  * It has nothing of React in it. The workspace shows what `changes` and `branch` say.
  */
 import type { Change, ChangeKind } from './api.ts';
+import { saverOf } from './content/claude.ts';
 import { mergeFile } from './content/merge.ts';
 
 export interface ChangeStore {
@@ -306,7 +307,7 @@ export class SavedChanges {
       }
       if (base === undefined) return this.giveUp(path, inUse(path));
       const merged = mergeFile(path, base, job.wanted, theirs);
-      if (theirs !== base) by = this.rows.get(path)?.updatedBy ?? null;
+      if (theirs !== base) by = saverOf(this.rows.get(path) ?? { updatedBy: null });
       for (const what of merged.both) both.add(what);
       job.wanted = merged.text;
       this.show(path, merged.text);

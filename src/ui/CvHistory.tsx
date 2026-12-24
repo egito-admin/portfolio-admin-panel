@@ -5,11 +5,13 @@
  * marked (CvCompare.tsx). A copy can also be compared with the CV it came from.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { claudeFor } from '../content/claude.ts';
 import { cvHistoryPath } from '../content/history.ts';
 import { ago, versionTime } from '../content/time.ts';
 import { labelVersion, loadVersions, openText, pastSource, type CvDocument, type CvVersion } from '../cv/api.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useConfirm } from './Confirm.tsx';
+import { useClaudeWorksOn } from './ClaudeBar.tsx';
 import { CvSides, PAIR_HINT, sideNow, type Side } from './CvCompare.tsx';
 import { CompareModes, HistoryMonths, HistoryPanel, HistoryText } from './History.tsx';
 
@@ -89,7 +91,7 @@ export function CvHistoryDrawer({ id, hash }: { id: string; hash: string }) {
                 <div className="history-row">
                   <span className="history-chevron" />
                   <a className="history-entry" href={`#${path}`}>
-                    <HistoryText date={item.date} current={item.id === versions[0]!.id} message={[item.label, item.approvedOn && approved(item.approvedOn)].filter(Boolean).join(' · ')} authors={[...new Set(item.authors)].map((author) => ({ name: nameOf(author), color: colorOf(author) }))} />
+                    <HistoryText date={item.date} current={item.id === versions[0]!.id} message={[item.label, item.approvedOn && approved(item.approvedOn)].filter(Boolean).join(' · ')} authors={[...new Set(item.authors)].map((author) => (item.throughClaude ? claudeFor(author) : author)).map((author) => ({ name: nameOf(author), color: colorOf(author) }))} />
                   </a>
                 </div>
               </li>
@@ -172,6 +174,7 @@ export function CvComparePage({ id, which }: { id: string; which: string }) {
 function RestoreBar({ cv, side }: { cv: CvDocument; side: Side }) {
   const [confirmDialog, confirm] = useConfirm();
   const [state, setState] = useState<'idle' | 'saving' | 'done' | string>('idle');
+  const isLocked = useClaudeWorksOn([{ documentId: cv.id }]);
   const restore = async () => {
     const yes = await confirm({
       title: 'Restore this version?',
@@ -191,7 +194,7 @@ function RestoreBar({ cv, side }: { cv: CvDocument; side: Side }) {
     <div className="history-restore">
       {confirmDialog}
       {side.content !== cv.content ? (
-        <button type="button" className="small" disabled={state === 'saving'} onClick={restore}>
+        <button type="button" className="small" disabled={state === 'saving' || isLocked} title={isLocked ? "Claude is writing in this CV. You can restore it once it's done." : undefined} onClick={restore}>
           {state === 'saving' ? 'Restoring…' : 'Restore this version'}
         </button>
       ) : (

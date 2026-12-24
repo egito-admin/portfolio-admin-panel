@@ -8,9 +8,10 @@ import { enter } from './channel.ts';
 
 /**
  * notes: a game's comments. people: who has a role or asks for one. words: the lists of words
- * to avoid. context: the career context. site: a commit to the draft, or a publish.
+ * to avoid. context: the career context. claude: what someone asked Claude to edit. site: a
+ * commit to the draft, or a publish.
  */
-export type News = 'notes' | 'people' | 'words' | 'context' | 'site';
+export type News = 'notes' | 'people' | 'words' | 'context' | 'claude' | 'site';
 
 /** How often to read while the channel is down, and nothing tells about changes. */
 const ASK = 30_000;

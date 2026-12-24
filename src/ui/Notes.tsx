@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { NOTE_COLORS, paintOf } from '../content/colors.ts';
 import { ago } from '../content/time.ts';
-import type { Note, notesIn, Written } from '../notes.ts';
+import { writerOf, type Note, type notesIn, type Written } from '../notes.ts';
 import { Person } from './Person.tsx';
 import { Swatches } from './Swatches.tsx';
 
@@ -139,10 +139,10 @@ export function Notes({ thing, me, nameOf, colorOf, state, changes, onAnswer, dr
     );
 
   const message = (note: Note, about?: ReactNode): ReactNode => (
-    <div className="thread-note" style={{ borderColor: colorOf(note.author), background: paintOf(note.color) }}>
+    <div className="thread-note" style={{ borderColor: colorOf(writerOf(note)), background: paintOf(note.color) }}>
       <header>
-        <Person user={note.author} />
-        <strong>{nameOf(note.author)}</strong>
+        <Person user={writerOf(note)} />
+        <strong>{nameOf(writerOf(note))}</strong>
         <small>
           {ago(note.createdAt)}
           {note.edited && ', edited'}
@@ -184,7 +184,7 @@ export function Notes({ thing, me, nameOf, colorOf, state, changes, onAnswer, dr
             note,
             <>
               {note.quote !== null && (
-                <button type="button" className="quote" style={{ borderColor: colorOf(note.author) }} title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
+                <button type="button" className="quote" style={{ borderColor: colorOf(writerOf(note)) }} title="Show it in the text" disabled={note.done} onClick={() => setGone(onShow(note.id) ? null : note.id)}>
                   {note.quote}
                 </button>
               )}

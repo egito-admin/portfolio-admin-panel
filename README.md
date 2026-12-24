@@ -111,6 +111,37 @@ through a connector, set up in
 [egito-backend](https://github.com/Roger-Egito/egito-backend)'s README. Someone who adds it to
 their Claude account lands here to allow it (`src/ui/ConnectPage.tsx`).
 
+## Edit with Claude
+
+The CV and game editors have a button that asks Claude for a change, for the Owner and Admins
+(`src/ui/ClaudeButton.tsx`). It's written in a box over the page, so the text and the preview stay
+in use behind it. The box is dragged by its header and resized from its edges, and this browser
+keeps where it was left (`src/ui/useFloating.tsx`). It saves the request in the database, and the
+person sends Claude, in their own account, a message that only has the request's id. The panel
+never runs Claude by itself: nothing starts until that person sends the message.
+
+- **Connecting:** someone who hasn't connected yet gets "Connect Claude" there instead, which
+  opens Claude's own form filled in. It needs `CLAUDE_CLIENT_ID` in `src/config.ts`. The account
+  menu connects and disconnects it too.
+- **Where it opens:** the box copies the message, or opens it in the desktop app or on claude.ai.
+  Which of the two is a choice kept with the person's account (`portfolio_members.claude_app`).
+  Phones get claude.ai, since no link opens a chat in the phone app.
+- **Attachments:** images and text files go in the request itself, and Claude opens each through the
+  connector. An image is made smaller to fit in one answer (`src/attachments.ts`). A link can only
+  fill in Claude's message, so a PDF, the model and the effort are picked in Claude, before sending.
+- **While it works:** the text is locked for everyone, from when Claude opens the request until it
+  finishes, someone presses Stop, or it's silent for 5 minutes. It can still be read and copied.
+  Claude saves each piece straight to the database, so the open editor shows it like anyone else's
+  edit, with Claude's cursor. A notice says who asked and for what, and has Stop
+  (`src/ui/ClaudeBar.tsx`).
+- **After:** its edits wait under Editing on the Changes page like any other. `#/claude/<id>`
+  compares the text with and without what Claude changed, and undoes only that, keeping what
+  people wrote (`withoutClaude` in `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).
+
+Commits name the person Claude worked for. Claude is never an author of one, or named in it.
+
+What Claude may do is held by the database and the `career` function in egito-backend.
+
 ## The CV library
 
 Every CV is a [Typst](https://typst.app) text in the database, with a shared layout it

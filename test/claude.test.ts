@@ -1,0 +1,116 @@
+/** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
+import { describe, expect, test } from 'vitest';
+import { readAttachment } from '../src/attachments.ts';
+import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, saverOf, SILENT, standingOf, toShow, UNSENT, withoutClaude, type ClaudeRequest } from '../src/content/claude.ts';
+
+const NOW = Date.parse('2026-12-24T12:00:00Z');
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+const ID = '83bb5852-384d-4c64-92cf-696283d83998';
+const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
+  id: ID, documentId: null, game: 'snake', instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
+  startedAt: null, heardAt: null, finishedAt: null, summary: null, saves: 0, stoppedAt: null, ...change,
+});
+
+describe('who made an edit', () => {
+  test("Claude's edits go by whoever asked, and are never mistaken for them", () => {
+    expect(askerOf(claudeFor('ana'))).toBe('ana');
+    expect(askerOf(claudeFor(null))).toBeNull();
+    expect(askerOf('ana')).toBeUndefined();
+    expect(askerOf(null)).toBeUndefined();
+    expect(saverOf({ updatedBy: 'ana', throughClaude: true })).toBe(claudeFor('ana'));
+    expect(saverOf({ updatedBy: 'ana', throughClaude: false })).toBe('ana');
+    expect(saverOf({ updatedBy: null })).toBeNull();
+  });
+});
+
+describe('where a request stands', () => {
+  test('from not sent to done', () => {
+    expect(standingOf(request(), NOW)).toBe('waiting');
+    expect(standingOf(request({ startedAt: ago(9e5), heardAt: ago(1000) }), NOW)).toBe('working');
+    expect(standingOf(request({ startedAt: ago(9e5), heardAt: ago(SILENT) }), NOW)).toBe('quiet');
+    expect(standingOf(request({ startedAt: ago(9e5), heardAt: ago(1000), finishedAt: ago(1000) }), NOW)).toBe('done');
+    expect(standingOf(request({ startedAt: ago(9e5), heardAt: ago(1000), stoppedAt: ago(1000) }), NOW)).toBe('stopped');
+  });
+
+  test('is shown over its own text only, and one not sent yet only to whoever asked', () => {
+    const shown = (change: Partial<ClaudeRequest>, me = 'ana') => toShow([request(change)], { game: 'snake' }, me, NOW).length === 1;
+    expect(shown({})).toBe(true);
+    expect(shown({}, 'bia')).toBe(false);
+    expect(shown({ askedAt: ago(UNSENT) })).toBe(false);
+    expect(shown({ startedAt: ago(1000), heardAt: ago(1000) }, 'bia')).toBe(true);
+    expect(shown({ startedAt: ago(9e5), heardAt: ago(9e5) })).toBe(false);
+    expect(shown({ startedAt: ago(9e5), heardAt: ago(9e5), saves: 1 }, 'bia')).toBe(true);
+    expect(toShow([request()], { game: 'other' }, 'ana', NOW)).toEqual([]);
+    expect(toShow([request()], { documentId: 'x' }, 'ana', NOW)).toEqual([]);
+  });
+});
+
+describe('the links', () => {
+  test('hold only the id and the name of the connector', () => {
+    expect(chatLink('desktop', ID)).toMatch(/^claude:\/\/claude\.ai\/new\?q=/);
+    const words = new URL(chatLink('web', ID)).searchParams.get('q')!;
+    expect(words).toContain(ID);
+    expect(words).toContain('Portfolio Context');
+    expect(Object.fromEntries(new URL(CONNECT_LINK).searchParams)).toEqual({ modal: 'add-custom-connector', connectorName: 'Portfolio Context', connectorUrl: 'https://afoxmfmhwgrfhogeyvbh.supabase.co/functions/v1/career' });
+  });
+
+  test('the comparison is found by its address', () => {
+    expect(claudeRoute(claudePath(ID))).toBe(ID);
+    expect(claudeRoute('/claude/')).toBeNull();
+    expect(claudeRoute('/changes')).toBeNull();
+  });
+});
+
+describe('a text without what Claude changed', () => {
+  const BEFORE = 'One.\n- Two\n- Three\n- Four\nFive.\n';
+  const AFTER = 'One.\n- Two, by Claude\n- Three, by Claude\n- Four\nFive.\n';
+  const run = [{ before: BEFORE, after: AFTER }];
+
+  test('is the one from before when nobody else touched it', () => {
+    expect(withoutClaude(AFTER, run)).toBe(BEFORE);
+    expect(withoutClaude(AFTER, [])).toBe(AFTER);
+  });
+
+  test('keeps what people wrote around it, also in the same line', () => {
+    expect(withoutClaude(AFTER.replace('One.', 'One, mine.').replace('- Four', '- Four\n- More'), run)).toBe('One, mine.\n- Two\n- Three\n- Four\n- More\nFive.\n');
+    expect(withoutClaude(AFTER.replace('- Two', '- My two'), run)).toBe('One.\n- My two\n- Three\n- Four\nFive.\n');
+  });
+
+  test('stays the same once it was undone, and undoing it again changes nothing', () => {
+    const undone = withoutClaude(AFTER, run);
+    expect(withoutClaude(undone, run)).toBe(undone);
+    const later = undone.replace('- Four', '- Four, mine').replace('- Three', '- Three, mine');
+    expect(withoutClaude(later, run)).toBe(later);
+  });
+
+  test("leaves the pieces someone changed since, and takes out Claude's others", () => {
+    expect(withoutClaude(AFTER.replace('Two, by Claude', 'Two, by Clara'), run)).toBe('One.\n- Two, by Clara\n- Three\n- Four\nFive.\n');
+  });
+
+  test('puts back what Claude deleted, once', () => {
+    const deleted = [{ before: BEFORE, after: BEFORE.replace('- Three\n', '') }];
+    expect(withoutClaude(deleted[0]!.after, deleted)).toBe(BEFORE);
+    expect(withoutClaude(BEFORE, deleted)).toBe(BEFORE);
+  });
+
+  test("takes out Claude's edits from before and after someone else's", () => {
+    const first = AFTER;
+    const mine = first.replace('Five.', 'Five, mine.');
+    const second = mine.replace('- Two, by Claude', '- Two, by Claude again').replace('- Four', '- Four, by Claude');
+    const runs = [{ before: BEFORE, after: first }, { before: mine, after: second }];
+    expect(withoutClaude(second, runs)).toBe(BEFORE.replace('Five.', 'Five, mine.'));
+  });
+});
+
+describe('an attachment', () => {
+  test('goes as text when it is text, a drawing in an SVG included', async () => {
+    expect(await readAttachment(new File(['We make farm games. 🎮'], 'job.md'))).toEqual({ name: 'job.md', type: 'text/plain', content: 'We make farm games. 🎮' });
+    expect((await readAttachment(new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }))).type).toBe('text/plain');
+  });
+
+  test('says where to add what the connector cannot hold', async () => {
+    await expect(readAttachment(new File([new Uint8Array([37, 80, 68, 70, 0, 255])], 'cv.pdf', { type: 'application/pdf' }))).rejects.toThrow(/cv\.pdf can't go from here.*message in Claude/);
+    await expect(readAttachment(new File(['a'.repeat(120_001)], 'log.txt'))).rejects.toThrow(/too long/);
+    await expect(readAttachment(new File([' \n'], 'empty.txt'))).rejects.toThrow(/is empty/);
+  });
+});

@@ -10,9 +10,11 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import { createPortal } from 'react-dom';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
+import { atLeast } from '../content/paths.ts';
 import { usePeople } from '../people.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { Avatar } from './Avatar.tsx';
+import { ClaudeConnection, ConnectDialog } from './ClaudeButton.tsx';
 import { HistoryButton } from './History.tsx';
 import { IconDialog } from './IconDialog.tsx';
 import { navTabs } from './navTabs.ts';
@@ -70,6 +72,7 @@ export function AccountMenu() {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<DOMRect | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const people = usePeople();
   const member = people.find((item) => item.userId === session?.user.id);
   const email = session?.user.email ?? '';
@@ -105,11 +108,13 @@ export function AccountMenu() {
               </div>
             </>
           )}
+          {atLeast(role, 'admin') && <ClaudeConnection onConnect={() => (setOpen(null), setConnecting(true))} />}
           <button type="button" onClick={signOut}>
             Sign out
           </button>
         </Popover>
       )}
+      {connecting && <ConnectDialog onClose={() => setConnecting(false)} />}
       {choosing && member && <IconDialog user={member.userId} onClose={() => setChoosing(false)} />}
     </>
   );

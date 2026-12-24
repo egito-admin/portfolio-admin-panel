@@ -45,7 +45,7 @@ button:hover:not(:disabled), a.button:hover { border-color: var(--muted); }
 /* A link that looks like the buttons beside it. */
 a.button { display: inline-flex; gap: 0.4em; align-items: center; color: inherit; text-decoration: none; }
 a.button svg { width: 0.85em; height: 0.85em; color: var(--accent); }
-button:disabled { opacity: 0.4; cursor: default; }
+button:disabled, select:disabled { opacity: 0.4; cursor: default; }
 button.primary { border-color: var(--accent); background: var(--accent); color: #0b1a33; font-weight: 600; }
 button.danger { color: var(--danger); }
 button.danger-solid { border-color: var(--danger); background: var(--danger); color: #2a0000; font-weight: 600; }
@@ -116,14 +116,80 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .editor-topbar .editing { display: flex; flex: 0 1000 auto; flex-direction: column; min-width: 0; line-height: 1.2; }
 .editor-topbar .editing small { overflow: hidden; font-size: 0.75em; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.06em; }
 .editor-topbar .editing strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Smaller buttons on the way to a phone's layout, so all of them stay in the bar. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .editor-topbar { gap: 0.6rem; }
+  .editor-topbar .bar-end { gap: 0.35rem; }
+  .editor-topbar .bar-end > :is(button, a.button):not(.account-button) { padding: 0.35em 0.6em; font-size: 0.82em; white-space: nowrap; }
+  .editor-topbar .when-wide { display: none; }
+}
 .editor-main-area { padding: 0; }
 .editor:not(.narrow) { padding: 1rem 1.25rem; }
 .banner-warning { margin: 0; padding: 0.6rem 1.25rem; background: #3a3000; color: var(--warn); }
 /* The draft is still building (CatchUpNotice.tsx): news, not a problem, so it's blue. */
 .notice-bar { margin: 0; padding: 0.55rem 1.25rem; background: #142033; color: #cfe0ff; font-size: 0.92em; }
-/* Someone else's edits came into the text (GameEditor.tsx). On the screen wherever the writer is in the page. */
-.editor .met-notice { position: fixed; z-index: 25; bottom: 1rem; left: 50%; display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: max-content; max-width: min(44rem, calc(100vw - 2rem)); padding: 0.7rem 1rem; border: 1px solid #2f4a73; border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); transform: translateX(-50%); }
-:is(.met-notice, .compare-newer) button { flex: none; }
+/* Claude, wherever it's named (ClaudeIcon.tsx), and what it's doing to an open text (ClaudeBar.tsx). */
+.claude-icon { flex: none; width: 1.1em; height: 1.1em; }
+.avatar .claude-icon { width: 60%; height: 60%; }
+.claude-button { display: inline-flex; gap: 0.45em; align-items: center; white-space: nowrap; }
+.claude-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; background: #2b1c16; color: #f6d9cd; }
+.claude-bar > .claude-icon { width: 1.4rem; height: 1.4rem; }
+.claude-bar.working > .claude-icon { animation: claude-working 1.6s ease-in-out infinite; }
+@keyframes claude-working { 50% { opacity: 0.35; transform: scale(0.85); } }
+@media (prefers-reduced-motion: reduce) { .claude-bar.working > .claude-icon { animation: none; } }
+.claude-said { display: grid; flex: 1 1 15rem; min-width: 0; }
+.claude-said small { display: -webkit-box; overflow: hidden; color: #cfa796; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.compare > .claude-bar small { display: block; }
+/* The request to Claude (ClaudeButton.tsx), over the editor, which stays in use behind it. useFloating.tsx has its place and size. */
+.claude-box { position: fixed; z-index: 16; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); border: 1px solid #7a4632; border-radius: 12px; background: var(--panel); box-shadow: 0 8px 32px rgb(0 0 0 / 0.55); }
+.claude-box.sheet { right: 0; bottom: 0; left: 0; width: auto; max-height: 65dvh; border-radius: 14px 14px 0 0; }
+.claude-box.over { outline: 2px dashed #d97757; outline-offset: -6px; }
+.claude-box > header { display: flex; gap: 0.35rem; align-items: center; padding: 0.5rem 0.5rem 0.5rem 0.8rem; border-bottom: 1px solid var(--line); }
+.claude-box:not(.sheet) > header { cursor: move; touch-action: none; user-select: none; }
+.claude-box.folded > header { border-bottom: 0; }
+.claude-box > header strong { flex: 1; overflow: hidden; margin-left: 0.2rem; text-overflow: ellipsis; white-space: nowrap; }
+.claude-box > div { overflow: auto; padding: 0.7rem 0.8rem 0.8rem; }
+.claude-box.sheet > div { padding-bottom: calc(0.8rem + env(safe-area-inset-bottom)); }
+.claude-box form { display: flex; flex-direction: column; min-height: 100%; }
+.claude-box textarea { flex: 1 0 auto; width: 100%; min-height: 4rem; resize: none; }
+.grip { position: absolute; touch-action: none; }
+.grip:is(.n, .s) { right: 0; left: 0; height: 8px; cursor: ns-resize; }
+.grip:is(.e, .w) { top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+.grip:is(.ne, .nw, .se, .sw) { width: 16px; height: 16px; }
+.grip:is(.ne, .sw) { cursor: nesw-resize; }
+.grip:is(.nw, .se) { cursor: nwse-resize; }
+.grip:is(.n, .ne, .nw) { top: -4px; }
+.grip:is(.s, .se, .sw) { bottom: -4px; }
+.grip:is(.e, .ne, .se) { right: -4px; }
+.grip:is(.w, .nw, .sw) { left: -4px; }
+.claude-box p { margin: 0.5rem 0; }
+.claude-box p:last-child { margin-bottom: 0; }
+.claude-box .row { align-items: center; margin-top: 0.5rem; }
+.claude-foot { justify-content: space-between; }
+.claude-switch { margin-left: auto; }
+.claude-along small { color: var(--muted); }
+.claude-files { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
+.claude-files li { display: flex; gap: 0.35rem; align-items: center; min-width: 0; max-width: 100%; padding: 0.2rem 0.15rem 0.2rem 0.4rem; border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.85em; }
+.claude-files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The notices make room for it. */
+@media (min-width: 900px) {
+  body:has(.claude-box.at-right:not(.folded)) .editor-notices { left: 1rem; max-width: min(46rem, 50vw); transform: none; }
+  body:has(.claude-box.at-left:not(.folded)) .editor-notices { right: 1rem; left: auto; max-width: min(46rem, 50vw); transform: none; }
+}
+/* While Claude writes, the text can be read and copied but not changed. */
+.editor.locked :is(.code-editor, .visual-page) { border-color: #d97757; box-shadow: 0 0 0 1px #d97757; }
+.editor.locked .cm-content { caret-color: transparent; }
+/* Turns off everything in it at once, and leaves the layout alone. */
+.unboxed { display: contents; }
+.connect-steps { display: grid; gap: 0.8rem; padding-left: 1.3rem; }
+.connect-steps p { margin: 0 0 0.4rem; }
+.connect-steps code { overflow-wrap: anywhere; }
+/* What others did to the open text: their edits came in (GameEditor.tsx), or Claude is at work.
+   On the screen wherever the writer is in the page. */
+.editor-notices { position: fixed; z-index: 15; bottom: 1rem; left: 50%; display: grid; gap: 0.5rem; justify-items: center; width: max-content; max-width: min(46rem, calc(100vw - 1rem)); transform: translateX(-50%); }
+.editor-notices .notice-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 1rem; border: 1px solid #2f4a73; border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); }
+.editor-notices .claude-bar { gap: 0.5rem 0.8rem; border-color: #7a4632; }
+:is(.editor-notices, .compare-newer) button { flex: none; }
 .compare-newer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .editor.narrow .notice-bar { padding: 0.45rem 0.6rem; border-radius: var(--radius); }
 main { padding: 1.25rem; }
@@ -437,6 +503,9 @@ main { padding: 1.25rem; }
 
 .board-note { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.5rem 0 0; padding: 0.4rem 0.5rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 13%, transparent); font-size: 0.85em; overflow-wrap: anywhere; }
 .board-note .avatar { --size: 1.4rem; }
+.board-claude { display: flex; gap: 0.45rem; align-items: center; margin: 0.5rem 0 0; font-size: 0.85em; }
+.board-claude span { flex: 1; min-width: 0; }
+.board-claude a { flex: none; }
 
 .board-card-foot { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.55rem; color: var(--muted); font-size: 0.8em; }
 .board-card-foot .board-chip { margin-left: auto; }

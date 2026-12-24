@@ -7,6 +7,7 @@ import type { EditorView } from '@codemirror/view';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { pullCv, pushCv, type CvDocument } from './api.ts';
 import { enter, TAB, type Seat } from '../channel.ts';
+import { CLAUDE, claudeFor } from '../content/claude.ts';
 import { keepCursors, setCursor } from '../content/cursors.ts';
 import { peersOf } from '../ui/Peers.tsx';
 import { LiveText, type Announced } from './live.ts';
@@ -33,15 +34,21 @@ function finish(live: LiveText) {
 }
 const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 
-export function useLive({ cv, me, nameOf, colorOf, view, onNotes }: { cv: CvDocument; me: string | undefined; nameOf: (user: string | null) => string; colorOf: (user: string | null) => string; view: () => EditorView | null; onNotes: () => void }) {
+export function useLive({ cv, me, nameOf, colorOf, view, onNotes, withClaude }: { cv: CvDocument; me: string | undefined; nameOf: (user: string | null) => string; colorOf: (user: string | null) => string; view: () => EditorView | null; onNotes: () => void; /** Claude is at work on it, so where it edited last is shown. */ withClaude: boolean }) {
   const [live] = useState(() => new LiveText({ content: cv.content, version: cv.version, transport: { push: (...edit) => pushCv(cv.id, ...edit), pull: (base) => pullCv(cv.id, base) } }));
   const status = useSyncExternalStore(live.subscribe, live.status);
   const [text, setText] = useState(cv.content);
   const [tabs, setTabs] = useState<Map<string, string>>(new Map());
   const [up, setUp] = useState(true);
   const seat = useRef<Seat | null>(null);
-  const latest = useRef({ nameOf, colorOf, onNotes, view });
-  latest.current = { nameOf, colorOf, onNotes, view };
+  const latest = useRef({ nameOf, colorOf, onNotes, view, withClaude });
+  latest.current = { nameOf, colorOf, onNotes, view, withClaude };
+  /** Leaves only the cursors of whoever is here, which may be Claude. */
+  const keepThose = (peers: Map<string, string>) => latest.current.view()?.dispatch({ effects: keepCursors.of(new Set([...peers.keys(), ...(latest.current.withClaude ? [CLAUDE] : [])])) });
+  const keepNow = useRef(keepThose);
+  keepNow.current = keepThose;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => keepNow.current(tabs), [withClaude]);
 
   useEffect(() => {
     if (!me) return;
@@ -69,6 +76,7 @@ export function useLive({ cv, me, nameOf, colorOf, view, onNotes }: { cv: CvDocu
     };
     const later = () => void (timer ??= setTimeout(tellCursor, CURSOR));
     live.onCursor = later;
+    live.onClaude = (version, anchor, head) => show({ tab: CLAUDE, user: claudeFor(null), version, anchor, head });
 
     const here = enter(
       `cv:${cv.id}`,
@@ -81,7 +89,7 @@ export function useLive({ cv, me, nameOf, colorOf, view, onNotes }: { cv: CvDocu
         },
         onPeers: (peers) => {
           setTabs(peers);
-          latest.current.view()?.dispatch({ effects: keepCursors.of(new Set(peers.keys())) });
+          keepNow.current(peers);
           // Whoever just came hasn't heard where this cursor is.
           later();
         },
@@ -121,6 +129,7 @@ export function useLive({ cv, me, nameOf, colorOf, view, onNotes }: { cv: CvDocu
       stopWatching();
       here.leave();
       live.onCursor = () => {};
+      live.onClaude = () => {};
       finish(live);
     };
   }, [cv.id, me, live]);

@@ -70,6 +70,8 @@ export interface CvVersion {
   content: string;
   /** Everyone who edited in that session. */
   authors: string[];
+  /** Claude edited in it, for them. */
+  throughClaude: boolean;
   /** The layout it was drawn with, and that layout's version then. */
   layoutId: string | null;
   layoutVersion: number | null;
@@ -301,9 +303,9 @@ export async function sentSource(cv: CvDocument): Promise<Source> {
 // ── history and comments ────────────────────────────────────────────────────────────────
 
 export async function loadVersions(id: string): Promise<CvVersion[]> {
-  const { data, error } = await supabase.from('cv_versions').select('id, number, content, authors, layout_id, layout_version, saved_at, label, approved_on').eq('document_id', id).order('saved_at', { ascending: false });
+  const { data, error } = await supabase.from('cv_versions').select('id, number, content, authors, through_claude, layout_id, layout_version, saved_at, label, approved_on').eq('document_id', id).order('saved_at', { ascending: false });
   fail('Reading the history', error);
-  return (data ?? []).map((row) => ({ id: row.id, number: row.number, content: row.content, authors: row.authors, layoutId: row.layout_id, layoutVersion: row.layout_version, savedAt: row.saved_at, label: row.label, approvedOn: row.approved_on }));
+  return (data ?? []).map((row) => ({ id: row.id, number: row.number, content: row.content, authors: row.authors, throughClaude: row.through_claude, layoutId: row.layout_id, layoutVersion: row.layout_version, savedAt: row.saved_at, label: row.label, approvedOn: row.approved_on }));
 }
 
 export async function labelVersion(id: string, change: { label?: string; approvedOn?: string | null }): Promise<void> {

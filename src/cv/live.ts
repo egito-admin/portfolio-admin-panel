@@ -66,12 +66,16 @@ const TRIES = 60;
 
 /** The name the database gives an edit that only added or removed a file (cv_put_file). */
 const FILES = 'files';
+/** And the one it gives Claude's (claude_save). */
+const CLAUDE = 'claude';
 
 export class LiveText {
   /** For the one editor that shows this text, from its first moment. */
   readonly extension: Extension;
   /** Called when the cursor moved here, or the text around it did. */
   onCursor: () => void = () => {};
+  /** Called with what Claude just wrote, as a place in that version. */
+  onClaude: (version: number, from: number, to: number) => void = () => {};
 
   private host: Host;
   private readonly transport: Transport;
@@ -235,8 +239,14 @@ export class LiveText {
       this.seen.updates.splice(0, extra);
       this.seen.from += extra;
     }
+    const before = this.version;
     this.host.dispatch(receiveUpdates(this.host.state, updates));
     this.tell();
+    const last = updates.findLastIndex(({ changes, clientID }) => clientID === CLAUDE && !changes.empty);
+    if (last < 0) return;
+    let wrote = { from: 0, to: 0 };
+    updates[last]!.changes.iterChanges((_from, _to, from, to) => (wrote = { from, to }));
+    this.onClaude(before + last + 1, wrote.from, wrote.to);
   }
 
   /**

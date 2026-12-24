@@ -32,6 +32,8 @@ import { useLive } from '../cv/useLive.ts';
 import { useStored } from './useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
+import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
+import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
 import { activeLayouts, CvDetails } from './CvDetails.tsx';
 import { CvFiles } from './CvFiles.tsx';
 import { Peers, type Peer } from './Peers.tsx';
@@ -89,8 +91,13 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const page = useRef<CvPageHandle>(null);
   const code = useCallback(() => editor.current?.view() ?? null, []);
   const notes = useNotes(useCallback(() => loadNotes(cv.id), [cv.id]));
-  const doc = useLive({ cv, me, nameOf, colorOf, view: code, onNotes: notes.reload });
+  const claude = useClaudeOn({ documentId: cv.id });
+  const [claudeStep, setClaudeStep] = useState<ClaudeStep | null>(null);
+  const doc = useLive({ cv, me, nameOf, colorOf, view: code, onNotes: notes.reload, withClaude: claude.isWorking });
   const { live } = doc;
+  /** Claude is writing in it, so for now nobody else does. */
+  const isLocked = canEdit && claude.isWorking;
+  const lockedLabel = isLocked ? "Claude is writing in this CV. You can change it again once it's done." : undefined;
   useEffect(() => () => keep(cv.id, live.saved), [keep, cv.id, live]);
 
   // A layout is drawn with a CV that uses it, and a CV with its layout. One that was sent is
@@ -371,7 +378,8 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       )}
     </span>
   );
-  const peers = doc.peers.length > 0 && <Peers peers={doc.peers} onPick={goToPeer} />;
+  const here = [...doc.peers, ...claude.here];
+  const peers = here.length > 0 && <Peers peers={here} onPick={goToPeer} />;
   const open = (next: typeof form) => {
     setMenu(null);
     setForm(next);
@@ -420,10 +428,11 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       )}
       {!isLayout && canEdit && (
         <>
-          <button type="button" title="For a CV you already sent to a company: it writes down who got it, and keeps it exactly as they have it" onClick={() => open('sent')}>
+          <ClaudeButton isWorking={claude.isWorking} onOpen={(step) => (setMenu(null), setClaudeStep(step))} />
+          <button type="button" disabled={isLocked} title={lockedLabel ?? 'For a CV you already sent to a company: it writes down who got it, and keeps it exactly as they have it'} onClick={() => open('sent')}>
             Lock as sent
           </button>
-          <button type="button" className="primary" title="Makes its PDF and asks for it to replace one of the CVs people download from the portfolio" onClick={() => open('site')}>
+          <button type="button" className="primary" disabled={isLocked} title={lockedLabel ?? 'Makes its PDF and asks for it to replace one of the CVs people download from the portfolio'} onClick={() => open('site')}>
             Put on the site
           </button>
         </>
@@ -469,7 +478,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           <span className="cv-layout-choice">
             <label>
               Layout{' '}
-              <select value={cv.layoutId ?? ''} disabled={!canEdit} title={canEdit ? undefined : saveLabel} onChange={(event) => save(() => changeCv(cv.id, { layoutId: event.target.value }).then(reload))}>
+              <select value={cv.layoutId ?? ''} disabled={!canEdit || isLocked} title={canEdit ? lockedLabel : saveLabel} onChange={(event) => save(() => changeCv(cv.id, { layoutId: event.target.value }).then(reload))}>
                 {cv.layoutId === null && <option value="">None</option>}
                 {layouts.map((layout) => (
                   <option key={layout.id} value={layout.id}>
@@ -555,7 +564,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           </span>
         </header>
       )}
-      <div className={narrow ? `editor cv-editor narrow show-${view === 'text' ? 'write' : 'preview'}` : `editor cv-editor show-${show}-only`} style={splitOf(split)}>
+      <div className={narrow ? `editor cv-editor narrow show-${view === 'text' ? 'write' : 'preview'}${isLocked ? ' locked' : ''}` : `editor cv-editor show-${show}-only${isLocked ? ' locked' : ''}`} style={splitOf(split)}>
         {narrow && (
           <div className="editor-bar">
             <button type="button" className="menu-button" aria-label="Menu" aria-expanded={menu !== null} onClick={() => setMenu({ kind: 'all', anchor: null })}>
@@ -587,7 +596,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           </div>
         )}
         <div className="editor-main">
-          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} explain={{ define, styles }} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLayout={isLayout} />
+          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} explain={{ define, styles }} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLocked={isLocked} isLayout={isLayout} />
         </div>
         {!narrow && (
           <SplitDivider label="Between the text and the page" value={split} onChange={setSplit} />
@@ -610,7 +619,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
               id={cv.id}
               files={filesAt(own.files ?? [])}
               layout={!isLayout && layoutDoc && !cv.frozenAt ? { document: layoutDoc, files: filesAt(others.files ?? []) } : null}
-              canEdit={canEdit}
+              canEdit={canEdit && !isLocked}
               error={own.error ?? others.error}
               // The new version comes back like anyone's edit. Without the channel it has to be asked for.
               onChanged={() => Promise.all([own.reload(), live.pull().catch(() => {})])}
@@ -625,6 +634,9 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
         </aside>
       </div>
 
+      <div className="editor-notices">
+        <ClaudeBar on={claude} isAsking={claudeStep === 'ask'} />
+      </div>
       {away && createPortal(pageBox, away.document.body)}
       {menu && (
         <Popover title={{ all: cv.name, look: 'Editor settings', download: 'Download' }[menu.kind]} anchor={menu.anchor} sheet={narrow} onClose={() => setMenu(null)}>
@@ -649,6 +661,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           )}
         </Popover>
       )}
+      <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ documentId: cv.id }} name={cv.name} comments={notes.open} ready={() => live.flush().then(() => null)} />
       {form === 'details' && <CvDetails cv={cv} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'site' && source && <PutOnSite cv={cv} rules={rules} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}

@@ -20,11 +20,12 @@ import { useAuth } from '../auth.tsx';
 import { REPO } from '../config.ts';
 import { filesOf, firstPart, historyPath, inPart, rawUrl, versionSide, type Part } from '../content/history.ts';
 import { pageTitle } from '../content/mdx.ts';
-import { atLeast, pagePath, roleFor } from '../content/paths.ts';
+import { atLeast, gameOf, pagePath, roleFor } from '../content/paths.ts';
 import { ago, byMonth, versionTime } from '../content/time.ts';
 import { useNews } from '../news.ts';
 import { usePeople } from '../people.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
+import { useClaudeWorksOn } from './ClaudeBar.tsx';
 import { GameCompare, isSettingsView, SettingsCompare } from './Compare.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { MediaPair, TextDiff } from './DiffView.tsx';
@@ -485,6 +486,7 @@ function RestoreBar({ files, source, label }: { files: VersionFile[]; source: So
     return then !== undefined && ws.textOf(file.path) !== undefined && then !== ws.textOf(file.path) && atLeast(role, roleFor(file.path));
   });
   const pictures = files.length - text.length;
+  const isLocked = useClaudeWorksOn(files.flatMap(({ path }) => gameOf(path) ?? []).map((game) => ({ game })));
 
   const restore = async () => {
     const replaced = restorable.filter((file) => ws.changeOf(file.path)).length;
@@ -513,7 +515,7 @@ function RestoreBar({ files, source, label }: { files: VersionFile[]; source: So
     <div className="history-restore">
       {confirmDialog}
       {restorable.length > 0 ? (
-        <button type="button" className="small" disabled={state === 'saving'} onClick={restore}>
+        <button type="button" className="small" disabled={state === 'saving' || isLocked} title={isLocked ? "Claude is writing in this game. You can restore it once it's done." : undefined} onClick={restore}>
           {state === 'saving' ? 'Restoring…' : 'Restore this version'}
         </button>
       ) : (

@@ -19,6 +19,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
+import { saverOf } from '../content/claude.ts';
 import { changedMedia, orderChanges, outlineCss, settingsChanges, unshownChanges } from '../content/compare.ts';
 import { wordDiff } from '../content/diff.ts';
 import { headerModel } from '../content/gameHeader.ts';
@@ -165,7 +166,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
       <RefusalBox error={error} />
       {!isRead && (
         <p className="notice-bar compare-newer" role="status">
-          <span>{who(newest!.changes.reduce((last, change) => (change.updatedAt > last.updatedAt ? change : last)).updatedBy)} changed this while you were reading it. What you see is the version from before.</span>
+          <span>{who(saverOf(newest!.changes.reduce((last, change) => (change.updatedAt > last.updatedAt ? change : last))))} changed this while you were reading it. What you see is the version from before.</span>
           <button type="button" className="small" onClick={() => step(group.id, async () => setRead(newest))}>
             Show the new version
           </button>

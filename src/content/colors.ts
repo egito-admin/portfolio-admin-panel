@@ -15,6 +15,9 @@ export const PERSON_COLORS = [
 /** For someone who isn't a member of the panel anymore. */
 export const NOBODY_COLOR = '#8a8a8a';
 
+/** For what Claude does, for anyone. Nobody can pick it for themselves. */
+export const CLAUDE_COLOR = '#d97757';
+
 /** For a comment's background, by the name the database keeps: dark enough for the panel's text to be read on. */
 export const NOTE_COLORS = [
   { value: 'red', label: 'Red', paint: 'oklch(38% 0.1 22)' },

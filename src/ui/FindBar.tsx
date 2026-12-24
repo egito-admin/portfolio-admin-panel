@@ -9,9 +9,11 @@ interface Props {
   asked: { words: string; count: number };
   onShow: (place: Place) => void;
   onClose: () => void;
+  /** Nothing can be replaced for now. */
+  isLocked: boolean;
 }
 
-export function FindBar({ editor, asked, onShow, onClose }: Props) {
+export function FindBar({ editor, asked, onShow, onClose, isLocked }: Props) {
   const [words, setWords] = useState(asked.words);
   const [other, setOther] = useState('');
   const [matchCase, setMatchCase] = useState(false);
@@ -98,15 +100,17 @@ export function FindBar({ editor, asked, onShow, onClose }: Props) {
           ✕
         </button>
       </div>
-      <div>
-        <input aria-label="Replace with" placeholder="Replace with" value={other} onChange={(event) => setOther(event.target.value)} onKeyDown={keys(() => replace(places.slice(current, current + 1)))} />
-        <button type="button" disabled={!places.length} onClick={() => replace(places.slice(current, current + 1))}>
-          Replace
-        </button>
-        <button type="button" disabled={!places.length} onClick={() => replace(places)}>
-          Replace all
-        </button>
-      </div>
+      <fieldset className="unboxed" disabled={isLocked}>
+        <div>
+          <input aria-label="Replace with" placeholder="Replace with" value={other} onChange={(event) => setOther(event.target.value)} onKeyDown={keys(() => replace(places.slice(current, current + 1)))} />
+          <button type="button" disabled={!places.length} onClick={() => replace(places.slice(current, current + 1))}>
+            Replace
+          </button>
+          <button type="button" disabled={!places.length} onClick={() => replace(places)}>
+            Replace all
+          </button>
+        </div>
+      </fieldset>
     </div>
   );
 }

@@ -173,6 +173,8 @@ export interface Change {
   baseSha: string | null;
   updatedBy: string | null;
   updatedAt: string;
+  /** Claude saved it, for that person. */
+  throughClaude?: boolean;
   /** When it was marked ready for review, and by whom. Saving it again takes the mark off. */
   readyAt: string | null;
   readyBy: string | null;
@@ -188,7 +190,7 @@ export interface Change {
 }
 
 /** What a save answers. The text isn't in it: whoever saved has it, and people typing together save three times a second. */
-const SAVED = 'path, kind, base_sha, updated_by, updated_at, ready_at, ready_by, approved_at, approved_by, review_note, noted_by, noted_at, cv_id, cv_version, cv_layout_id, cv_layout_version';
+const SAVED = 'path, kind, base_sha, updated_by, updated_at, through_claude, ready_at, ready_by, approved_at, approved_by, review_note, noted_by, noted_at, cv_id, cv_version, cv_layout_id, cv_layout_version';
 const CHANGE = `${SAVED}, content` as const;
 const toChange = (row: Record<string, unknown>): Change => ({
   path: row.path as string,
@@ -197,6 +199,7 @@ const toChange = (row: Record<string, unknown>): Change => ({
   baseSha: row.base_sha as string | null,
   updatedBy: row.updated_by as string | null,
   updatedAt: row.updated_at as string,
+  throughClaude: row.through_claude as boolean,
   readyAt: row.ready_at as string | null,
   readyBy: row.ready_by as string | null,
   approvedAt: row.approved_at as string | null,

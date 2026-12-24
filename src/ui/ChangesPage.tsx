@@ -16,7 +16,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { commitChanges, draftStatus, publishDraft, type Change, type Member, type Status } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { cardPath } from '../content/cardRoute.ts';
-import { editCards, groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
+import { useRequests } from '../claude.ts';
+import { claudePath, isAbout, saverOf } from '../content/claude.ts';
+import { editCards, editOfCard, groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
 import { isHeavy, sizeLabel } from '../content/media.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { newlyListed } from '../content/cvs.ts';
@@ -28,6 +30,7 @@ import { companiesOf, type FoundWord } from '../content/avoid.ts';
 import { useNews } from '../news.ts';
 import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
+import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { useNarrow } from './useNarrow.ts';
@@ -308,7 +311,9 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
   const picking = canPublish(role) && column === 'approved';
   const readyBy = group.changes.find((change) => change.readyBy)?.readyBy ?? null;
   const approvedBy = group.changes.find((change) => change.approvedBy)?.approvedBy ?? null;
-  const saver = who(latest.updatedBy);
+  const saver = who(saverOf(latest));
+  const cv = editOfCard(group.id);
+  const claudes = useRequests().find((request) => request.saves > 0 && (cv ? isAbout(request, { documentId: cv }) : slug !== null && isAbout(request, { game: slug })));
   const heavy = group.changes.map(({ path }) => ({ path, size: uploadSizes.get(path) })).filter(isHeavy);
 
   return (
@@ -349,6 +354,16 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
           </p>
         )}
 
+        {claudes && (
+          <p className="board-claude">
+            <ClaudeIcon />
+            <span>Claude edited this, for {who(claudes.askedBy)}.</span>
+            <a className="button small" href={`#${claudePath(claudes.id)}`}>
+              See what changed
+            </a>
+          </p>
+        )}
+
         {namesOf(words, null) && <p className="board-callout bad">Private: {namesOf(words, null)}. It can't be published until that's taken out.</p>}
         {companiesOf(words).map((company) => (
           <p key={company} className="board-callout warn">
@@ -359,7 +374,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
 
         <footer className="board-card-foot">
           <span className="avatars">
-            <Person user={latest.updatedBy} note={`Saved by ${saver}, ${when(latest.updatedAt)}`} />
+            <Person user={saverOf(latest)} note={`Saved by ${saver}, ${when(latest.updatedAt)}`} />
             {column === 'review' && readyBy && <Person user={readyBy} note={`Marked ready by ${who(readyBy)}`} tone="ready" />}
             {column === 'approved' && approvedBy && <Person user={approvedBy} note={`Approved by ${who(approvedBy)}`} tone="approved" />}
           </span>

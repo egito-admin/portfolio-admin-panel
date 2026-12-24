@@ -3,6 +3,7 @@
  * it says now. It stays as it was opened while someone edits on, and only that can be approved.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { saverOf } from '../content/claude.ts';
 import { editCards } from '../content/groups.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { readEdits, type ReadEdits } from '../cv/edits.ts';
@@ -54,7 +55,7 @@ export function CvEditPage({ id }: { id: string }) {
       <RefusalBox error={error} />
       {read && edit.version > read.version && (
         <p className="notice-bar compare-newer" role="status">
-          <span>{who(edit.updatedBy)} changed this while you were reading it. What you see is the version from before.</span>
+          <span>{who(saverOf(edit))} changed this while you were reading it. What you see is the version from before.</span>
           <button type="button" className="small" onClick={() => step(group.id, load)}>
             Show the new version
           </button>

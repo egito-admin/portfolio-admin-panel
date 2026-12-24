@@ -1,7 +1,8 @@
 /**
  * Where Supabase sends someone who adds the career connector to their Claude account: they
  * sign in here and allow it, and go back to Claude. The database decides what the connection
- * reaches, which is only the career context (the context migration in egito-backend).
+ * reaches, which is only the career context and what that person asks Claude to edit from the panel
+ * (the context and Claude migrations in egito-backend).
  *
  * Supabase only knows the apps added in its dashboard. An app's name there is just text, so what
  * counts is where the access gets sent, and only Claude's own addresses can be allowed.
@@ -52,7 +53,7 @@ export function ConnectPage({ authorizationId }: { authorizationId: string }) {
   else if (!session) {
     body = (
       <>
-        <p>Sign in to connect Claude to the career context.</p>
+        <p>Sign in to connect Claude to the panel.</p>
         <GoogleButton />
         {signInError && <p className="error">{signInError}</p>}
       </>
@@ -60,11 +61,14 @@ export function ConnectPage({ authorizationId }: { authorizationId: string }) {
   } else if (error) body = <p className="error">{error}. Go back to Claude and connect again.</p>;
   else if (sendsTo === null) body = <p>Checking the request…</p>;
   else if (!isClaude(sendsTo)) body = <p className="error">This request would send your access to {sendsTo}, which isn't Claude. Close this page.</p>;
-  else if (!atLeast(role, 'admin')) body = <p>You're signed in as {session.user.email}, and only the Owner and Admins can read the career context.</p>;
+  else if (!atLeast(role, 'admin')) body = <p>You're signed in as {session.user.email}, and only the Owner and Admins can connect Claude.</p>;
   else {
     body = (
       <>
-        <p>Claude will be able to read the career context and propose changes to it, as {session.user.email}. It can't approve changes or reach anything else here.</p>
+        <p>
+          Claude will be able to read the career context and propose changes to it, as {session.user.email}. When you press Edit with Claude on a CV or a game, it can also edit that one, and its edits wait on the Changes page like yours.
+        </p>
+        <p>It can't approve or publish anything, or reach anything else here.</p>
         <div className="row">
           <button type="button" className="primary" disabled={busy} onClick={() => answer(true)}>
             Allow

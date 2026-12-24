@@ -57,6 +57,8 @@ interface Workspace {
   textOf: (path: string) => string | undefined;
   /** The file's text on the branch, before any saved change: undefined when it isn't there. */
   branchText: (path: string) => string | undefined;
+  /** A text file as the draft branch has it, with its SHA. */
+  branchFile: (path: string) => { content: string; sha: string } | undefined;
   /** True when the path exists, as a file on the branch or a saved upload, and isn't deleted. */
   exists: (path: string) => boolean;
   changeOf: (path: string) => Change | undefined;
@@ -398,6 +400,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const branch = useMemo<Source>(() => ({ textOf: (path) => files.get(path)?.content, urlOf: async (path) => branchUrlOf(path) }), [files, branchUrlOf]);
 
   const branchText = useCallback((path: string) => files.get(path)?.content, [files]);
+  const branchFile = useCallback((path: string) => files.get(path), [files]);
 
   const saveOrder = useCallback(async (list: string[]) => void (await saveText(ORDER_PATH, `${JSON.stringify(list, null, 2)}\n`)), [saveText]);
   const saveTags = useCallback(async (next: Tags) => void (await saveText(TAGS_PATH, writeTags(next))), [saveText]);
@@ -471,8 +474,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
-    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
+    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

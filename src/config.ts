@@ -6,6 +6,12 @@
 export const SUPABASE_URL = 'https://afoxmfmhwgrfhogeyvbh.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_yc_P_DGrjXtPmz3pmp1-fQ_2n6e9stN';
 
+/** The connector people add to their Claude account: the career function in egito-backend. */
+export const CONNECTOR_NAME = 'Portfolio Context';
+export const CONNECTOR_URL = `${SUPABASE_URL}/functions/v1/career`;
+/** The app Supabase knows Claude as (Authentication, OAuth Apps in its dashboard). Public, like every ID here: it has no secret. */
+export const CLAUDE_CLIENT_ID = 'c4bb061e-3bd6-4308-9d10-facaf36dfaeb';
+
 /** The Google client people sign in with, the same one Supabase checks their tokens against. */
 export const GOOGLE_SIGN_IN_CLIENT_ID = '668394338828-06jf37run57oo7sqepbqu01ttp1kkb91.apps.googleusercontent.com';
 

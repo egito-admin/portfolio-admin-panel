@@ -10,6 +10,7 @@
 import { ChangeSet } from '@codemirror/state';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { enter, TAB, type Seat } from '../channel.ts';
+import { CLAUDE, claudeFor } from '../content/claude.ts';
 import type { Cursor } from '../content/cursors.ts';
 import { editsBetween } from '../content/diff.ts';
 import { splitBody, splitMdx } from '../content/mdx.ts';
@@ -48,10 +49,12 @@ interface Options {
   isVisual: boolean;
   /** Where this person's cursor is in `body`, or null when it isn't in the write-up. */
   caret: () => Caret | null;
+  /** Claude is at work on it, so where it edited last is shown. */
+  withClaude: boolean;
 }
 
-export function usePostLive({ slug, body, text, isVisual, caret }: Options) {
-  const { sharedOf, readAgain } = useWorkspace();
+export function usePostLive({ slug, body, text, isVisual, caret, withClaude }: Options) {
+  const { sharedOf, changeOf, readAgain } = useWorkspace();
   const who = useWho();
   const path = pagePath(slug);
   const shared = sharedOf(path);
@@ -72,6 +75,20 @@ export function usePostLive({ slug, body, text, isVisual, caret }: Options) {
   useLayoutEffect(() => {
     isIn.current = false;
   }, [slug, isVisual]);
+
+  /** The write-up in the last version that came. */
+  const came = useRef({ slug, body: sharedBody, version: shared.version });
+  const isClaudes = changeOf(path)?.throughClaude === true;
+  useLayoutEffect(() => {
+    const before = came.current;
+    came.current = { slug, body: sharedBody, version: shared.version };
+    if (!isClaudes || before.slug !== slug || before.version === shared.version) return;
+    const wrote = editsBetween(before.body, sharedBody).at(-1);
+    if (!wrote) return;
+    // The last edit's end is as far from the text's end as it was before.
+    const head = sharedBody.length - (before.body.length - wrote.to);
+    early.current.set(CLAUDE, { tab: CLAUDE, user: claudeFor(null), version: shared.version, anchor: head - wrote.insert.length, head });
+  }, [slug, sharedBody, shared.version, isClaudes]);
 
   /** Moves the cursors shown along with the text, and shows the ones whose version is here. */
   const settle = () => {
@@ -113,8 +130,8 @@ export function usePostLive({ slug, body, text, isVisual, caret }: Options) {
         onUp: () => void readAgain(path).catch(() => {}),
         onPeers: (peers) => {
           setTabs(new Map(peers));
-          for (const tab of early.current.keys()) if (!peers.has(tab)) early.current.delete(tab);
-          setPlaced((before) => before.filter(({ tab }) => peers.has(tab)));
+          for (const tab of early.current.keys()) if (!peers.has(tab) && tab !== CLAUDE) early.current.delete(tab);
+          setPlaced((before) => before.filter(({ tab }) => peers.has(tab) || tab === CLAUDE));
         },
         onMessage: (event, payload) => {
           if (event !== 'cursor') return;
@@ -147,11 +164,12 @@ export function usePostLive({ slug, body, text, isVisual, caret }: Options) {
   const { nameOf, colorOf } = who;
   const peers = useMemo(() => peersOf(tabs, { me, nameOf, colorOf }), [tabs, me, nameOf, colorOf]);
   const cursors = useMemo(
-    () => placed.flatMap(({ tab, anchor, head, move }): Cursor[] => {
+    () => placed.flatMap(({ tab, user, anchor, head, move }): Cursor[] => {
+      if (tab === CLAUDE) return withClaude ? [{ tab, name: nameOf(user), color: colorOf(user), anchor, head, move }] : [];
       const peer = peers.find((item) => item.tab === tab);
       return peer ? [{ tab, name: peer.name, color: peer.color, anchor, head, move }] : [];
     }),
-    [placed, peers],
+    [placed, peers, withClaude, nameOf, colorOf],
   );
   /** Tells the others that the cursor moved. */
   const onCursor = useCallback(() => {

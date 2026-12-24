@@ -12,10 +12,10 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
-import { EditorSelection, EditorState, Transaction, type Extension } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, lineNumbers, type Command, type KeyBinding } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Problem } from '../content/body.ts';
 import { editsBetween } from '../content/diff.ts';
 
@@ -52,6 +52,7 @@ interface Props {
   /** The language, its colors and helpers, and how the text looks (textLook.tsx). */
   language: Extension;
   label: string;
+  /** The text can be read, selected and copied. It still takes in what changes it from outside. */
   readOnly?: boolean;
   /**
    * The text also changes from inside, by what others type (cv/live.ts), so `value` is only
@@ -105,6 +106,7 @@ const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
 export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor, keys = NO_KEYS, language, label, readOnly = false, live = false }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const [lock] = useState(() => new Compartment());
   // The latest callbacks, read by the editor's listeners, which are set up once.
   const latest = useRef({ onChange, onPointer, onCursor });
   latest.current = { onChange, onPointer, onCursor };
@@ -119,7 +121,7 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor
           history(),
           drawSelection(),
           language,
-          EditorState.readOnly.of(readOnly),
+          lock.of(EditorState.readOnly.of(readOnly)),
           theme,
           keymap.of([...keys, ...defaultKeymap, ...historyKeymap]),
           EditorView.contentAttributes.of({ 'aria-label': label, autocapitalize: 'sentences' }),
@@ -142,6 +144,8 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor
     // The editor is made once. Later values come in through the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => view.current?.dispatch({ effects: lock.reconfigure(EditorState.readOnly.of(readOnly)) }), [lock, readOnly]);
 
   const setText = (next: string, undoable = true) => {
     const editor = view.current;
@@ -168,11 +172,14 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor
     },
     replace: (from, to, insert, select) => {
       const editor = view.current!;
+      if (editor.state.readOnly) return;
       const [start, end] = select ?? [insert.length, insert.length];
       editor.dispatch({ changes: { from, to, insert }, selection: EditorSelection.range(from + start, from + end), scrollIntoView: true, userEvent: 'input' });
       editor.focus();
     },
-    setText: (next) => setText(next),
+    setText: (next) => {
+      if (!view.current?.state.readOnly) setText(next);
+    },
     goTo: (position) => {
       const editor = view.current!;
       const at = Math.min(position, editor.state.doc.length);

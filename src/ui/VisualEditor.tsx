@@ -233,8 +233,8 @@ const EDITING_CSS = `
 ${prosemirrorCss}
 .writeup { max-width: 856px; margin: 0 auto; padding: 0 20px; }
 .ProseMirror { outline: none; min-height: 8rem; }
-.ProseMirror .media-block figure, .ProseMirror .work summary { cursor: pointer; }
-.ProseMirror .media-block figure:hover, .ProseMirror .work summary:hover { outline: 2px dashed rgb(120 169 255 / 0.6); outline-offset: 4px; border-radius: 4px; }
+.ProseMirror[contenteditable=true] :is(.media-block figure, .work summary) { cursor: pointer; }
+.ProseMirror[contenteditable=true] :is(.media-block figure, .work summary):hover { outline: 2px dashed rgb(120 169 255 / 0.6); outline-offset: 4px; border-radius: 4px; }
 .ProseMirror .missing { display: grid; place-items: center; aspect-ratio: 16 / 9; padding: 1rem; border: 2px dashed var(--color-border); color: var(--color-muted); text-align: center; }
 .ProseMirror .media-block .text:empty::before, .ProseMirror .work-body:empty::before { content: "Type here"; color: var(--color-muted); }
 .ProseMirror .visual-raw { white-space: pre-wrap; font: 0.85rem/1.4 ui-monospace, monospace; padding: 0.4rem 0.6rem; border-left: 3px solid #f1c21b; opacity: 0.8; }
@@ -296,6 +296,8 @@ interface Props {
   below?: ReactNode;
   /** Takes the writer to the Code view, for a write-up the visual one can't read. */
   onOpenCode: () => void;
+  /** Claude is writing in it, so for now nobody else does. */
+  isLocked: boolean;
 }
 
 /** Brings a part of the write-up to the middle of the screen. */
@@ -304,7 +306,7 @@ function reveal(editor: Editor, pos: number, block: boolean) {
   (dom instanceof Element ? dom : dom?.parentElement)?.scrollIntoView({ block: 'center' });
 }
 
-export function VisualEditor({ ref, words, notes, others, onCursor, value, onChange, slug, narrow, spelling, sections, css, above, below, onOpenCode }: Props) {
+export function VisualEditor({ ref, words, notes, others, onCursor, value, onChange, slug, narrow, spelling, sections, css, above, below, onOpenCode, isLocked }: Props) {
   const { urlOf } = useWorkspace();
   const visual = useMemo(() => toVisual(value), [value]);
   /** The text this editor last wrote, to tell its own changes from ones made elsewhere (a revert, a restored version). */
@@ -333,7 +335,7 @@ export function VisualEditor({ ref, words, notes, others, onCursor, value, onCha
   host.current = {
     urlOf,
     label: (id) => sections.find((section) => section.id === id)?.label ?? id,
-    pick: (kind, pos) => setPicked({ kind, pos }),
+    pick: (kind, pos) => !isLocked && setPicked({ kind, pos }),
     askSection: () => {
       const current = editorRef.current;
       if (!current) return;
@@ -364,7 +366,7 @@ export function VisualEditor({ ref, words, notes, others, onCursor, value, onCha
   const editor = useEditor({
     extensions,
     content: visual?.doc ?? '',
-    editable: Boolean(visual),
+    editable: Boolean(visual) && !isLocked,
     // Its styles go in the shadow root with the site's, where the page's head can't reach.
     injectCSS: false,
     // The heading extension's own rules follow the file's levels (### for a heading), so
@@ -379,6 +381,10 @@ export function VisualEditor({ ref, words, notes, others, onCursor, value, onCha
     },
   });
   editorRef.current = editor;
+  const canType = Boolean(visual) && !isLocked;
+  useEffect(() => {
+    if (editor && mounted) editor.setEditable(canType, false);
+  }, [editor, mounted, canType]);
 
   // Text changed somewhere else, like another person's edits: only what differs goes in, so the
   // cursor stays where it was. It's no edit of this person's, so it isn't saved or undone as one.
@@ -463,8 +469,8 @@ export function VisualEditor({ ref, words, notes, others, onCursor, value, onCha
 
   return (
     <div className="visual-editor">
-      {editor && visual && <VisualToolbar editor={editor} slug={slug} narrow={narrow} plain={plain} onSection={() => host.current.askSection()} onFind={() => host.current.find()} onComment={() => host.current.comment()} sectionName={(id) => host.current.label(id)}>
-        {finding && <FindBar editor={editor} asked={finding} onShow={(place) => show(place)} onClose={() => (setFinding(null), editor.commands.focus(null, { scrollIntoView: false }))} />}
+      {editor && visual && <VisualToolbar isLocked={isLocked} editor={editor} slug={slug} narrow={narrow} plain={plain} onSection={() => host.current.askSection()} onFind={() => host.current.find()} onComment={() => host.current.comment()} sectionName={(id) => host.current.label(id)}>
+        {finding && <FindBar isLocked={isLocked} editor={editor} asked={finding} onShow={(place) => show(place)} onClose={() => (setFinding(null), editor.commands.focus(null, { scrollIntoView: false }))} />}
       </VisualToolbar>}
       <div className="visual-scroll">
         <div className="visual-page">
@@ -490,7 +496,7 @@ export function VisualEditor({ ref, words, notes, others, onCursor, value, onCha
           {below}
         </div>
       </div>
-      {editor && asking && (
+      {editor && asking && !isLocked && (
         <SectionPicker
           anchor={asking}
           narrow={narrow}
@@ -503,7 +509,7 @@ export function VisualEditor({ ref, words, notes, others, onCursor, value, onCha
           }}
         />
       )}
-      {editor && picked && <BlockSettings editor={editor} picked={picked} slug={slug} narrow={narrow} sections={sections} onComment={(place) => notes.start(aboutDoc(editor.state.doc, place))} onClose={() => setPicked(null)} />}
+      {editor && picked && !isLocked && <BlockSettings editor={editor} picked={picked} slug={slug} narrow={narrow} sections={sections} onComment={(place) => notes.start(aboutDoc(editor.state.doc, place))} onClose={() => setPicked(null)} />}
     </div>
   );
 }
@@ -551,11 +557,12 @@ interface ToolbarProps {
   onFind: () => void;
   onComment: () => void;
   sectionName: (id: string) => string;
+  isLocked: boolean;
   /** The search, while it's open. */
   children: ReactNode;
 }
 
-function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, onComment, sectionName, children }: ToolbarProps) {
+function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, onComment, sectionName, isLocked, children }: ToolbarProps) {
   const [adding, setAdding] = useState<DOMRect | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   // Re-render as the selection moves, so the buttons show what's under it.
@@ -582,32 +589,34 @@ function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, onComme
 
   return (
     <div className="toolbar visual-toolbar" role="toolbar" aria-label="Write-up formatting" inert={plain}>
-      {button(<b>B</b>, 'Bold (Ctrl+B). Shown in the highlight color.', editor.isActive('bold'), () => chain().toggleBold().run())}
-      {button(<i>I</i>, 'Italic (Ctrl+I)', editor.isActive('italic'), () => chain().toggleItalic().run())}
-      <select
-        aria-label="Text style"
-        value={styleAt(editor)}
-        title="Text style. Typing #, ## or ### and a space at the start of a line does the same."
-        onChange={(event) => {
-          const style = event.target.value;
-          if (style === 'p') chain().setParagraph().run();
-          else if (style === 'h1') onSection();
-          else chain().setHeading({ level: style === 'h2' ? 3 : 4 }).run();
-        }}
-      >
-        {STYLES.map((style) => (
-          <option key={style.id} value={style.id}>
-            {style.label} ({style.keys})
-          </option>
-        ))}
-      </select>
-      {button('• List', 'Bullet list (shown with gamepad bullets)', editor.isActive('bulletList'), () => chain().toggleBulletList().run())}
-      {button('Link', editor.isActive('link') ? 'Remove the link' : 'Link', editor.isActive('link'), link)}
-      <span className="toolbar-gap" />
-      <button ref={addButton} type="button" className={adding ? 'on' : ''} title="Adds a picture or clip after the paragraph you're in" onClick={() => setAdding(addButton.current!.getBoundingClientRect())}>
-        + Picture or clip
-      </button>
-      <span className="toolbar-gap" />
+      <fieldset className="unboxed" disabled={isLocked}>
+        {button(<b>B</b>, 'Bold (Ctrl+B). Shown in the highlight color.', editor.isActive('bold'), () => chain().toggleBold().run())}
+        {button(<i>I</i>, 'Italic (Ctrl+I)', editor.isActive('italic'), () => chain().toggleItalic().run())}
+        <select
+          aria-label="Text style"
+          value={styleAt(editor)}
+          title="Text style. Typing #, ## or ### and a space at the start of a line does the same."
+          onChange={(event) => {
+            const style = event.target.value;
+            if (style === 'p') chain().setParagraph().run();
+            else if (style === 'h1') onSection();
+            else chain().setHeading({ level: style === 'h2' ? 3 : 4 }).run();
+          }}
+        >
+          {STYLES.map((style) => (
+            <option key={style.id} value={style.id}>
+              {style.label} ({style.keys})
+            </option>
+          ))}
+        </select>
+        {button('• List', 'Bullet list (shown with gamepad bullets)', editor.isActive('bulletList'), () => chain().toggleBulletList().run())}
+        {button('Link', editor.isActive('link') ? 'Remove the link' : 'Link', editor.isActive('link'), link)}
+        <span className="toolbar-gap" />
+        <button ref={addButton} type="button" className={adding ? 'on' : ''} title="Adds a picture or clip after the paragraph you're in" onClick={() => setAdding(addButton.current!.getBoundingClientRect())}>
+          + Picture or clip
+        </button>
+        <span className="toolbar-gap" />
+      </fieldset>
       <span className="toolbar-group">
         <GoTo
           parts={() => partsOf(editor.state.doc, sectionName)}
@@ -625,7 +634,7 @@ function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, onComme
         </button>
       </span>
       {children}
-      {adding && (
+      {adding && !isLocked && (
         <NewPicture
           slug={slug}
           anchor={adding}

@@ -83,10 +83,10 @@ export const editOfCard = (card: string) => (card.startsWith('edit:') ? card.sli
  * that no file has, and they're never among what gets committed.
  */
 export const editCards = (edits: CvEdit[]): Group[] =>
-  edits.map(({ id, name, updatedBy, updatedAt, readyAt, readyBy, reviewNote, notedBy, notedAt }) => ({
+  edits.map(({ id, name, updatedBy, updatedAt, throughClaude, readyAt, readyBy, reviewNote, notedBy, notedAt }) => ({
     id: editCard(id),
     label: name,
-    changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, readyAt, readyBy, approvedAt: null, approvedBy: null, reviewNote, notedBy, notedAt }],
+    changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, throughClaude, readyAt, readyBy, approvedAt: null, approvedBy: null, reviewNote, notedBy, notedAt }],
   }));
 
 /** What a card is about, for its colored label. */

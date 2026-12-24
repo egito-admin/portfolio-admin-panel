@@ -2,7 +2,7 @@
  * What Claude did for one request, and each text it changed, before and after, with only its own
  * changes marked, whatever people wrote around them meanwhile.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { loadRequest, loadTexts } from '../claude.ts';
 import { claudeFor, claudePath, countActions, standingOf, undoClaude, type Action, type ClaudeEdit, type ClaudeRequest } from '../content/claude.ts';
 import { pageTitle } from '../content/mdx.ts';
@@ -18,9 +18,11 @@ import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { GameCompare } from './Compare.tsx';
 import { CvSides, sideNow } from './CvCompare.tsx';
 import { TextDiff } from './DiffView.tsx';
+import { Divider } from './Divider.tsx';
 import { CompareModes, DiffLegend } from './History.tsx';
 import type { PreviewMode } from './Preview.tsx';
 import { useNarrow } from './useNarrow.ts';
+import { useStored } from './useStored.ts';
 
 const LABELS: [string, string] = ['Without what Claude changed', 'Now'];
 const WIDTHS: { value: PreviewMode; label: string }[] = [
@@ -68,35 +70,57 @@ interface Props {
   about: ReactNode;
 }
 
+/** How much of the screen that takes at most, until someone drags the line under it. */
+const ABOUT_SHARE = 1 / 3;
+
 /** What was asked, what Claude said, everything it did, and which text is compared below. */
 function About({ request, items, shown }: { request: ClaudeRequest; items: Action[]; shown: string | undefined }) {
   const { nameOf } = useWho();
   const standing = standingOf(request, Date.now());
+  const [share, setShare] = useStored('claude-about-share', ABOUT_SHARE);
   return (
-    <div className="claude-about">
-      <details open={items.length !== 1 || request.done.length > 1}>
-        <summary>
-          <ClaudeIcon />
-          <span className="claude-request-title">
-            <strong>{request.instructions}</strong>
-            <small>
-              {nameOf(claudeFor(request.askedBy))}. {countActions(request.done.length)}
-              {standing === 'quiet' && '. Interrupted, so part of it may be missing'}
-            </small>
-          </span>
-        </summary>
-        {request.summary && <p className="claude-words">{request.summary}</p>}
-        <ActionList request={request} />
-      </details>
-      {items.length > 1 && (
-        <nav className="row claude-items" aria-label="Which text to compare">
-          {items.map((action) => (
-            <a key={action.item} className={`button small${action.item === shown ? ' on' : ''}`} aria-current={action.item === shown || undefined} href={`#${claudePath(request.id)}?${action.item}`}>
-              {action.name}
-            </a>
-          ))}
-        </nav>
-      )}
+    <div className="claude-top" style={{ '--about': `${share * 100}%` } as CSSProperties}>
+      <div className="claude-about">
+        <details open={items.length !== 1 || request.done.length > 1}>
+          <summary>
+            <ClaudeIcon />
+            <span className="claude-request-title">
+              <strong>{request.instructions}</strong>
+              <small>
+                {nameOf(claudeFor(request.askedBy))}. {countActions(request.done.length)}
+                {standing === 'quiet' && '. Interrupted, so part of it may be missing'}
+              </small>
+            </span>
+          </summary>
+          {request.summary && <p className="claude-words">{request.summary}</p>}
+          <ActionList request={request} />
+        </details>
+        {items.length > 1 && (
+          <nav className="row claude-items" aria-label="Which text to compare">
+            {items.map((action) => (
+              <a key={action.item} className={`button small${action.item === shown ? ' on' : ''}`} aria-current={action.item === shown || undefined} href={`#${claudePath(request.id)}?${action.item}`}>
+                {action.name}
+              </a>
+            ))}
+          </nav>
+        )}
+      </div>
+      <Divider
+        isFlat
+        label="Between what Claude did and the comparison"
+        within=".claude-top"
+        variable="--about"
+        value={share}
+        initial={ABOUT_SHARE}
+        limits={[0.12, 0.7]}
+        step={0.04}
+        sizeAt={(y, around) => {
+          const [about, line] = [...around.children] as [HTMLElement, HTMLElement];
+          return (y - line.offsetHeight / 2 - about.getBoundingClientRect().top) / around.parentElement!.clientHeight;
+        }}
+        css={(size) => `${size * 100}%`}
+        onChange={setShare}
+      />
     </div>
   );
 }

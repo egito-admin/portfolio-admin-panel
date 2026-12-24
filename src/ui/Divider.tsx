@@ -1,6 +1,6 @@
 /**
- * The line between two parts of a page, dragged left or right to resize them. The arrow keys
- * move it too, and a double click puts it back. The size is a CSS variable on an element
+ * The line between two parts of a page, dragged left or right to resize them, or up and down when
+ * one is over the other. The arrow keys move it too, and a double click puts it back. The size is a CSS variable on an element
  * around both parts. A drag sets it there directly, so the page doesn't draw itself again on
  * each move, and only where it ends is reported.
  */
@@ -18,21 +18,24 @@ interface Props {
   limits: [least: number, most: number];
   /** How far an arrow key moves it. */
   step: number;
-  /** The size that puts the line at `x`, in that element. */
-  sizeAt: (x: number, around: HTMLElement) => number;
+  /** It lies between a part and the one below it. */
+  isFlat?: boolean;
+  /** The size that puts the middle of the line at `at`, from the window's left, or its top for a flat one. */
+  sizeAt: (at: number, around: HTMLElement) => number;
   css: (value: number) => string;
   onChange: (value: number) => void;
 }
 
-export function Divider({ label, className = '', within, variable, value, initial, limits: [least, most], step, sizeAt, css, onChange }: Props) {
+export function Divider({ label, className = '', within, variable, value, initial, limits: [least, most], step, isFlat = false, sizeAt, css, onChange }: Props) {
   /** How far from the middle of the line it was grabbed, so it doesn't jump, and where it is now. */
   const drag = useRef<{ off: number; value: number } | null>(null);
+  const pointer = (event: PointerEvent) => (isFlat ? event.clientY : event.clientX);
   const keep = (next: number) => Math.min(most, Math.max(least, next));
 
   const move = (event: PointerEvent<HTMLElement>) => {
     if (!drag.current) return;
     const around = event.currentTarget.closest<HTMLElement>(within)!;
-    drag.current.value = keep(sizeAt(event.clientX - drag.current.off, around));
+    drag.current.value = keep(sizeAt(pointer(event) - drag.current.off, around));
     around.style.setProperty(variable, css(drag.current.value));
   };
   const drop = () => {
@@ -42,9 +45,9 @@ export function Divider({ label, className = '', within, variable, value, initia
 
   return (
     <div
-      className={`divider ${className}`}
+      className={`divider ${isFlat ? 'flat ' : ''}${className}`}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={isFlat ? 'horizontal' : 'vertical'}
       aria-label={label}
       aria-valuenow={Math.round((100 * (value - least)) / (most - least))}
       title="Drag to resize. Double-click to put it back."
@@ -53,8 +56,8 @@ export function Divider({ label, className = '', within, variable, value, initia
         if (event.button !== 0) return;
         // Or the drag would select text.
         event.preventDefault();
-        const { left, width } = event.currentTarget.getBoundingClientRect();
-        drag.current = { off: event.clientX - (left + width / 2), value };
+        const { left, width, top, height } = event.currentTarget.getBoundingClientRect();
+        drag.current = { off: pointer(event) - (isFlat ? top + height / 2 : left + width / 2), value };
         // The moves keep coming here over the page's frame too.
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
@@ -62,10 +65,10 @@ export function Divider({ label, className = '', within, variable, value, initia
       onLostPointerCapture={drop}
       onDoubleClick={() => onChange(initial)}
       onKeyDown={(event) => {
-        const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-        if (!way) return;
+        const [back, on] = isFlat ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+        if (event.key !== back && event.key !== on) return;
         event.preventDefault();
-        onChange(keep(value + way * step));
+        onChange(keep(value + (event.key === on ? step : -step)));
       }}
     />
   );

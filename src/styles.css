@@ -194,9 +194,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .claude-request-title small { color: var(--muted); }
 .claude-undecided { margin: 0 0 1.2rem; }
 .claude-undecided h2 { margin: 0 0 0.6rem; font-size: 1.05em; }
-.claude-about { flex: none; max-height: 45dvh; overflow: auto; margin: 0.8rem 1.25rem 0; padding: 0.7rem 1rem; border: 1px solid #7a4632; border-radius: 10px; background: #221813; }
-.page > .claude-about { max-height: none; margin: 0 0 1rem; }
-.claude-items { margin-top: 0.6rem; }
+/* Not a box itself, so the sizes inside are shares of the comparison's screen. */
+.claude-top { display: contents; }
+.claude-about { flex: none; display: flex; flex-direction: column; min-height: 6.5rem; max-height: var(--about); margin: 0.8rem 1.25rem 0; padding: 0.7rem 1rem; border: 1px solid #7a4632; border-radius: 10px; background: #221813; }
+.claude-about > details { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.claude-about:not(:has(> [open])) { min-height: 0; max-height: none; }
+.page .claude-about { max-height: none; margin: 0 0 1rem; }
+/* Folded, there's nothing to resize. */
+.page .claude-top > .divider, .claude-about:not(:has(> [open])) + .divider { display: none; }
+.claude-top ~ .compare-body .compare-columns { min-height: 8rem; }
+.claude-items { flex: none; margin-top: 0.6rem; }
 .claude-items .on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .claude-conflict { max-height: 40dvh; overflow: auto; padding: 0.2rem 0.8rem; border: 1px solid var(--warn); border-radius: var(--radius); }
 .claude-conflict dl { margin: 0.6rem 0; }
@@ -1078,6 +1085,9 @@ button.person-color:is(:hover, :focus-visible) { outline: 2px solid var(--text);
 /* The line between two parts (Divider.tsx). It's easier to grab than to see. */
 .divider { display: grid; justify-content: center; cursor: col-resize; touch-action: none; }
 .divider::before { content: ''; width: 1px; background: var(--line); }
+.divider.flat { flex: none; height: 0.9rem; margin: 0 1.25rem; align-content: center; justify-content: stretch; cursor: row-resize; }
+.divider.flat::before { width: auto; height: 1px; }
+.divider.flat:is(:hover, :active, :focus-visible)::before { width: auto; height: 3px; }
 .divider:is(:hover, :active, :focus-visible)::before { width: 3px; border-radius: 3px; background: var(--accent); }
 .divider:focus-visible { outline: 0; }
 .sidebar-divider { position: fixed; top: var(--bar-height); bottom: 0; left: calc(var(--sidebar-width) - 0.4rem); z-index: 21; width: 0.75rem; }

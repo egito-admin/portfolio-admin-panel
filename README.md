@@ -127,7 +127,9 @@ never runs Claude by itself: nothing starts until that person sends the message.
   Which of the two is a choice kept with the person's account (`portfolio_members.claude_app`).
   Phones get claude.ai, since no link opens a chat in the phone app.
 - **Attachments:** images and text files go in the request itself, and Claude opens each through the
-  connector. An image is made smaller to fit in one answer (`src/attachments.ts`). A link can only
+  connector. An image is made smaller to fit in one answer (`src/attachments.ts`). A file the
+  portfolio already has goes as a reference: its path as a `<Media>` tag takes it, and a small copy
+  to look at if it's a picture (`src/ui/MediaChooser.tsx`). A link can only
   fill in Claude's message, so a PDF, the model and the effort are picked in Claude, before sending.
 - **While it works:** the text is locked for everyone, from when Claude opens the request until it
   finishes, someone presses Stop, or it's silent for 5 minutes. It can still be read and copied.

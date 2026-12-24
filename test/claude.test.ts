@@ -1,7 +1,7 @@
 /** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
 import { describe, expect, test } from 'vitest';
-import { readAttachment } from '../src/attachments.ts';
-import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, saverOf, SILENT, standingOf, toShow, UNSENT, withoutClaude, type ClaudeRequest } from '../src/content/claude.ts';
+import { mediaReference, readAttachment } from '../src/attachments.ts';
+import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, isInPortfolio, saverOf, SILENT, standingOf, toShow, UNSENT, withoutClaude, type ClaudeRequest } from '../src/content/claude.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -112,5 +112,13 @@ describe('an attachment', () => {
     await expect(readAttachment(new File([new Uint8Array([37, 80, 68, 70, 0, 255])], 'cv.pdf', { type: 'application/pdf' }))).rejects.toThrow(/cv\.pdf can't go from here.*message in Claude/);
     await expect(readAttachment(new File(['a'.repeat(120_001)], 'log.txt'))).rejects.toThrow(/too long/);
     await expect(readAttachment(new File([' \n'], 'empty.txt'))).rejects.toThrow(/is empty/);
+  });
+
+  test("points to one of the portfolio's own files by the path a page uses", async () => {
+    const clip = await mediaReference('src/content/games/snake/win.mp4', null);
+    expect(clip).toEqual({ name: 'snake/win.mp4', type: 'portfolio/clip', content: '' });
+    expect(isInPortfolio(clip)).toBe(true);
+    expect(isInPortfolio(await readAttachment(new File(['x'], 'snake/win.mp4')))).toBe(false);
+    await expect(mediaReference('src/content/games/snake/a.webp', null)).rejects.toThrow(/snake\/a\.webp couldn't be read/);
   });
 });

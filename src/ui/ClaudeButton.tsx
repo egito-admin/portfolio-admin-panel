@@ -3,15 +3,19 @@
  * request is written, and the steps that connect Claude the first time. The request is saved here and Claude opens on
  * this device with it typed in, for the person to send from their own account.
  */
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { MAX_FILES, readAttachment } from '../attachments.ts';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { MAX_FILES, mediaReference, readAttachment } from '../attachments.ts';
 import { ask, stop, useClaudeApp, useConnection, useRequests } from '../claude.ts';
 import { CLAUDE_CLIENT_ID, CONNECTOR_NAME } from '../config.ts';
-import { chatLink, CONNECT_LINK, requestText, type ClaudeApp, type SentFile, type Subject } from '../content/claude.ts';
+import { chatLink, CONNECT_LINK, isInPortfolio, requestText, type ClaudeApp, type SentFile, type Subject } from '../content/claude.ts';
+import { inGames } from '../content/paths.ts';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
+import { MediaChooser } from './MediaChooser.tsx';
 import { Menu, pointOf, type Point } from './Menu.tsx';
 import { Modal } from './Modal.tsx';
+import { Popover } from './Popover.tsx';
 import { useFloating } from './useFloating.tsx';
+import { useFindUrl } from './useMediaUrl.ts';
 import { useNarrow } from './useNarrow.ts';
 
 interface Props {
@@ -67,6 +71,11 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
   const other = floating.place.side === 'right' ? 'left' : 'right';
   const [over, setOver] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
+  /** What's open next to the attach button, which is at `by`: where a file can come from, or the portfolio's media. */
+  const [attaching, setAttaching] = useState<{ step: 'where' | 'portfolio'; by: DOMRect } | null>(null);
+  const closeAttaching = useCallback(() => setAttaching(null), []);
+  const attachAt = useMemo(() => attaching && { x: attaching.by.left, y: attaching.by.bottom + 4 }, [attaching]);
+  const findUrl = useFindUrl();
   const canSwitch = onComputer();
   const app = canSwitch ? picked : 'web';
   const canSend = !busy && (words.trim() !== '' || comments > 0);
@@ -106,6 +115,21 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
     }
     setFiles(all);
     setError(failed.join(' ') || null);
+    setBusy(false);
+  };
+
+  /** Adds a reference to one of the portfolio's own files, or takes it out. */
+  const toggleMedia = async (path: string) => {
+    if (busy) return;
+    const there = files.find((file) => isInPortfolio(file) && file.name === inGames(path));
+    if (there) return setFiles(files.filter((file) => file !== there));
+    setBusy(true);
+    setError(null);
+    try {
+      setFiles([...files, await mediaReference(path, await findUrl(path))]);
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
     setBusy(false);
   };
 
@@ -172,7 +196,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
         </ul>
       )}
       <div className="row claude-along">
-        <button type="button" className="small" disabled={busy || files.length === MAX_FILES} title="Images or text files for Claude to look at. You can also paste an image here, or drop files on this box." onClick={() => chooser.current!.click()}>
+        <button type="button" className="small" disabled={busy || files.length === MAX_FILES} aria-haspopup="menu" title="Files for Claude to look at. You can also paste an image here, or drop files on this box." onClick={(event) => setAttaching({ step: 'where', by: event.currentTarget.getBoundingClientRect() })}>
           + Attach a file
         </button>
         {comments > 0 && <small>{comments === 1 ? 'The open comment goes along.' : `The ${comments} open comments go along.`}</small>}
@@ -238,8 +262,8 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
       style={narrow ? undefined : floating.style}
       className={`claude-box${narrow ? ' sheet' : floating.isInCorner ? ` at-${floating.place.side}` : ''}${folded ? ' folded' : ''}${over ? ' over' : ''}`}
       aria-label={`Edit ${name} with Claude`}
-      // The menu's Escape comes through here too, and only closes the menu.
-      onKeyDown={(event) => event.key === 'Escape' && !event.defaultPrevented && onStep(null)}
+      // Keys pressed in what opens from it come through here too, and are for that.
+      onKeyDown={(event) => event.key === 'Escape' && event.currentTarget.contains(event.target as Node) && onStep(null)}
       onDragOver={(event) => {
         if (sent || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
@@ -271,6 +295,23 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready }: Prop
       {/* Hidden and not gone, so the cursor and the scrolling stay where they were. */}
       <div hidden={folded}>{sending ?? asking}</div>
       {!narrow && floating.grips}
+      {attaching?.step === 'where' && (
+        <Menu
+          label="Where the file is"
+          at={attachAt!}
+          items={[
+            { label: onComputer() ? 'From your PC' : 'From your phone', run: () => chooser.current!.click() },
+            { label: 'From the portfolio', run: () => setAttaching({ ...attaching, step: 'portfolio' }) },
+          ]}
+          onClose={closeAttaching}
+        />
+      )}
+      {attaching?.step === 'portfolio' && !sent && (
+        <Popover title="From the portfolio" anchor={attaching.by} sheet={narrow} onClose={closeAttaching}>
+          <MediaChooser game={subject.game} chosen={files.filter(isInPortfolio).map((file) => file.name)} isFull={files.length === MAX_FILES} onToggle={(path) => void toggleMedia(path)} />
+          {error ? <p className="error">{error}</p> : <p className="hint">{files.length === MAX_FILES ? `Only ${MAX_FILES} files fit in a request.` : 'Claude gets the path of each one you press, and sees the pictures. It can\'t watch clips.'}</p>}
+        </Popover>
+      )}
       {switching && (
         <Menu
           label="Where you work with Claude"

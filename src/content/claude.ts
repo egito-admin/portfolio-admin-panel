@@ -51,6 +51,15 @@ export interface SentFile {
   content: string;
 }
 
+/**
+ * The types of a file that's already in the portfolio's media, sent as a reference to it. Its
+ * name is its path as a <Media> tag takes it. A picture comes with a small copy to look at, as a
+ * data: address, and a clip with nothing. The connector has the same two (IN_PORTFOLIO in
+ * egito-backend's career/requests.ts).
+ */
+export const IN_PORTFOLIO = { picture: 'portfolio/picture', clip: 'portfolio/clip' };
+export const isInPortfolio = ({ type }: SentFile) => Object.values(IN_PORTFOLIO).includes(type);
+
 /** One stretch of what Claude did to a text, with nobody else's edits in it. */
 export interface ClaudeEdit {
   before: string;

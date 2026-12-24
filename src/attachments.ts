@@ -3,7 +3,9 @@
  * through its connector, which reads one at a time, so each has to fit in one answer: a text goes
  * as it is, and an image is made smaller until it fits.
  */
-import type { SentFile } from './content/claude.ts';
+import { IN_PORTFOLIO, type SentFile } from './content/claude.ts';
+import { isClip } from './content/media.ts';
+import { inGames } from './content/paths.ts';
 
 export const MAX_FILES = 5;
 /** Characters of one file. A connector's answer holds about 150,000 (claude.com/docs/connectors/building). */
@@ -32,7 +34,7 @@ async function drawn(image: ImageBitmap, side: number, quality: number): Promise
   return blob.type === 'image/webp' ? blob : canvas.convertToBlob({ type: 'image/jpeg', quality });
 }
 
-async function imageFile(name: string, file: File): Promise<SentFile> {
+async function imageFile(name: string, file: Blob): Promise<SentFile> {
   const image = await createImageBitmap(file).catch(() => {
     throw new Error(`${name} can't be opened as an image here. Try it as a PNG or JPEG.`);
   });
@@ -64,3 +66,13 @@ async function textFile(name: string, file: File): Promise<SentFile> {
 
 /** An SVG is a drawing written as text, and Claude reads it as one. */
 export const readAttachment = (file: File, name = file.name): Promise<SentFile> => (file.type.startsWith('image/') && file.type !== 'image/svg+xml' ? imageFile(name, file) : textFile(name, file));
+
+/** A reference to a file the portfolio already has, by its path in the repo and an address that shows it. */
+export async function mediaReference(path: string, url: string | null): Promise<SentFile> {
+  const name = inGames(path);
+  if (isClip(path)) return { name, type: IN_PORTFOLIO.clip, content: '' };
+  const response = url ? await fetch(url).catch(() => null) : null;
+  if (!response?.ok) throw new Error(`${name} couldn't be read. Try again.`);
+  const { type, content } = await imageFile(name, await response.blob());
+  return { name, type: IN_PORTFOLIO.picture, content: `data:${type};base64,${content}` };
+}

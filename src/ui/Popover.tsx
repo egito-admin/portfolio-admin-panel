@@ -27,8 +27,10 @@ const WIDTH = 420;
  * neither fits, it sits at the bottom of the window, over part of the picture.
  */
 function place(anchor: DOMRect, height: number) {
-  const width = Math.min(WIDTH, window.innerWidth - GAP * 2);
-  const left = Math.min(Math.max(GAP, anchor.left + anchor.width / 2 - width / 2), window.innerWidth - width - GAP);
+  // Without the page's scrollbar, which would cover its edge.
+  const room = document.documentElement.clientWidth;
+  const width = Math.min(WIDTH, room - GAP * 2);
+  const left = Math.min(Math.max(GAP, anchor.left + anchor.width / 2 - width / 2), room - width - GAP);
   let top = anchor.bottom + GAP;
   if (top + height > window.innerHeight - GAP) top = anchor.top - height - GAP;
   if (top < GAP) top = Math.max(GAP, window.innerHeight - height - GAP);

@@ -21,13 +21,13 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth.tsx';
 import { HEAVY_CLIP_BYTES, HEAVY_PICTURE_BYTES } from '../config.ts';
 import { canPutBack, isClip, isHeavy, isUnused, mediaLibrary, sizeLabel, type MediaFile } from '../content/media.ts';
-import { pageTitle } from '../content/mdx.ts';
 import { atLeast, BANNER_PATH, coverPath, hoverClipPath, inGames, pagePath, SHARED } from '../content/paths.ts';
 import type { SiteFile, SiteIcon } from '../content/schema.ts';
 import { SITE_FOLDERS, siteFolder } from '../content/storage.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { StorageTab } from './StorageTab.tsx';
+import { useFolderTitle } from './useFolderTitle.ts';
 import { useMediaUpload } from './useMediaUpload.ts';
 import { useMediaUrl } from './useMediaUrl.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
@@ -49,7 +49,7 @@ export function MediaPage({ start }: { start: Tab }) {
   const site = ws.schema?.media ?? [];
   const icons = ws.schema?.icons ?? [];
 
-  const titleOf = (folder: string) => (folder === SHARED ? 'Shared' : (pageTitle(ws.textOf(pagePath(folder)) ?? ws.branchText(pagePath(folder))) ?? folder));
+  const titleOf = useFolderTitle();
   const wanted = search.trim().toLowerCase();
   const matches = (...names: string[]) => names.some((name) => name.toLowerCase().includes(wanted));
   const found = {

@@ -171,6 +171,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .claude-files { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
 .claude-files li { display: flex; gap: 0.35rem; align-items: center; min-width: 0; max-width: 100%; padding: 0.2rem 0.15rem 0.2rem 0.4rem; border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.85em; }
 .claude-files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The portfolio's own files, to send a reference to (MediaChooser.tsx). */
+.media-chooser .row { flex-wrap: nowrap; }
+.media-chooser .row > * { flex: 1; min-width: 0; }
+.media-chooser ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; height: min(17rem, 40dvh); overflow: auto; align-content: start; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+.media-chooser li button { display: grid; gap: 0.2rem; width: 100%; padding: 0.3rem; font-size: 0.8em; text-align: left; }
+.media-chooser li button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.media-chooser li :is(span, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-chooser li small { color: var(--muted); }
 /* The notices make room for it. */
 @media (min-width: 900px) {
   body:has(.claude-box.at-right:not(.folded)) .editor-notices { left: 1rem; max-width: min(46rem, 50vw); transform: none; }

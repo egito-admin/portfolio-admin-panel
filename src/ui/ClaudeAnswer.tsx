@@ -59,12 +59,12 @@ export function CloseAnswer({ request, standing, isOnBoard = false, onError }: {
   const run = (work: () => Promise<unknown>) => work().then(() => onError(null), (failure: Error) => onError(failure.message));
   return (standing === 'quiet' || standing === 'unopened') && !isAnswered(request) && atLeast(role, 'admin') ? (
     // The card doesn't warn about it anymore then, and an old chat can't go on by surprise.
-    <button type="button" className="small ghost" title="Closes the request. What Claude saved stays." onClick={() => run(async () => (await stop(request.id), await dismiss(request.id)))}>
+    <button type="button" className="small" title="Closes the request. What Claude saved stays." onClick={() => run(async () => (await stop(request.id), await dismiss(request.id)))}>
       {request.saves ? 'Keep it as it is' : 'Forget it'}
     </button>
   ) : (
-    <button type="button" className="small ghost" title="It stays in the history of what Claude did" onClick={() => run(() => dismiss(request.id))}>
-      {isOnBoard ? 'Take off the board' : 'Close'}
+    <button type="button" className={isOnBoard ? 'small' : 'ghost claude-close'} aria-label={isOnBoard ? undefined : 'Close'} title={`${isOnBoard ? '' : 'Close. '}It stays in the history of what Claude did`} onClick={() => run(() => dismiss(request.id))}>
+      {isOnBoard ? 'Take off the board' : '✕'}
     </button>
   );
 }

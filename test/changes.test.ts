@@ -87,7 +87,7 @@ describe('commit groups', () => {
   });
 
   it('puts a change to the context in review, and in Editing once it is sent back', () => {
-    const proposal = { id: 'some-id', path: '_Career/profile.md', content: 'new', base_version: 1, revision: 2, note: 'Why', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, updated_at: '2026-12-24T10:00:00Z' };
+    const proposal = { id: 'some-id', path: '_Career/profile.md', content: 'new', base_version: 1, revision: 2, note: 'Why', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: '2026-12-24T10:00:00Z' };
     const [waiting, sent] = contextCards([proposal, { ...proposal, id: 'another', returned_at: '2026-12-24T11:00:00Z', returned_by: 'roger', return_note: 'Shorter' }]);
     expect([waiting.label, kindOf(waiting.id), proposalOfCard(waiting.id), columnOf(waiting.changes), columnOf(sent.changes)]).toEqual(['_Career/profile.md', 'context', 'some-id', 'review', 'editing']);
     expect(sendBackOf(waiting.changes)).toBeNull();
@@ -99,7 +99,7 @@ describe('commit groups', () => {
 
   it('moves every kind of card through the same columns', () => {
     const edit = { id: 'one', name: 'One', kind: 'cv' as const, purpose: 'cv' as const, version: 1, ...unchanged, updatedBy: 'ana', updatedAt: AT, readyAt: AT, readyBy: 'ana', reviewNote: null, notedBy: null, notedAt: null };
-    const proposal = { id: 'two', path: 'START.md', content: 'new', base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, updated_at: AT };
+    const proposal = { id: 'two', path: 'START.md', content: 'new', base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: AT };
     const edits = editCards([edit, { ...edit, approvedAt: AT }, { ...edit, approvedAt: AT, goingLiveAt: AT }]);
     const context = contextCards([proposal, { ...proposal, approved_at: AT }, { ...proposal, approved_at: AT, going_live_at: AT }]);
     for (const cards of [edits, context]) expect(cards.map(({ changes }) => columnOf(changes))).toEqual(['review', 'approved', 'live']);
@@ -112,7 +112,7 @@ describe('commit groups', () => {
     const [both, onlyName] = editCards([{ ...edit, files: [{ path: 'photo.png', what: 'Added' }] }, { ...edit, isCodeChanged: false }], () => [rename]);
     expect(seen(both)).toEqual([['code', 'Edited'], ['photo.png', 'Added'], ['claude/7', 'Renamed']]);
     expect(seen(onlyName)).toEqual([['claude/7', 'Renamed']]);
-    const proposal = { id: 'two', path: 'START.md', content: 'new' as string | null, base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, updated_at: AT };
+    const proposal = { id: 'two', path: 'START.md', content: 'new' as string | null, base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: AT };
     expect(contextCards([proposal, { ...proposal, base_version: 0 }, { ...proposal, content: null }]).flatMap(seen)).toEqual([['START.md', 'Edited'], ['START.md', 'Added'], ['START.md', 'Deleted']]);
     expect(seen({ id: 'game:snake', label: 'Snake', changes: [change('src/content/games/snake.mdx'), change('src/content/games/snake.webp', 'file')] })).toEqual([['src/content/games/snake.mdx', 'Edited'], ['src/content/games/snake.webp', 'Uploaded']]);
   });

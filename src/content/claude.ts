@@ -5,6 +5,7 @@
  */
 import { CONNECTOR_NAME, CONNECTOR_URL } from '../config.ts';
 import { editsBetween } from './diff.ts';
+import { BANNER_PATH, CVS_PATH, EDITORS, gameOf, GAMES_DIR, HERO_PATH, isShared, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from './paths.ts';
 
 // ── who made an edit ─────────────────────────────────────────────────────────────────
 
@@ -23,8 +24,8 @@ export const saverOf = ({ updatedBy, throughClaude }: { updatedBy: string | null
 
 // ── requests ─────────────────────────────────────────────────────────────────────────
 
-/** What a request is about: a CV, or a game's page. */
-export type Subject = { documentId: string; game?: undefined } | { game: string; documentId?: undefined };
+/** What a request is about: a CV, a game, or one of the site's own files. Only an action is about the last one. */
+export type Subject = { documentId: string; game?: undefined; path?: undefined } | { game: string; documentId?: undefined; path?: undefined } | { path: string; documentId?: undefined; game?: undefined };
 
 /** How a request went, as Claude says at the end. The last two need the person. */
 export type Outcome = 'done' | 'partly' | 'blocked' | 'question';
@@ -59,14 +60,46 @@ export interface ClaudeRequest {
   leftToDo: string | null;
   /** What it did, oldest first, whatever became of it since. */
   done: Action[];
+  /** What it proposed for the career context, oldest first. */
+  proposed: Proposed[];
+  /** Started by a chat with Claude, and not in the panel. */
+  fromChat: boolean;
+  /** What it asked to be allowed, oldest first. Only a request from a chat has any. */
+  holds: Hold[];
 }
 
-/** One thing Claude did to a CV, a layout or a game. The database writes it down as it happens. */
+/** Something a request can't do until a person allows it: everything, or deleting or changing one item. */
+export interface Hold {
+  id: number;
+  what: 'changes' | 'delete' | 'layout';
+  kind: Action['kind'] | null;
+  item: string | null;
+  /** What it was called then, or the game's address. */
+  name: string | null;
+  /** The CVs that used the layout then. */
+  affects: string[];
+  decidedAt: string | null;
+}
+
+/** What still waits for a yes or a no. */
+export const waitingHolds = ({ holds, stoppedAt }: Pick<ClaudeRequest, 'holds' | 'stoppedAt'>) => (stoppedAt ? [] : holds.filter(({ decidedAt }) => decidedAt === null));
+export const isHeld = (request: Pick<ClaudeRequest, 'holds' | 'stoppedAt'>) => waitingHolds(request).length > 0;
+
+/** A change to the career context that a request proposed, and what became of it. */
+export interface Proposed {
+  id: string;
+  path: string;
+  status: 'pending' | 'approved' | 'declined' | 'withdrawn';
+  what: 'edit' | 'create' | 'delete';
+  updatedAt: string;
+}
+
+/** One thing Claude did to a CV, a layout, a game, or the site's settings and pictures. The database writes it down as it happens. */
 export interface Action {
   id: number;
   action: 'edit' | 'create' | 'rename' | 'details' | 'layout' | 'delete';
-  kind: 'cv' | 'layout' | 'post';
-  /** The CV's or the layout's id, or the game's address. */
+  kind: 'cv' | 'layout' | 'post' | 'site' | 'media' | 'pdf';
+  /** The CV's or the layout's id, the game's address, the setting's id, the picture's path among the games', or the PDF's in the repo. */
   item: string;
   /** What it was called then. */
   name: string;
@@ -91,12 +124,29 @@ export interface Action {
 }
 
 const VERB: Record<Action['action'], string> = { edit: 'Edited', create: 'Created', rename: 'Renamed', details: 'Changed details', layout: 'Changed layout', delete: 'Deleted' };
-export const verbOf = ({ action }: Pick<Action, 'action'>) => VERB[action];
+export const verbOf = ({ action, kind }: Pick<Action, 'action' | 'kind'>) => (kind === 'pdf' ? 'Made' : VERB[action]);
+const KIND_NAME: Record<Action['kind'], string> = { cv: 'CV', layout: 'layout', post: 'game', site: 'setting', media: 'picture', pdf: 'PDF for the site of' };
 /** What it did something to, as said inside a sentence. */
-export const kindName = ({ kind, isLetter }: Pick<Action, 'kind' | 'isLetter'>) => (kind === 'post' ? 'game' : kind === 'layout' ? 'layout' : isLetter ? 'cover letter' : 'CV');
+export const kindName = ({ kind, item, isLetter }: Pick<Action, 'kind' | 'item' | 'isLetter'>) => (kind === 'cv' && isLetter ? 'cover letter' : kind === 'media' && item.endsWith('.mp4') ? 'clip' : KIND_NAME[kind]);
+
+/** The settings Claude can change, by the ids it knows them by. The same as claude_path in egito-backend. */
+const SETTINGS: Record<string, string> = { background: BANNER_PATH, info: SITE_PATH, colors: THEME_PATH, tags: TAGS_PATH, order: ORDER_PATH, header: HERO_PATH };
+/** The repo's file behind an action, or null for a CV and a layout, which have none. */
+export const fileOf = ({ kind, item }: Pick<Action, 'kind' | 'item'>): string | null => (kind === 'post' ? pagePath(item) : kind === 'site' ? (SETTINGS[item] ?? null) : kind === 'media' ? `${GAMES_DIR}/${item}` : kind === 'pdf' ? item : null);
+/** What an action was about, apart from anything else: a game and a setting can have the same name. */
+export const textKey = ({ kind, item }: Pick<Action, 'kind' | 'item'>) => (kind === 'site' ? `site/${item}` : item);
+
+export function subjectOf(action: Pick<Action, 'kind' | 'item'>): Subject {
+  const path = fileOf(action);
+  if (path === null) return { documentId: action.item };
+  const game = gameOf(path);
+  return game ? { game } : { path };
+}
 /** Where to open what an action was about. */
-export const itemPath = ({ kind, item }: Pick<Action, 'kind' | 'item'>) => (kind === 'post' ? `/games/${item}` : `/cvs/${item}`);
-export const subjectOf = ({ kind, item }: Pick<Action, 'kind' | 'item'>): Subject => (kind === 'post' ? { game: item } : { documentId: item });
+export function itemPath(action: Pick<Action, 'kind' | 'item'>): string {
+  const { documentId, game, path } = subjectOf(action);
+  return documentId ? `/cvs/${documentId}` : game ? `/games/${game}` : isShared(path!) ? '/media?shared' : EDITORS[action.kind === 'pdf' ? CVS_PATH : path!]!;
+}
 
 const DETAIL: Record<string, string> = { name: 'Name', category_name: 'Type', folder_name: 'Folder', tags: 'Tags', template: 'Template', layout_name: 'Layout', status: 'Status' };
 const asWords = (value: unknown) => (Array.isArray(value) ? value.join(', ') : value === true ? 'yes' : value === false ? 'no' : String(value ?? '')) || 'none';
@@ -107,8 +157,10 @@ export const detailsOf = (values: Record<string, unknown> | null | undefined) =>
  * Whether its card on the Changes page has to name it, since no text or file there shows it:
  * something new, a name, the details, or a text made for a job.
  */
-export const isUndecided = ({ kind, isText, forJob, settledAt, revertedAt }: Action) => settledAt === null && revertedAt === null && kind !== 'post' && (!isText || forJob);
+export const isUndecided = ({ kind, isText, forJob, settledAt, revertedAt }: Action) => settledAt === null && revertedAt === null && (kind === 'cv' || kind === 'layout') && (!isText || forJob);
 export const countActions = (count: number) => (count === 0 ? 'Nothing was changed' : `${count} ${count === 1 ? 'change' : 'changes'}`);
+/** How much a request did, with what it proposed. */
+export const countDone = ({ done, proposed }: Pick<ClaudeRequest, 'done' | 'proposed'>) => [...(done.length || !proposed.length ? [countActions(done.length)] : []), ...(proposed.length ? [`${proposed.length} proposed for the career context`] : [])].join(', ');
 /** Names in a row, quoted since they can have commas of their own. */
 export const namesInRow = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
 /** Whether it can still be taken back. */
@@ -119,6 +171,10 @@ export interface SentFile {
   name: string;
   type: string;
   content: string;
+  /** A picture as the panel uploads one, for Claude to add to the media. `content` is a smaller one to look at. */
+  full?: string;
+  /** Where a clip waits for Claude, in the bucket for those. It has no content, since Claude can't watch one. */
+  object?: string;
 }
 
 /**
@@ -128,7 +184,22 @@ export interface SentFile {
  * egito-backend's career/requests.ts).
  */
 export const IN_PORTFOLIO = { picture: 'portfolio/picture', clip: 'portfolio/clip' };
-export const isInPortfolio = ({ type }: SentFile) => Object.values(IN_PORTFOLIO).includes(type);
+export const isInPortfolio = ({ type }: Pick<SentFile, 'type'>) => Object.values(IN_PORTFOLIO).includes(type);
+
+/** A CV's PDF that Claude asked to put on the site, which an open panel makes. */
+export interface AskedPdf {
+  id: string;
+  documentId: string;
+  /** Which of the site's CVs it replaces, like general, and that one's path. */
+  role: string;
+  path: string;
+  askedAt: string;
+  doneAt: string | null;
+  /** Why it couldn't be put there. */
+  problem: string | null;
+  /** What the checks want a person to look at. */
+  notes: string;
+}
 
 /** One stretch of what Claude did to a text, with nobody else's edits in it. */
 export interface ClaudeEdit {
@@ -165,7 +236,8 @@ export function standingOf({ askedAt, startedAt, heardAt, finishedAt, stoppedAt,
 
 /** Whether it was asked about it, or Claude did something to it on the way. */
 export const isAbout = ({ documentId, game, done }: Pick<ClaudeRequest, 'documentId' | 'game' | 'done'>, subject: Subject) =>
-  subject.documentId ? documentId === subject.documentId || done.some(({ kind, item }) => kind !== 'post' && item === subject.documentId) : game === subject.game || done.some(({ kind, item }) => kind === 'post' && item === subject.game);
+  (subject.documentId ? documentId === subject.documentId : subject.game ? game === subject.game : false) ||
+  done.map(subjectOf).some((of) => of.documentId === subject.documentId && of.game === subject.game && of.path === subject.path);
 
 /** For how long Claude has said nothing. */
 export const silence = ({ startedAt, heardAt }: Pick<ClaudeRequest, 'startedAt' | 'heardAt'>, now: number) => (startedAt ? Math.max(0, now - Date.parse(heardAt ?? startedAt)) : 0);
@@ -268,7 +340,7 @@ export function undoClaude(text: string, edits: ClaudeEdit[]): { text: string; k
 export const claudePath = (id: string) => `/claude/${id}`;
 /** With the item whose text to show, when it isn't the first. */
 export function claudeRoute(hash: string): { id: string; item: string | null } | null {
-  const [, id, item] = /^\/claude\/([0-9a-f-]{36})(?:\?([a-z0-9-]+))?$/.exec(hash) ?? [];
+  const [, id, item] = /^\/claude\/([0-9a-f-]{36})(?:\?([a-z0-9/-]+))?$/.exec(hash) ?? [];
   return id ? { id, item: item ?? null } : null;
 }
 export const CLAUDE_HISTORY = '/claude';

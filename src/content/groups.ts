@@ -51,7 +51,7 @@ const KIND = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
 /** Everything a card changes. */
 export const filesOf = ({ files, changes }: Group): CardFile[] => files ?? changes.map(({ path, kind }) => ({ file: path, name: path, what: KIND[kind], tone: kind }));
 
-const SITE_LABELS: Record<string, string> = {
+export const SITE_LABELS: Record<string, string> = {
   [THEME_PATH]: 'Colors',
   [SITE_PATH]: 'Site info',
   [TAGS_PATH]: 'Tags',
@@ -64,7 +64,8 @@ const SITE_LABELS: Record<string, string> = {
 /** The card of a PDF that's one of the site's CVs. */
 export const cvCard = (path: string) => `cv:${path}`;
 
-const groupOf = (path: string) => {
+/** The card a file's change goes on. */
+export const groupOf = (path: string) => {
   const game = gameOf(path);
   if (game) return `game:${game}`;
   if (isShared(path)) return 'shared';

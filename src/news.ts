@@ -9,9 +9,9 @@ import { enter } from './channel.ts';
 /**
  * notes: a game's comments. people: who has a role or asks for one. words: the lists of words
  * to avoid. context: the career context. claude: what someone asked Claude to edit. site: a
- * commit to the draft, or a publish.
+ * commit to the draft, or a publish. search: where new jobs come from, which ones count, and who hears of them.
  */
-export type News = 'notes' | 'people' | 'words' | 'context' | 'claude' | 'site';
+export type News = 'notes' | 'people' | 'words' | 'context' | 'claude' | 'site' | 'search' | 'jobs';
 
 /** How often to read while the channel is down, and nothing tells about changes. */
 const ASK = 30_000;

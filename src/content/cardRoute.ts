@@ -5,7 +5,7 @@
  */
 import { gameOfCard, isDeletion } from './discard.ts';
 import { cvCard, editOfCard, proposalOfCard, type Group } from './groups.ts';
-import { atLeast, BANNER_PATH, CVS_PATH, HERO_PATH, isShared, ORDER_PATH, roleFor, SITE_PATH, TAGS_PATH, THEME_PATH, type Role } from './paths.ts';
+import { atLeast, CVS_PATH, EDITORS, isShared, roleFor, type Role } from './paths.ts';
 
 export interface CardRoute {
   id: string;
@@ -24,17 +24,6 @@ export function cardRoute(hash: string): CardRoute | null {
   const match = ROUTE.exec(hash);
   return match && { live: match[1] !== undefined, id: decodeURIComponent(match[2]), file: match[3] ? decodeURIComponent(match[3]) : null };
 }
-
-/** Where each of the site's own files is edited. */
-const EDITORS: Record<string, string> = {
-  [THEME_PATH]: '/site?theme',
-  [SITE_PATH]: '/site?site',
-  [CVS_PATH]: '/site?cvs',
-  [BANNER_PATH]: '/site?banner',
-  [TAGS_PATH]: '/tags',
-  [ORDER_PATH]: '/games',
-  [HERO_PATH]: '/games?hero',
-};
 
 /** A file of the career context, open on its page to read, or to edit. */
 export const contextPath = (file: string, how: 'file' | 'edit' = 'file') => `/context?${how}=${encodeURIComponent(file)}`;

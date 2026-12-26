@@ -4,9 +4,10 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { loadHistory } from '../claude.ts';
-import { CLAUDE_HISTORY, claudeFor, claudePath, countActions, detailsOf, isAnswered, isRevertible, itemPath, kindName, namesInRow, subjectOf, verbOf, type Action, type ClaudeRequest } from '../content/claude.ts';
-import { cardPath } from '../content/cardRoute.ts';
+import { CLAUDE_HISTORY, claudeFor, claudePath, countDone, detailsOf, isAnswered, isRevertible, itemPath, kindName, namesInRow, subjectOf, textKey, verbOf, type Action, type ClaudeRequest, type Proposed } from '../content/claude.ts';
+import { cardPath, contextPath } from '../content/cardRoute.ts';
 import { cardOf } from '../content/claudeCards.ts';
+import { contextCard } from '../content/groups.ts';
 import { atLeast } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
 import { useAuth } from '../auth.tsx';
@@ -74,7 +75,7 @@ function Line({ action, request, busy, revert }: { action: Action; request: Clau
       </span>
       <span className="claude-line-end">
         {action.isText && !action.isGone && (
-          <a className="button small" href={`#${claudePath(request.id)}?${action.item}`} title="Only what Claude changed, before and after">
+          <a className="button small" href={`#${claudePath(request.id)}?${textKey(action)}`} title="Only what Claude changed, before and after">
             See it
           </a>
         )}
@@ -88,12 +89,30 @@ function Line({ action, request, busy, revert }: { action: Action; request: Clau
   );
 }
 
+const PROPOSED: Record<Proposed['what'], string> = { edit: 'Proposed', create: 'Proposed new', delete: 'Proposed to delete' };
+
+/** A change to the career context, which only the Owner decides about, on its own card. */
+const ProposedLine = ({ one }: { one: Proposed }) => (
+  <li>
+    <span className="claude-verb">{PROPOSED[one.what]}</span>
+    <span className="claude-what">
+      <span>
+        Context file <a href={`#${one.status === 'pending' ? cardPath({ id: contextCard(one.id) }) : contextPath(one.path)}`}>{one.path}</a>
+      </span>
+      <small title={new Date(one.updatedAt).toLocaleString()}>
+        {ago(one.updatedAt)}.{' '}
+        {one.status === 'pending' ? <a href={`#${cardPath({ id: contextCard(one.id) })}`}>Waiting in its card</a> : { approved: 'Published', declined: 'Declined', withdrawn: 'Taken back' }[one.status]}
+      </small>
+    </span>
+  </li>
+);
+
 /** Everything done for one request. While Claude is still at it, there's nothing to decide yet. */
 export function ActionList({ request }: { request: ClaudeRequest }) {
   const { role } = useAuth();
   const { dialog, busy, error, revert } = useRevert();
-  const isWorking = useClaudeWorksOn([request.game ? { game: request.game } : { documentId: request.documentId ?? '' }, ...request.done.map((action) => (action.kind === 'post' ? { game: action.item } : { documentId: action.item }))]);
-  if (!request.done.length) return null;
+  const isWorking = useClaudeWorksOn([request.game ? { game: request.game } : { documentId: request.documentId ?? '' }, ...request.done.map(subjectOf)]);
+  if (!request.done.length && !request.proposed.length) return null;
   const left = request.done.filter(isRevertible);
   const isBusy = busy || isWorking;
   return (
@@ -102,6 +121,9 @@ export function ActionList({ request }: { request: ClaudeRequest }) {
       <ul>
         {request.done.map((action) => (
           <Line key={action.id} action={action} request={request} busy={isBusy} revert={() => void revert([action])} />
+        ))}
+        {request.proposed.map((one) => (
+          <ProposedLine key={one.id} one={one} />
         ))}
       </ul>
       {left.length > 1 && atLeast(role, 'editor') && (
@@ -128,7 +150,7 @@ export function RequestCard({ request, isOpen }: { request: ClaudeRequest; isOpe
         <span className="claude-request-title">
           <strong>{request.instructions}</strong>
           <small title={new Date(request.askedAt).toLocaleString()}>
-            {nameOf(claudeFor(request.askedBy))}, {ago(request.askedAt)}. {countActions(request.done.length)}
+            {nameOf(claudeFor(request.askedBy))}, {request.fromChat && 'asked in a chat '}{ago(request.askedAt)}. {countDone(request)}
             {waiting > 0 && `, ${waiting} waiting in Changes`}
           </small>
         </span>

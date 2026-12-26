@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiError } from './api.ts';
 import { useAuth } from './auth.tsx';
-import type { Action, ClaudeApp, ClaudeEdit, ClaudeRequest, SentFile, Subject } from './content/claude.ts';
+import { fileOf, isHeld, type Action, type AskedPdf, type ClaudeApp, type ClaudeEdit, type ClaudeRequest, type Hold, type Proposed, type SentFile, type Subject } from './content/claude.ts';
+import { SITE_LABELS } from './content/groups.ts';
+import { titleLines } from './content/mdx.ts';
 import { MEDIA_BUCKET } from './config.ts';
 import { useNews } from './news.ts';
 import { supabase } from './supabase.ts';
@@ -16,23 +18,27 @@ const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
 };
 
-const COLUMNS = 'id, document_id, game, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do';
+const COLUMNS = 'id, document_id, game, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do, from_chat';
 const ACTION = 'id, action, kind, item, name, affects, made_at, settled_at, reverted_at, reverted_by, before, after';
 type Row = Record<string, unknown>;
 
 const hasText = (row: Row) => [row.before, row.after].every((side) => typeof (side as Row | null)?.content === 'string');
+/** A setting goes by what the panel calls it, and a game's title can have line breaks. */
+const nameOf = (row: Row) => (row.kind === 'site' ? (SITE_LABELS[fileOf(row as Pick<Action, 'kind' | 'item'>) ?? ''] ?? row.name) : row.kind === 'post' ? titleLines(row.name as string).join(' ') : row.name);
 /** From claude_done, which leaves the texts out and says so, or as the table has it. */
 const asAction = (row: Row) =>
   ({
-    id: row.id, action: row.action, kind: row.kind, item: row.item, name: row.name, affects: row.affects, madeAt: row.made_at, settledAt: row.settled_at, revertedAt: row.reverted_at, revertedBy: row.reverted_by,
+    id: row.id, action: row.action, kind: row.kind, item: row.item, name: nameOf(row), affects: row.affects, madeAt: row.made_at, settledAt: row.settled_at, revertedAt: row.reverted_at, revertedBy: row.reverted_by,
     isGone: row.is_gone ?? (row.before === null && row.after === null), isText: row.is_text ?? hasText(row), forJob: row.for_job ?? false, isLetter: row.purpose === 'letter', before: row.before, after: row.after,
   }) as Action;
+const asHold = (row: Row) => ({ id: row.id, what: row.what, kind: row.kind, item: row.item, name: row.name, affects: row.affects, decidedAt: row.decided_at }) as Hold;
+const asProposed = (row: Row) => ({ id: row.id, path: row.path, status: row.status, what: row.what, updatedAt: row.updated_at }) as Proposed;
 const asRequest = (row: Row) =>
   ({
     id: row.id, documentId: row.document_id, game: row.game, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
     startedAt: row.started_at, heardAt: row.heard_at, finishedAt: row.finished_at, summary: row.summary, outcome: row.outcome, saves: row.saves, stoppedAt: row.stopped_at,
     repliedAt: row.replied_at, settledAt: row.settled_at, name: row.name ?? null, reply: row.reply ?? null, dismissedAt: row.dismissed_at ?? null,
-    leftToDo: row.left_to_do ?? null, done: ((row.done ?? []) as Row[]).map(asAction),
+    leftToDo: row.left_to_do ?? null, done: ((row.done ?? []) as Row[]).map(asAction), proposed: ((row.proposed ?? []) as Row[]).map(asProposed), fromChat: row.from_chat ?? false, holds: ((row.holds ?? []) as Row[]).map(asHold),
   }) as ClaudeRequest;
 
 // ── the requests ─────────────────────────────────────────────────────────────────────
@@ -68,16 +74,20 @@ export function useClaudeNews() {
 }
 
 export const useRequests = () => useSyncExternalStore(subscribe, () => requests);
+/** The ones that wait for someone to allow something. */
+export const useHeld = () => useRequests().filter(isHeld);
 export const useIsRead = () => useSyncExternalStore(subscribe, () => isRead);
 
 /** A request with what Claude did for it, also once nothing of it is waiting anymore. */
 export async function loadRequest(id: string): Promise<ClaudeRequest | null> {
-  const [request, actions] = await Promise.all([
+  const [request, actions, holds, proposed] = await Promise.all([
     supabase.from('claude_requests').select(COLUMNS).eq('id', id).maybeSingle(),
     supabase.from('claude_actions').select(ACTION).eq('request_id', id).order('id'),
+    supabase.from('claude_holds').select('id, what, kind, item, name, affects, decided_at').eq('request_id', id).order('id'),
+    supabase.rpc('claude_proposed', { request: id }),
   ]);
-  fail('Reading what Claude did', request.error ?? actions.error);
-  return request.data && asRequest({ ...request.data, done: actions.data });
+  fail('Reading what Claude did', request.error ?? actions.error ?? holds.error ?? proposed.error);
+  return request.data && asRequest({ ...request.data, done: actions.data, holds: holds.data, proposed: proposed.data });
 }
 
 /** Everything Claude did, the newest requests first, a page at a time. */
@@ -94,6 +104,18 @@ export async function ask(id: string, subject: Subject, instructions: string, fi
   await readRequests().catch(() => {});
 }
 
+/** What came along with a request, in the order Claude has it. */
+export async function loadFiles(id: string): Promise<Pick<SentFile, 'name' | 'type'>[]> {
+  const { data, error } = await supabase.rpc('claude_files', { request: id });
+  fail("Reading the request's files", error);
+  return data as Pick<SentFile, 'name' | 'type'>[];
+}
+
+/** Adds a file to a request that started in a chat, where Claude can't get at what was sent to it. */
+export async function attach(id: string, file: SentFile): Promise<void> {
+  fail(`Adding ${file.name}`, (await supabase.rpc('claude_attach', { request: id, file })).error);
+}
+
 /** Refuses whatever Claude would still save for a request, until it's reopened. What it saved stays. */
 export async function stop(id: string): Promise<void> {
   fail('Stopping Claude', (await supabase.from('claude_requests').update({ stopped_at: new Date().toISOString() }).eq('id', id)).error);
@@ -103,6 +125,12 @@ export async function stop(id: string): Promise<void> {
 /** Lets Claude save for a stopped request again, to go on with it. */
 export async function reopen(id: string): Promise<void> {
   fail('Going on with the request', (await supabase.from('claude_requests').update({ stopped_at: null }).eq('id', id)).error);
+  await readRequests().catch(() => {});
+}
+
+/** Says yes or no to something Claude asked to be allowed. */
+export async function decide(hold: Hold, isAllowed: boolean): Promise<void> {
+  fail('Saving your answer', (await supabase.rpc('claude_decide', { holds: [hold.id], allow: isAllowed })).error);
   await readRequests().catch(() => {});
 }
 
@@ -136,7 +164,7 @@ export async function keep(actions: Action[]): Promise<void> {
 export interface Conflict {
   action: number;
   name: string;
-  what: Action['action'] | 'content';
+  what: Action['action'] | 'content' | 'file';
   now?: Record<string, unknown>;
 }
 
@@ -176,6 +204,52 @@ export async function toCheck(): Promise<string[]> {
 /** Leaves how a CV came out, for Claude to read. No pages means that it doesn't compile. */
 export async function reportCheck(cv: { id: string; version: number }, layoutVersion: number | null, pages: number | null, problems: string[]): Promise<void> {
   fail('Saving the check', (await supabase.rpc('claude_checked', { doc: cv.id, version: cv.version, layout_version: layoutVersion, pages, problems })).error);
+}
+
+// ── what only a panel can make for Claude ────────────────────────────────────────────
+
+/** The PDFs a request asked for, oldest first. */
+export async function loadAskedPdfs(id: string): Promise<AskedPdf[]> {
+  const { data, error } = await supabase.from('claude_pdfs').select('id, document_id, role, path, asked_at, done_at, problem, notes').eq('request_id', id).order('asked_at');
+  fail('Reading the PDFs Claude asked for', error);
+  return (data ?? []).map((row) => ({ id: row.id, documentId: row.document_id, role: row.role, path: row.path, askedAt: row.asked_at, doneAt: row.done_at, problem: row.problem, notes: row.notes }) as AskedPdf);
+}
+
+/** What the checks want a person to look at in a PDF Claude put in review. Empty for one that a person put there. */
+export async function loadPdfNotes(path: string, { id, version }: { id: string; version: number }): Promise<string> {
+  const { data, error } = await supabase.from('claude_pdfs').select('notes').eq('path', path).eq('document_id', id).eq('version', version).order('done_at', { ascending: false }).limit(1).maybeSingle();
+  fail("Reading the PDF's checks", error);
+  return (data?.notes as string | undefined) ?? '';
+}
+
+/** Takes one that waits for this person's panel, so no other tab makes it too. */
+export async function takePdf(): Promise<{ id: string; documentId: string; path: string } | null> {
+  const { data, error } = await supabase.rpc('claude_pdf_take');
+  fail('Looking for a PDF to make', error);
+  return data && { id: data.id, documentId: data.document_id, path: data.path };
+}
+
+/** Refuses when what waits at its path isn't Claude's, which the upload would go over. */
+export async function checkPdfFree(pdf: string): Promise<void> {
+  fail('Putting the PDF on the site', (await supabase.rpc('claude_pdf_free', { pdf })).error);
+}
+
+/** Says how one went: made, uploaded and in review, or why it couldn't be. */
+export async function tellPdf(pdf: string, made: { version: number; layoutVersion: number | null; base: string | null; notes: string } | { problem: string }): Promise<void> {
+  const args = 'problem' in made ? { version: null, layout_version: null, base: null, problem: made.problem.slice(0, 4000) } : { version: made.version, layout_version: made.layoutVersion, base: made.base, notes: made.notes.slice(0, 4000) };
+  fail('Putting the PDF on the site', (await supabase.rpc('claude_pdf_made', { pdf, ...args })).error);
+}
+
+/** The pictures that have a small copy for Claude to look at, each with the version it's of. */
+export async function loadViews(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('claude_views_made');
+  fail("Reading the pictures' copies", error);
+  return data as Record<string, string>;
+}
+
+/** Keeps the small copy of a picture: of the draft's file with that SHA, or of the upload saved then. */
+export async function keepView(path: string, of: { sha: string | null; savedAt: string | null }, { type, content }: SentFile): Promise<void> {
+  fail(`Keeping a copy of ${path}`, (await supabase.rpc('claude_keep_view', { path, sha: of.sha, saved_at: of.savedAt, type, content })).error);
 }
 
 // ── where this person works with Claude ──────────────────────────────────────────────

@@ -4,7 +4,7 @@
  * be approved, since the database compares the revisions.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { saverOf } from '../content/claude.ts';
+import { claudePath, saverOf } from '../content/claude.ts';
 import { contextCards } from '../content/groups.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { ago } from '../content/time.ts';
@@ -100,6 +100,12 @@ function Reading({ newest }: { newest: Proposal }) {
               <p className="proposal-why">{read.proposal.note}</p>
               <p className="hint">
                 Proposed by {saver}, {ago(read.proposal.updated_at)}.{read.proposal.content === null ? ' This deletes the file.' : read.before === null ? ' This is a new file.' : ''}
+                {newest.request_ids.length > 0 && (
+                  <>
+                    {' '}
+                    It's part of a request to Claude. <a href={`#${claudePath(newest.request_ids.at(-1)!)}`}>See everything done for it</a>
+                  </>
+                )}
               </p>
               {view === 'formatted' ? (
                 <MarkdownCompare path={read.proposal.path} before={read.before} after={read.proposal.content} labels={sidesOf(column)} />

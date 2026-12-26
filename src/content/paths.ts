@@ -23,6 +23,17 @@ export const TAG_LOGOS_DIR = 'src/assets/tags';
 export const CVS_PATH = 'src/config/cvs.json';
 export const BANNER_PATH = 'src/assets/banner.webp';
 
+/** Where each of the site's own files is edited. */
+export const EDITORS: Record<string, string> = {
+  [THEME_PATH]: '/site?theme',
+  [SITE_PATH]: '/site?site',
+  [CVS_PATH]: '/site?cvs',
+  [BANNER_PATH]: '/site?banner',
+  [TAGS_PATH]: '/tags',
+  [ORDER_PATH]: '/games',
+  [HERO_PATH]: '/games?hero',
+};
+
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GAME_FILE = /^src\/content\/games\/([a-z0-9]+(?:-[a-z0-9]+)*)\.(?:mdx|webp|mp4)$/;
 const GAME_MEDIA = /^src\/content\/games\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[a-z0-9]+(?:[_-][a-z0-9]+)*\.(?:webp|mp4)$/;

@@ -1,12 +1,12 @@
 /** Which card on the board Claude's news goes on, and when it needs a card of its own. */
 import { describe, expect, test } from 'vitest';
-import type { Action, ClaudeRequest, Standing } from '../src/content/claude.ts';
+import { isHeld, type Action, type ClaudeRequest, type Standing } from '../src/content/claude.ts';
 import { isAsking, isTouched, placeNews } from '../src/content/claudeCards.ts';
 
 const AT = '2026-12-24T12:00:00Z';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
   id: 'r1', documentId: 'cv-a', game: null, instructions: 'Shorter', askedBy: 'ana', askedAt: AT, startedAt: AT, heardAt: AT, finishedAt: AT, summary: 'Done', outcome: 'done', reply: null, repliedAt: null,
-  saves: 1, stoppedAt: null, settledAt: null, dismissedAt: null, name: 'A', leftToDo: null, done: [], ...change,
+  saves: 1, stoppedAt: null, settledAt: null, dismissedAt: null, name: 'A', leftToDo: null, fromChat: false, holds: [], proposed: [], done: [], ...change,
 });
 const action = (change: Partial<Action> = {}): Action => ({
   id: 1, action: 'edit', kind: 'cv', item: 'cv-a', name: 'A', affects: [], madeAt: AT, settledAt: null, revertedAt: null, revertedBy: null, isGone: false, isText: true, isLetter: false, forJob: false, before: null, after: null, ...change,
@@ -23,6 +23,17 @@ describe("Claude's news on the board", () => {
 
   test('goes on a card it changed when what it was asked about has none', () => {
     expect(place(request({ done: [action({ kind: 'post', item: 'pong' })] }), ['game:pong'])).toEqual({ 'game:pong': [1, []] });
+  });
+
+  test("goes on the card of a setting, a picture or a proposal it made", () => {
+    const chat = { documentId: null, fromChat: true };
+    expect(place(request({ ...chat, done: [action({ kind: 'site', item: 'info' })] }), ['file:src/config/site.json'])).toEqual({ 'file:src/config/site.json': [1, []] });
+    expect(place(request({ ...chat, done: [action({ kind: 'media', item: 'snake/boss.webp', action: 'create', isText: false })] }), ['game:snake'])).toEqual({ 'game:snake': [1, []] });
+    expect(place(request({ ...chat, done: [action({ kind: 'media', item: 'shared/boss.webp', action: 'create', isText: false })] }), ['shared'])).toEqual({ shared: [1, []] });
+    const proposed = [{ id: 'p1', path: 'a.md', status: 'pending' as const, what: 'edit' as const, updatedAt: AT }];
+    expect(place(request({ ...chat, proposed }), ['context:p1'])).toEqual({ 'context:p1': [1, []] });
+    // Once it's decided there's nothing left to do about it.
+    expect(place(request({ ...chat, proposed: [{ ...proposed[0]!, status: 'approved' }] }))).toEqual({});
   });
 
   test('gets a card of its own for what no review covers, with the answer on it', () => {
@@ -47,6 +58,16 @@ describe("Claude's news on the board", () => {
   test('says nothing while Claude works or before the request is sent, but keeps what waits for a decision', () => {
     expect(place(request({ finishedAt: null, done: [created] }), [], 'working')).toEqual({ 'edit:cv-new': [0, [2]] });
     expect(place(request({ finishedAt: null, startedAt: null }), ['edit:cv-a'], 'waiting')).toEqual({});
+  });
+
+  test("leaves a request that waits for a yes to its own card, until there's an answer to read", () => {
+    const hold = { id: 1, what: 'delete' as const, kind: 'cv' as const, item: 'cv-a', name: 'A', affects: [], decidedAt: null };
+    const held = request({ documentId: null, fromChat: true, finishedAt: null, holds: [hold] });
+    expect(isHeld(held)).toBe(true);
+    expect(place(held, [], 'quiet')).toEqual({});
+    expect(place({ ...held, finishedAt: AT, done: [] })).toEqual({ 'claude:r1': [1, []] });
+    expect(place({ ...held, holds: [{ ...hold, decidedAt: AT }] }, [], 'quiet')).toEqual({ 'claude:r1': [1, []] });
+    expect(isHeld({ ...held, stoppedAt: AT })).toBe(false);
   });
 
   test('has the questions first, and stops asking once they are answered', () => {

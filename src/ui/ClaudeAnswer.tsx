@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { answerBack, dismiss, reopen, stop } from '../claude.ts';
-import { claudePath, countActions, isAnswered, needsYou, type ClaudeRequest, type Outcome, type Standing, type Subject } from '../content/claude.ts';
+import { claudePath, countDone, isAnswered, needsYou, type ClaudeRequest, type Outcome, type Standing, type Subject } from '../content/claude.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, pagePath } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
@@ -108,7 +108,7 @@ export function Answer({ request, standing, isAll = false, isNamed }: { request:
         </strong>
         {outcome && outcome !== 'done' && <OutcomeTag outcome={outcome} />}
         <small title={request.heardAt ? new Date(request.heardAt).toLocaleString() : undefined}>
-          {countActions(request.done.length)}
+          {countDone(request)}
           {request.heardAt && `, ${ago(request.heardAt)}`}
         </small>
         <span className="claude-answer-end">

@@ -5,14 +5,13 @@
  * employer got, and it never changes again. A letter that's only text has no PDF to keep. Both need every check that blocks to pass.
  */
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { mentions } from '../content/avoid.ts';
 import { cvFile, cvLabel, cvTitle, cvVersions, putCv, readCvs } from '../content/cvs.ts';
 import { CVS_PATH } from '../content/paths.ts';
-import { freezeCv, keepPackage, keepPdf, labelVersion, loadCv, loadVersions, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
-import { blocks, warns, type Check, type Rules } from '../cv/checks.ts';
+import { freezeCv, keepPackage, keepPdf, labelVersion, loadCv, putOnSite, sentSource, type CvDocument } from '../cv/api.ts';
+import { approversOf, blocks, sayCheck, warns, type Check, type Rules } from '../cv/checks.ts';
 import type { Source } from '../cv/files.ts';
 import { nounOf } from '../cv/library.ts';
-import { onSite } from '../cv/site.ts';
+import { onSite, pinned } from '../cv/site.ts';
 import { buildPdf } from '../cv/typst.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { Modal } from './Modal.tsx';
@@ -38,7 +37,7 @@ function CheckSummary({ checks, seen, onSeen }: { checks: Check[]; seen: boolean
     <>
       {[...stopped, ...warned].map((check) => (
         <p key={check.id} className={check.level === 'block' ? 'error' : 'warning'}>
-          {check.label}: {check.found.map((item) => `${item.message}${item.line ? ` (line ${item.line})` : ''}`).join(', ')}
+          {sayCheck(check)}
         </p>
       ))}
       {stopped.length > 0 && <p className="hint">Fix what's in red first.</p>}
@@ -105,7 +104,7 @@ export function PutOnSite(props: Props & { documents: CvDocument[]; rules: Rules
   const pathOf = (version: string) => `public/${cvFile(cvs ?? {}, version, cvLabel(ws.schema, version))}`;
   const [role, setRole] = useState(versions.find((version) => pathOf(version) === cv.sitePath) ?? '');
   const [approved, setApproved] = useState('');
-  const approvers = rules.companies.filter((company) => company.approves && mentions(text, company)).map(({ name }) => name);
+  const approvers = approversOf(text, rules);
   const path = role && pathOf(role);
   const holder = path ? onSite(documents, path) : undefined;
   const waiting = path ? ws.changeOf(path) : undefined;
@@ -113,16 +112,12 @@ export function PutOnSite(props: Props & { documents: CvDocument[]; rules: Rules
 
   const submit = async () => {
     const version = await settle(props);
-    // What the PDF is made from stays in the history, whatever anyone types while it's being made.
-    const from = [{ id: cv.id, version }, ...(layout ? [{ id: layout.id, version: layout.version }] : [])];
-    await pinVersions(from);
-    const [row, ...rest] = await Promise.all(from.map(async (item) => (await loadVersions(item.id)).find(({ number }) => number === item.version)));
-    if (!row || rest.includes(undefined)) throw new Error('Someone changed this CV meanwhile. Look at it again first.');
+    const row = await pinned({ id: cv.id, version }, layout);
     if (approved) await labelVersion(row.id, { approvedOn: approved });
     const { pdf } = await buildPdf(source);
     const layoutVersion = layout?.version ?? null;
     await keepPdf(cv.id, `${version}-${layoutVersion ?? 0}`, pdf);
-    await putCv(ws, role, (to) => ws.putPdfOnSite(to, pdf, { id: cv.id, version, layoutVersion }));
+    await putCv(ws, role, (to) => ws.putPdfOnSite(to, pdf, (base) => putOnSite(to, { id: cv.id, version, layoutVersion }, base)));
     onDone(`The PDF is in review now, in Changes. It replaces the ${cvTitle(path)} once it's approved and published.`);
   };
 

@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { changesOf, isStale, withProposals, type JobProposal } from '../src/jobs/proposals.ts';
+import type { Job } from '../src/jobs/stats.ts';
+
+const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, reach: null, reach_why: '', blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, ...more });
+const base = { why: '', revision: 1, author: 'me', updatedAt: '2026-12-20T10:00:00Z' };
+const status = (of: Job, data: { status: string; note?: string; sent_on?: string }, seen = of.status) => ({ ...base, id: `s${of.id}`, what: 'status', data, seen, job: { ...of, fit: null }, drafts: { documents: [], answers: [] } }) as JobProposal;
+const fit = (of: Job, data: { fit: number; reach?: string; blockers?: string[] }) => ({ ...base, id: `f${of.id}`, what: 'fit', data, job: { ...of, fit: 2 } }) as JobProposal;
+const add: JobProposal = { ...base, id: 'a', what: 'add', data: { title: 'Game Designer', company: 'Driftwood', url: 'https://driftwood.test/1', pay: '$10' } };
+
+describe('the jobs with what Claude proposed', () => {
+  it('shows a new status, says that it waits, and leaves the job itself alone', () => {
+    const jobs = [job('1'), job('2')];
+    const [applied, rejected] = withProposals(jobs, [status(jobs[0]!, { status: 'applied', sent_on: '2026-12-19' }), status(jobs[1]!, { status: 'skipped', note: 'Asks for a visa' })]);
+    expect(applied).toMatchObject({ status: 'waiting', is_applied: true, applied_at: '2026-12-19T12:00:00Z', waiting: 'status' });
+    expect(rejected).toMatchObject({ status: 'skipped', status_note: 'Asks for a visa', waiting: 'status' });
+    expect(jobs[0]).toMatchObject({ status: 'new', is_applied: false });
+    expect(jobs[0]).not.toHaveProperty('waiting');
+  });
+
+  it('lists a job to add, and the fit of one, beside a status of its own', () => {
+    const one = job('1');
+    const [added, both] = withProposals([one], [add, fit(one, { fit: 4, reach: 'open' }), status(one, { status: 'ready' })]);
+    expect(added).toMatchObject({ id: 'a', title: 'Game Designer', status: 'new', waiting: 'add' });
+    expect(both).toMatchObject({ reach: 'open', status: 'ready', waiting: 'status' });
+  });
+
+  it('leaves out one whose job a person moved since', () => {
+    const moved = job('1', { status: 'expired' });
+    const proposal = status(moved, { status: 'skipped', note: 'No' }, 'new');
+    expect(isStale(proposal)).toBe(true);
+    expect(withProposals([moved], [proposal])).toEqual([moved]);
+  });
+
+  it('says what changes, with what was there', () => {
+    expect(changesOf(status(job('1'), { status: 'applied', sent_on: '2026-12-19' }))).toEqual([
+      { label: 'Status', before: 'New', after: 'Applied' },
+      { label: 'Sent on', after: '2026-12-19' },
+    ]);
+    expect(changesOf(fit(job('1', { blockers: ['C++'] }), { fit: 4, reach: 'closed', blockers: ['C++'] }))).toEqual([
+      { label: 'Fit', before: '2 of 5', after: '4 of 5' },
+      { label: 'Can I take it', after: "Can't take it" },
+      { label: 'Could rule it out', after: 'C++' },
+    ]);
+    expect(changesOf(add)).toEqual([{ label: 'Pay', after: '$10' }]);
+  });
+});

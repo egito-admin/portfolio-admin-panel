@@ -6,8 +6,8 @@
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { keep, loadTexts, markReverted, readClaude, revertWhole, type Conflict } from './claude.ts';
-import { detailsOf, isRevertible, kindName, undoClaude, verbOf, type Action, type ClaudeEdit, type Kept } from './content/claude.ts';
-import { pagePath } from './content/paths.ts';
+import { detailsOf, fileOf, isRevertible, kindName, textKey, undoClaude, verbOf, type Action, type ClaudeEdit, type Kept } from './content/claude.ts';
+import { undoFile } from './content/undoFile.ts';
 import { loadCv, openText } from './cv/api.ts';
 import { useConfirm } from './ui/Confirm.tsx';
 import { useWorkspace } from './workspace.tsx';
@@ -23,18 +23,19 @@ interface TextPlan {
   stuck: string | null;
 }
 
-const keyOf = ({ kind, item }: Action) => `${kind === 'post' ? 'post' : 'cv'} ${item}`;
+const keyOf = (action: Action) => `${fileOf(action) === null ? 'cv' : 'file'} ${textKey(action)}`;
 
 const sayAction = (action: Action) => `${verbOf(action)}${action.action === 'details' || action.action === 'layout' ? ' of' : ''} the ${kindName(action)} "${action.name}"`;
 
 /** What someone has there now, in the words of the panel. */
-function sayConflict(conflict: Conflict, { before, after }: Action): string {
-  if (conflict.what === 'content') return `"${conflict.name}" has things that people wrote after Claude. They'd go with it.`;
-  if (conflict.what === 'delete') return `"${conflict.name}" isn't in the trash anymore.`;
+function sayConflict(conflict: Conflict, { name, before, after }: Action): string {
+  if (conflict.what === 'content') return `"${name}" has things that people wrote after Claude. They'd go with it.`;
+  if (conflict.what === 'file') return `Someone put another file in the place of "${name}" after Claude. That one is thrown away too.`;
+  if (conflict.what === 'delete') return `"${name}" isn't in the trash anymore.`;
   const said = (values: Record<string, unknown> | null) => new Map(detailsOf(values).map(({ label, value }) => [label, value]));
   const [old, claudes] = [said(before), said(after)];
   const changed = detailsOf(conflict.now).filter(({ label, value }) => claudes.has(label) && claudes.get(label) !== value);
-  return changed.map(({ label, value }) => `${label} of "${conflict.name}": it was "${old.get(label)}", Claude made it "${claudes.get(label)}", and now it's "${value}".`).join(' ');
+  return changed.map(({ label, value }) => `${label} of "${name}": it was "${old.get(label)}", Claude made it "${claudes.get(label)}", and now it's "${value}".`).join(' ');
 }
 
 export function useRevert(): { dialog: ReactNode; busy: boolean; error: string | null; revert: (actions: Action[]) => Promise<void>; takeBack: (actions: Action[]) => Promise<boolean> } {
@@ -45,23 +46,24 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /** A game's page as it's saved this moment. */
-  const pageNow = async (slug: string) => {
-    const path = pagePath(slug);
+  /** A page or a setting as it's saved this moment. */
+  const fileNow = async (path: string) => {
     await latest.current.readAgain(path);
     return latest.current.sharedOf(path).text;
   };
 
   const plan = async (actions: Action[], isRestored: boolean): Promise<TextPlan> => {
-    const [{ kind, item, name }] = actions as [Action];
+    const [first] = actions as [Action];
+    const { item, name } = first;
+    const path = fileOf(first);
     const edits = await loadTexts(actions);
     const against = (now: string): TextPlan => {
-      const { text, kept } = undoClaude(now, edits);
+      const { text, kept } = path === null ? undoClaude(now, edits) : undoFile(path, now, edits);
       return { actions, edits, kept, isLeft: text !== now, stuck: null };
     };
     const stuck = (why: string): TextPlan => ({ actions, edits, kept: [], isLeft: false, stuck: `"${name}" ${why}` });
-    if (kind === 'post') {
-      const now = await pageNow(item);
+    if (path !== null) {
+      const now = await fileNow(path);
       // A deleted game comes back first when that's reverted too.
       if (now === undefined) return isRestored ? { actions, edits, kept: [], isLeft: true, stuck: null } : stuck("doesn't exist anymore, so its text stays as it is.");
       return against(now);
@@ -74,12 +76,14 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
   };
 
   const putBack = async ({ actions, edits }: TextPlan) => {
-    const [{ kind, item, name }] = actions as [Action];
-    if (kind === 'post') {
-      const now = await pageNow(item);
+    const [first] = actions as [Action];
+    const { item, name } = first;
+    const path = fileOf(first);
+    if (path !== null) {
+      const now = await fileNow(path);
       if (now === undefined) throw new Error(`"${name}" doesn't exist anymore`);
-      const { text } = undoClaude(now, edits);
-      if (text !== now) await latest.current.saveText(pagePath(item), text, now);
+      const { text } = undoFile(path, now, edits);
+      if (text !== now) await latest.current.saveText(path, text, now);
     } else {
       const cv = await loadCv(item);
       if (!cv) throw new Error(`"${name}" was deleted for good`);
@@ -130,8 +134,9 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
       body: (
         <>
           {isOver ? null : actions.length === 1 ? <p>{sayAction(only!)}. It goes back to how it was before that.</p> : <ul>{actions.map((action) => <li key={action.id}>{sayAction(action)}</li>)}</ul>}
-          {whole.some(({ action, kind }) => action === 'create' && kind !== 'post') && <p>What Claude created goes to the trash, where you can still restore it.</p>}
+          {whole.some(({ action, kind }) => action === 'create' && (kind === 'cv' || kind === 'layout')) && <p>What Claude created goes to the trash, where you can still restore it.</p>}
           {whole.some(({ action, kind }) => action === 'create' && kind === 'post') && <p>A game Claude created is taken out, with what it wrote in it. It was never published.</p>}
+          {whole.some(({ action, kind }) => action === 'create' && kind === 'media') && <p>A picture or a clip Claude added is deleted. You still have the one you attached.</p>}
           {stuck.map((why) => <p key={why}>{why}</p>)}
           {kept.length > 0 && (
             <div className="claude-conflict">
@@ -155,8 +160,11 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
     if (!yes) return;
     setBusy(true);
     if (isOver) return keep(doable.flatMap((one) => one.actions));
-    if (!(await takeBack(whole))) return;
+    // A picture goes last, once no text has it anymore.
+    const [pictures, others] = [whole.filter(({ kind }) => kind === 'media'), whole.filter(({ kind }) => kind !== 'media')];
+    if (!(await takeBack(others))) return;
     for (const one of doable) await putBack(one);
+    await takeBack(pictures);
   };
 
   const revert = async (actions: Action[]) => {

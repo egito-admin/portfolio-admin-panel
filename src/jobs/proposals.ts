@@ -1,0 +1,144 @@
+/**
+ * What Claude wants to change about the jobs (egito-backend's job_proposals migration): one to add,
+ * another status, or how well one fits. Each waits on the Changes page, and nothing of it is in the
+ * jobs until a person approves it there. The Jobs page shows it already, marked as waiting.
+ */
+import { ApiError } from '../api.ts';
+import { supabase } from '../supabase.ts';
+import { REACH, type Job } from './stats.ts';
+
+/** The job as it is now. */
+type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers'> & { fit: number | null };
+type Added = Pick<Job, 'title' | 'company' | 'url'> & Partial<Pick<Job, 'location' | 'pay'> & { description: string; posted_at: string; source: string; type: string }>;
+interface Moved {
+  status: string;
+  note?: string;
+  /** The day the application was sent. */
+  sent_on?: string;
+}
+interface Fit {
+  fit: number;
+  fit_notes?: string;
+  blockers?: string[];
+  reach?: string;
+  category?: string;
+}
+
+/** What Claude wrote for a job, to read before saying that it's ready. */
+export interface Drafts {
+  documents: { id: string; slot: 'cv' | 'letter' | 'text' }[];
+  answers: { question: string; answer: string; needs: string | null }[];
+}
+
+export type JobProposal = {
+  id: string;
+  why: string;
+  /** Goes up each time Claude changes it, so an approval is only for what's on the screen. */
+  revision: number;
+  author: string;
+  updatedAt: string;
+} & ({ what: 'add'; data: Added } | { what: 'status'; data: Moved; job: Now; /** Its status when this was proposed. */ seen: string; drafts: Drafts } | { what: 'fit'; data: Fit; job: Now });
+
+const read = async <T>(what: string, query: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+  const { data, error } = await query;
+  if (error) throw new ApiError(`${what}: ${error.message}`);
+  return data as T;
+};
+
+interface Row {
+  id: string;
+  what: JobProposal['what'];
+  job_id: string | null;
+  data: unknown;
+  why: string;
+  seen: string;
+  revision: number;
+  author: string;
+  updated_at: string;
+}
+const asProposal = ({ job_id, updated_at, ...row }: Row, jobs?: Map<string, Now>, drafts?: Map<string, Drafts>) => ({ ...row, updatedAt: updated_at, ...(job_id && { job: jobs?.get(job_id), drafts: drafts?.get(job_id) }) }) as JobProposal;
+
+export async function loadJobProposals(): Promise<JobProposal[]> {
+  const rows = await read<Row[]>('Reading what Claude proposed for the jobs', supabase.from('job_proposals').select('id, what, job_id, data, why, seen, revision, author, updated_at').is('decided_at', null).order('updated_at'));
+  const ids = [...new Set(rows.flatMap(({ job_id }) => job_id ?? []))];
+  if (!ids.length) return rows.map((row) => asProposal(row));
+  const [jobs, documents, answers] = await Promise.all([
+    read<Now[]>('Reading the jobs', supabase.from('jobs').select('id, title, company, url, location, status, reach, blockers, fit').in('id', ids)),
+    read<{ document_id: string; job_id: string; slot: Drafts['documents'][number]['slot'] }[]>("Reading the jobs' drafts", supabase.from('job_documents').select('document_id, job_id, slot').in('job_id', ids).order('slot')),
+    read<{ job_id: string; question: string; answer: string; needs_input: string | null }[]>("Reading the jobs' answers", supabase.from('job_answers').select('job_id, question, answer, needs_input').in('job_id', ids).order('place')),
+  ]);
+  const drafts = new Map(
+    ids.map((id) => [
+      id,
+      {
+        documents: documents.filter(({ job_id }) => job_id === id).map(({ document_id, slot }) => ({ id: document_id, slot })),
+        answers: answers.filter(({ job_id }) => job_id === id).map(({ question, answer, needs_input }) => ({ question, answer, needs: needs_input })),
+      },
+    ]),
+  );
+  // A job deleted between the two reads takes its proposals along.
+  const known = new Map(jobs.map((job) => [job.id, job]));
+  return rows.filter(({ job_id }) => job_id === null || known.has(job_id)).map((row) => asProposal(row, known, drafts));
+}
+
+/** Makes it so. The database refuses one that Claude changed since, or whose job someone moved. */
+export async function approveJob({ id, revision }: JobProposal): Promise<void> {
+  await read("That didn't work", supabase.rpc('job_approve', { proposal: id, expected: revision }));
+}
+export async function declineJob({ id, revision }: JobProposal): Promise<void> {
+  await read("That didn't work", supabase.rpc('job_decline', { proposal: id, expected: revision }));
+}
+
+/** Where a job is, in the panel's words. */
+export const STATUS: Record<string, string> = {
+  new: 'New', ready: 'Drafts to review', approved: 'Ready to send', applied: 'Applied', skipped: 'Rejected', needs: 'Needs something', expired: 'Closed',
+  waiting: 'Waiting for an answer', followed_up: 'Followed up', talking: 'Talking', interview: 'Interview set', interviewed: 'Interviewed', hired: 'Hired', finished: 'Finished', rejected: 'They said no',
+};
+const statusName = (status: string) => STATUS[status] ?? status;
+const reachName = (reach: string) => (reach === 'closed' ? "Can't take it" : (REACH[reach] ?? reach));
+
+/** What it changes, one line each, with what's there now when there's something. */
+export function changesOf(proposal: JobProposal): { label: string; before?: string; after: string }[] {
+  const line = (label: string, after: string | null | undefined, before?: string | null) => (after ? [{ label, after, ...(before && before !== after ? { before } : {}) }] : []);
+  if (proposal.what === 'add') {
+    const { location, pay, posted_at, source, type } = proposal.data;
+    return [...line('Place', location), ...line('Pay', pay), ...line('Type', type), ...line('Found on', source), ...line('Posted', posted_at?.slice(0, 10))];
+  }
+  if (proposal.what === 'status') {
+    const { status, note, sent_on } = proposal.data;
+    return [...line('Status', statusName(status), statusName(proposal.job.status)), ...line('Sent on', sent_on), ...line('Note', note)];
+  }
+  const { data, job } = proposal;
+  return [
+    ...line('Fit', `${data.fit} of 5`, job.fit === null ? null : `${job.fit} of 5`),
+    ...line('Can I take it', data.reach && reachName(data.reach), job.reach && reachName(job.reach)),
+    ...line('Type', data.category),
+    ...line('Could rule it out', data.blockers?.join(', '), job.blockers.join(', ')),
+    ...line('Why', data.fit_notes),
+  ];
+}
+
+/** Whether a person moved the job after this was proposed, so it can only be discarded. */
+export const isStale = (proposal: JobProposal) => proposal.what === 'status' && proposal.job.status !== proposal.seen;
+
+export type ShownJob = Job & { /** What of it waits for a yes in Changes. */ waiting?: 'add' | 'status' | 'fit' };
+
+/** The jobs as they'd be with everything that waits, for the list only. What's counted anywhere is what's approved. */
+export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[] {
+  const about = Map.groupBy(proposals.filter((one) => one.what !== 'add' && !isStale(one)), (one) => (one as Extract<JobProposal, { job: Now }>).job.id);
+  const added = proposals.flatMap(({ id, what, data, updatedAt }): ShownJob[] => {
+    if (what !== 'add') return [];
+    const { title, company, url, location = '', pay = '', posted_at = null } = data as Added;
+    return [{ id, title, company, url, location, pay, posted_at, found_at: updatedAt, reach: null, reach_why: '', blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, waiting: 'add' }];
+  });
+  const changed = jobs.map((job) =>
+    (about.get(job.id) ?? []).reduce<ShownJob>((now, one) => {
+      if (one.what === 'fit') return { ...now, reach: one.data.reach ?? now.reach, blockers: one.data.blockers ?? now.blockers, waiting: now.waiting ?? 'fit' };
+      if (one.what !== 'status') return now;
+      const { status, note = '', sent_on } = one.data;
+      const moved = { ...now, status_at: one.updatedAt, status_note: note, waiting: 'status' as const };
+      return status === 'applied' ? { ...moved, status: 'waiting', is_applied: true, applied_at: sent_on ? `${sent_on}T12:00:00Z` : one.updatedAt, applied_by: one.author } : { ...moved, status };
+    }, job),
+  );
+  return [...added, ...changed];
+}

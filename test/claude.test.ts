@@ -1,14 +1,14 @@
 /** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
 import { describe, expect, test } from 'vitest';
 import { mediaReference, readAttachment } from '../src/attachments.ts';
-import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, detailsOf, isAbout, isAnswered, isInPortfolio, isRevertible, isUndecided, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
+import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, countDone, detailsOf, isAbout, isAnswered, isInPortfolio, isRevertible, isUndecided, itemPath, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, textKey, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const ID = '83bb5852-384d-4c64-92cf-696283d83998';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
   id: ID, documentId: null, game: 'snake', instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
-  startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, done: [], ...change,
+  startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, fromChat: false, holds: [], proposed: [], done: [], ...change,
 });
 
 const withoutClaude = (text: string, edits: { before: string; after: string }[]) => undoClaude(text, edits).text;
@@ -176,6 +176,15 @@ describe('what it did', () => {
   test('ties a request to everything it touched, and not only to what it was asked about', () => {
     const both = request({ done: [action(), action({ kind: 'post', item: 'pong' })] });
     expect([{ game: 'snake' }, { game: 'pong' }, { documentId: ID }, { documentId: 'pong' }, { game: ID }].map((subject) => isAbout(both, subject))).toEqual([true, true, true, false, false]);
+  });
+
+  test("opens a setting and a picture where they're edited, and tells a setting from a game with its name", () => {
+    expect(itemPath({ kind: 'site', item: 'colors' })).toBe('/site?theme');
+    expect(itemPath({ kind: 'media', item: 'snake/a.webp' })).toBe('/games/snake');
+    expect(itemPath({ kind: 'media', item: 'shared/a.webp' })).toBe('/media?shared');
+    expect(textKey({ kind: 'site', item: 'tags' })).not.toBe(textKey({ kind: 'post', item: 'tags' }));
+    expect(claudeRoute(`${claudePath(ID)}?${textKey({ kind: 'site', item: 'tags' })}`)).toEqual({ id: ID, item: 'site/tags' });
+    expect(countDone({ done: [], proposed: [{ id: 'p', path: 'a.md', status: 'pending', what: 'edit', updatedAt: ago(0) }] })).toBe('1 proposed for the career context');
   });
 
   test('is named on its card when no text there shows it', () => {

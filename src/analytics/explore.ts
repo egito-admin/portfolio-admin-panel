@@ -391,7 +391,7 @@ const lastOfMonth = (date: string) => {
   return day.toISOString().slice(0, 10);
 };
 
-function bucketOf(date: string, hour: string, granularity: Granularity) {
+export function bucketOf(date: string, hour: string, granularity: Granularity) {
   switch (granularity) {
     case 'hour': return { key: `${date} ${hour}`, from: date, to: date };
     case 'day': return { key: date, from: date, to: date };
@@ -475,8 +475,10 @@ export function autoGranularity(rows: VisitRow[], span: Span = { from: null, to:
   const end = span.to ? dayStart(span.to) + 86_400_000 : rows.at(-1)?.visit.start.getTime();
   if (start === undefined || end === undefined) return 'day';
   const days = (end - start) / 86_400_000;
-  return days <= 3 ? 'hour' : days <= 75 ? 'day' : days <= 400 ? 'week' : 'month';
+  return days <= 3 ? 'hour' : granularityOver(days);
 }
+
+export const granularityOver = (days: number) => (days <= 75 ? 'day' : days <= 400 ? 'week' : 'month');
 
 /** Views by weekday and hour, in the zone: [weekday index Mon=0][hour]. */
 export function heatmap(rows: VisitRow[], timeZone: string): number[][] {

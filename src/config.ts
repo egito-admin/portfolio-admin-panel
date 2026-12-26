@@ -34,6 +34,8 @@ export const SITE_ORIGIN = LOCAL_SITE_URL ? new URL(LOCAL_SITE_URL).origin : 'ht
 
 /** The private bucket uploads wait in until they're committed. */
 export const MEDIA_BUCKET = 'portfolio-media';
+/** Where clips sent along with a request wait for Claude. */
+export const CLAUDE_BUCKET = 'claude-files';
 
 /** Clips go into git as they are, so they stay small. */
 export const MAX_CLIP_BYTES = 12 * 1024 * 1024;

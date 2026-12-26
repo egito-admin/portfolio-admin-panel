@@ -2,10 +2,11 @@
  * Claude's news on the board (claudeCards.ts): a few lines on the card of what they're about, or
  * a card of their own. The whole answer opens over the board, with the place to write back.
  */
-import { useState } from 'react';
-import { useRequests } from '../claude.ts';
-import { claudeFor, claudePath, isAnswered, itemPath, needsYou, verbOf, type Action, type Subject } from '../content/claude.ts';
-import { isAsking, isTouched, placeNews, type ClaudeNews, type Shown } from '../content/claudeCards.ts';
+import { useEffect, useState } from 'react';
+import type { Change } from '../api.ts';
+import { loadPdfNotes, useHeld, useRequests } from '../claude.ts';
+import { claudeFor, claudePath, isAnswered, itemPath, needsYou, subjectOf, textKey, verbOf, type Action, type Subject } from '../content/claude.ts';
+import { cardOf, isAsking, isTouched, placeNews, type ClaudeNews, type Shown } from '../content/claudeCards.ts';
 import { actionFile, contextCard, editCard, groupChanges } from '../content/groups.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
@@ -31,11 +32,11 @@ export function useBoardNews() {
 
 /** How many changes wait on the board, Claude's own cards too, but not what's in Going live. */
 export function useWaiting() {
-  const { changes, cvEdits, proposals } = useWorkspace();
-  return changes.length + cvEdits.filter((edit) => !edit.goingLiveAt).length + proposals.filter((proposal) => !proposal.going_live_at).length + useBoardNews().own.length;
+  const { changes, cvEdits, proposals, jobProposals } = useWorkspace();
+  return changes.length + cvEdits.filter((edit) => !edit.goingLiveAt).length + proposals.filter((proposal) => !proposal.going_live_at).length + jobProposals.length + useBoardNews().own.length + useHeld().length;
 }
 
-const useNameOf = () => {
+export const useNameOf = () => {
   const { textOf, branchText } = useWorkspace();
   return (slug: string) => pageTitle(textOf(pagePath(slug)) ?? branchText(pagePath(slug)) ?? '') ?? slug;
 };
@@ -93,8 +94,8 @@ interface NewsProps {
   onRead: (request: string) => void;
 }
 
-/** Claude's news on the card of a CV, a layout or a game. */
-export function CardNews({ card, subject, news, onRead }: NewsProps & { subject: Subject }) {
+/** Claude's news on the card of anything it changes or proposes. `from` is the request a proposal came from, which can be over by now. */
+export function CardNews({ card, subject, from, news, onRead }: NewsProps & { subject: Subject | null; from?: string }) {
   const forWhom = useFor();
   const requests = useRequests();
   const answers = news?.answers ?? [];
@@ -103,16 +104,17 @@ export function CardNews({ card, subject, news, onRead }: NewsProps & { subject:
   const changed = requests.find((request) => isTouched(request, card));
   const request = read?.request ?? changed;
   const isHere = request !== undefined && isTouched(request, card);
+  const text = request?.done.find((action) => action.isText && cardOf(subjectOf(action)) === card);
   return (
     <>
       {answers.filter(({ request }) => needsYou(request)).map((one) => (
-        <Asking key={one.request.id} one={one} isHere={(subject.documentId ?? null) === one.request.documentId && (subject.game ?? null) === one.request.game} onRead={() => onRead(one.request.id)} />
+        <Asking key={one.request.id} one={one} isHere={subject !== null && (subject.documentId ?? null) === one.request.documentId && (subject.game ?? null) === one.request.game} onRead={() => onRead(one.request.id)} />
       ))}
       {request && (
         <div className="board-claude">
           <ClaudeIcon />
           <span>
-            {isHere ? 'Claude changed this' : isAnswered(request) ? 'Claude answered' : 'Claude changed nothing here'}, {forWhom(request.askedBy)}. {isAnswered(request) && request.outcome === 'partly' && <OutcomeTag outcome="partly" />}
+            {isHere ? (from ? 'Claude proposed this' : 'Claude changed this') : isAnswered(request) ? 'Claude answered' : 'Claude changed nothing here'}, {forWhom(request.askedBy)}. {isAnswered(request) && request.outcome === 'partly' && <OutcomeTag outcome="partly" />}
             {read?.request.repliedAt && 'The answer to it waits to be sent.'}
           </span>
           <span className="board-claude-links">
@@ -122,16 +124,41 @@ export function CardNews({ card, subject, news, onRead }: NewsProps & { subject:
               </button>
             )}
             {isHere && (
-              <a className="button small" href={`#${claudePath(request.id)}?${subject.documentId ?? subject.game}`}>
-                See what changed
+              <a className="button small" href={`#${claudePath(request.id)}${text ? `?${textKey(text)}` : ''}`}>
+                {from ? 'See the whole request' : 'See what changed'}
               </a>
             )}
+          </span>
+        </div>
+      )}
+      {!request && from && (
+        <div className="board-claude">
+          <ClaudeIcon />
+          <span>Claude proposed this for a request.</span>
+          <span className="board-claude-links">
+            <a className="button small" href={`#${claudePath(from)}`}>
+              See the whole request
+            </a>
           </span>
         </div>
       )}
       {news && news.undecided.length > 0 && <DoneList actions={news.undecided} />}
     </>
   );
+}
+
+/** What the checks found in a PDF that Claude put in review. For one a person put there, they looked at it before. */
+export function PdfNotes({ path, cv }: { path: string; cv: NonNullable<Change['cv']> }) {
+  const { id, version } = cv;
+  const [notes, setNotes] = useState('');
+  useEffect(() => {
+    let current = true;
+    loadPdfNotes(path, { id, version }).then((found) => current && setNotes(found), (failure: Error) => current && setNotes(failure.message));
+    return () => {
+      current = false;
+    };
+  }, [path, id, version]);
+  return notes && <p className="board-callout warn">Look at this before you approve it: {notes}</p>;
 }
 
 /** A card that's there only for an answer about something that has no card. */
@@ -142,7 +169,7 @@ export function ClaudeCard({ news, onRead }: Omit<NewsProps, 'card'> & { news: C
   const { answers } = news;
   const read = answers.find(({ request }) => !needsYou(request));
   const { request } = answers[0]!;
-  const title = (request.game ? nameOf(request.game) : request.name) ?? 'A request';
+  const title = (request.game ? nameOf(request.game) : request.name) ?? request.instructions;
   const to = request.game ? itemPath({ kind: 'post', item: request.game }) : request.documentId && itemPath({ kind: 'cv', item: request.documentId });
   const at = request.heardAt ?? request.askedAt;
   return (
@@ -151,7 +178,7 @@ export function ClaudeCard({ news, onRead }: Omit<NewsProps, 'card'> & { news: C
         <div className="board-card-top">
           <span className="board-label claude">Claude</span>
         </div>
-        <h3 className="board-title">{to ? <a href={`#${to}`}>{title}</a> : title}</h3>
+        <h3 className="board-title claude-asked">{to ? <a href={`#${to}`}>{title}</a> : title}</h3>
         {answers.filter(({ request }) => needsYou(request)).map((one) => (
           <Asking key={one.request.id} one={one} isHere onRead={() => onRead(one.request.id)} />
         ))}
@@ -167,7 +194,7 @@ export function ClaudeCard({ news, onRead }: Omit<NewsProps, 'card'> & { news: C
           </div>
         )}
         <footer className="board-card-foot">
-          <Person user={claudeFor(request.askedBy)} note={`Asked for ${ago(request.askedAt)}`} />
+          <Person user={claudeFor(request.askedBy)} note={`Asked for ${request.fromChat ? 'in a chat ' : ''}${ago(request.askedAt)}`} />
           <span title={new Date(at).toLocaleString()}>{ago(at)}</span>
           {read && (
             <span className="board-chip-end">

@@ -3,8 +3,11 @@
  * changes marked, whatever people wrote around them meanwhile.
  */
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { loadRequest, loadTexts } from '../claude.ts';
-import { claudeFor, claudePath, countActions, standingOf, undoClaude, type Action, type ClaudeEdit, type ClaudeRequest } from '../content/claude.ts';
+import { dropClips, MAX_CHAT_FILES } from '../attachments.ts';
+import { attach, loadAskedPdfs, loadFiles, loadRequest, loadTexts } from '../claude.ts';
+import { claudeFor, claudePath, countDone, fileOf, itemPath, standingOf, textKey, undoClaude, type Action, type AskedPdf, type ClaudeEdit, type ClaudeRequest, type SentFile } from '../content/claude.ts';
+import { cvTitle } from '../content/cvs.ts';
+import { undoFile } from '../content/undoFile.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
 import { presentSource } from '../cv/api.ts';
@@ -13,10 +16,12 @@ import { useLibrary } from '../cv/useLibrary.ts';
 import { useNews } from '../news.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
+import { useAttachments } from './Attachments.tsx';
 import { ChangeList, ChangeListButton, CodeDrawer, Comparison } from './ChangeList.tsx';
 import { ActionList } from './ClaudeActions.tsx';
+import { Holds } from './ClaudeHolds.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
-import { GameCompare } from './Compare.tsx';
+import { GameCompare, SettingsCompare } from './Compare.tsx';
 import { CvSides, sideNow } from './CvCompare.tsx';
 import { TextDiff } from './DiffView.tsx';
 import { Divider } from './Divider.tsx';
@@ -41,28 +46,28 @@ export function ClaudePage({ id, item }: { id: string; item: string | null }) {
   useNews('claude', read);
 
   const written = useMemo(() => (request?.done ?? []).filter((action) => action.isText && !action.isGone), [request]);
-  const items = [...new Map(written.map((action) => [action.item, action])).values()];
-  const shown = items.find((action) => action.item === item) ?? items.find((action) => action.item === (request?.documentId ?? request?.game)) ?? items[0];
-  const edits = written.filter((action) => action.item === shown?.item && action.revertedAt === null);
+  const items = [...new Map(written.map((action) => [textKey(action), action])).values()];
+  const shown = items.find((action) => textKey(action) === item) ?? items.find((action) => action.item === (request?.documentId ?? request?.game)) ?? items[0];
+  const edits = written.filter((action) => shown && textKey(action) === textKey(shown) && action.revertedAt === null);
   const wanted = edits.map((action) => action.id).join();
   useEffect(() => {
     if (!shown) return;
     let current = true;
-    loadTexts(edits).then((next) => current && setTexts({ item: shown.item, edits: next }), (failure: Error) => current && setError(failure.message));
+    loadTexts(edits).then((next) => current && setTexts({ item: textKey(shown), edits: next }), (failure: Error) => current && setError(failure.message));
     return () => {
       current = false;
     };
     // The ids say what there is to read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown?.item, wanted]);
+  }, [shown && textKey(shown), wanted]);
 
   if (error) return <p className="error">{error}</p>;
   if (request === undefined) return <p className="hint compare-loading">Loading…</p>;
   if (!request) return <p className="empty">There's no such request anymore. One that changed nothing is deleted after a month.</p>;
-  if (!request.done.length) return <p className="empty">Claude hasn't changed anything for this request.</p>;
-  const about = <About request={request} items={items} shown={shown?.item} />;
+  const about = <About request={request} items={items} shown={shown && textKey(shown)} />;
   if (!shown) return <div className="page">{about}</div>;
-  if (texts?.item !== shown.item) return <p className="hint compare-loading">Loading…</p>;
+  if (texts?.item !== textKey(shown)) return <p className="hint compare-loading">Loading…</p>;
+  if (shown.kind === 'site') return <OfSetting key={textKey(shown)} edits={texts.edits} action={shown} about={about} />;
   return shown.kind === 'post' ? <OfGame key={shown.item} edits={texts.edits} slug={shown.item} about={about} /> : <OfCv key={shown.item} edits={texts.edits} id={shown.item} about={about} />;
 }
 
@@ -82,24 +87,27 @@ function About({ request, items, shown }: { request: ClaudeRequest; items: Actio
   return (
     <div className="claude-top" style={{ '--about': `${share * 100}%` } as CSSProperties}>
       <div className="claude-about">
-        <details open={items.length !== 1 || request.done.length > 1}>
+        <details open={items.length !== 1 || request.done.length + request.proposed.length > 1}>
           <summary>
             <ClaudeIcon />
             <span className="claude-request-title">
               <strong>{request.instructions}</strong>
               <small>
-                {nameOf(claudeFor(request.askedBy))}. {countActions(request.done.length)}
+                {nameOf(claudeFor(request.askedBy))}{request.fromChat && ', asked in a chat'}. {countDone(request)}
                 {standing === 'quiet' && '. Interrupted, so part of it may be missing'}
               </small>
             </span>
           </summary>
+          <Holds request={request} />
+          <Sent request={request} />
           {request.summary && <p className="claude-words">{request.summary}</p>}
           <ActionList request={request} />
+          <Pdfs request={request} />
         </details>
         {items.length > 1 && (
           <nav className="row claude-items" aria-label="Which text to compare">
             {items.map((action) => (
-              <a key={action.item} className={`button small${action.item === shown ? ' on' : ''}`} aria-current={action.item === shown || undefined} href={`#${claudePath(request.id)}?${action.item}`}>
+              <a key={textKey(action)} className={`button small${textKey(action) === shown ? ' on' : ''}`} aria-current={textKey(action) === shown || undefined} href={`#${claudePath(request.id)}?${textKey(action)}`}>
                 {action.name}
               </a>
             ))}
@@ -123,6 +131,71 @@ function About({ request, items, shown }: { request: ClaudeRequest; items: Actio
         onChange={setShare}
       />
     </div>
+  );
+}
+
+/** The files that came along, with a way to add more to a request from a chat: what's sent only there never gets to the panel. */
+function Sent({ request }: { request: ClaudeRequest }) {
+  const { me } = useWho();
+  const { id } = request;
+  const [files, setFiles] = useState<Pick<SentFile, 'name' | 'type'>[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(() => loadFiles(id).then((next) => (setFiles(next), setError(null)), (failure: Error) => setError(failure.message)), [id]);
+  useEffect(() => void read(), [read]);
+  useNews('claude', read);
+  const canAdd = request.fromChat && request.askedBy === me && request.stoppedAt === null;
+  const attached = useAttachments({
+    files,
+    most: MAX_CHAT_FILES,
+    isOff: !canAdd,
+    add: async (file) => {
+      try {
+        await attach(id, file);
+      } catch (failure) {
+        if (file.object) await dropClips([file.object]);
+        throw failure;
+      }
+      await read();
+    },
+  });
+  if (!canAdd && !files.length) return error ? <p className="error">{error}</p> : null;
+  return (
+    <section className={`claude-sent${attached.isOver ? ' over' : ''}`} aria-label="Files for Claude" tabIndex={-1} {...(canAdd ? { ...attached.drop, onPaste: attached.onPaste } : {})}>
+      {canAdd && <p className="hint">Claude can only put a picture or a clip on the site if you add it here, not in the chat. Then tell it in the chat that it's here.</p>}
+      {attached.list}
+      {canAdd && <div className="row claude-along">{attached.button}</div>}
+      {attached.popups}
+      {(attached.error ?? error) && <p className="error">{attached.error ?? error}</p>}
+    </section>
+  );
+}
+
+/** The PDFs for the site it asked for that wait to be made, couldn't be, or have something to look at. */
+function Pdfs({ request }: { request: ClaudeRequest }) {
+  const { me, nameOf } = useWho();
+  const { id } = request;
+  const [pdfs, setPdfs] = useState<AskedPdf[]>([]);
+  // Without them the page only doesn't say how one went.
+  const read = useCallback(() => loadAskedPdfs(id).then(setPdfs, () => {}), [id]);
+  useEffect(() => void read(), [read]);
+  useNews('claude', read);
+  /** What the checks found only matters until the PDF is published or taken back. */
+  const isWaiting = (path: string) => request.done.some(({ kind, item, settledAt, revertedAt }) => kind === 'pdf' && item === path && !settledAt && !revertedAt);
+  const shown = pdfs.filter(({ path, doneAt, problem, notes }) => !doneAt || problem || (notes && isWaiting(path)));
+  if (!shown.length) return null;
+  return (
+    <ul className="claude-pdfs" aria-label="PDFs for the site">
+      {shown.map(({ id: pdf, documentId, path, doneAt, problem, notes }) => (
+        <li key={pdf}>
+          <strong>
+            PDF for the site's {cvTitle(path)}, from <a href={`#/cvs/${documentId}`}>this CV</a>
+          </strong>
+          {!doneAt && <small>{request.stoppedAt ? "It won't be made, since the request was stopped." : request.askedBy === me ? 'The panel is making it.' : `It's made once ${nameOf(request.askedBy)} has the panel open.`}</small>}
+          {problem && <small className="error">It wasn't made. {problem}</small>}
+          {notes && <small className="warning">Look at this before you approve it: {notes}</small>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -151,6 +224,48 @@ function OfCv({ edits, id, about }: Props & { id: string }) {
     >
       {about}
     </CvSides>
+  );
+}
+
+/** One of the site's settings, drawn the way its card compares it. */
+function OfSetting({ edits, action, about }: Props & { action: Action }) {
+  const ws = useWorkspace();
+  const [code, setCode] = useState(false);
+  const path = fileOf(action)!;
+  const now = ws.textOf(path);
+  const before = useMemo(() => (now === undefined ? undefined : undoFile(path, now, edits).text), [path, now, edits]);
+  const side = useMemo<Source>(() => ({ textOf: (of) => (of === path ? before : ws.textOf(of)), urlOf: ws.urlOf }), [ws.textOf, ws.urlOf, path, before]);
+  if (now === undefined || before === undefined) return <p className="hint compare-loading">Loading…</p>;
+  return (
+    <Comparison>
+      <header className="compare-bar">
+        <strong className="compare-title">
+          {action.name}
+          <small> only what Claude changed</small>
+        </strong>
+        <span className="compare-spacer" />
+        <ChangeListButton />
+        <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
+          Code
+        </button>
+        <a className="button small" href={`#${itemPath(action)}`}>
+          Open it
+        </a>
+      </header>
+      {about}
+      <div className="compare-body">
+        <ChangeList />
+        {code && (
+          <CodeDrawer>
+            <DiffLegend labels={LABELS} />
+            <TextDiff before={before} after={now} isNew={false} />
+          </CodeDrawer>
+        )}
+        <div className="compare-main">
+          <SettingsCompare paths={[path]} before={side} after={ws} labels={LABELS} />
+        </div>
+      </div>
+    </Comparison>
   );
 }
 

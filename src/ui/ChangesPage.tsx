@@ -9,7 +9,8 @@
  *
  * The steps are the same for every card, and only what's behind them differs (useMoves.ts). For
  * the site, moving to Going live commits to the draft branch, where the build gets checked, and
- * publishing merges that into main. The rest never leaves the database. An edit takes a card
+ * publishing merges that into main. The rest never leaves the database, and what Claude wants to
+ * change about a job (jobs/proposals.ts) is final once it's approved. An edit takes a card
  * back (review.ts), except the site's files already on the draft, where it makes a new card.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -32,9 +33,12 @@ import { useMoves } from '../useMoves.ts';
 import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { HistoryLink } from './ClaudeActions.tsx';
-import { AnswerDialog, CardNews, ClaudeCard, useBoardNews } from './ClaudeCards.tsx';
+import { AnswerDialog, CardNews, ClaudeCard, PdfNotes, useBoardNews } from './ClaudeCards.tsx';
+import { useHeld } from '../claude.ts';
+import { HeldCard } from './ClaudeHolds.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { JobProposalCard } from './JobProposals.tsx';
 import { useCoverUrl } from './useCoverUrl.ts';
 import { useNarrow } from './useNarrow.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
@@ -73,6 +77,7 @@ export function ChangesPage() {
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [confirmDialog, confirm] = useConfirm();
   const { shown, news, own } = useBoardNews();
+  const waitingForYes = useHeld();
   /** The request whose answer is open over the board. */
   const [reading, setReading] = useState<string | null>(null);
 
@@ -203,7 +208,7 @@ export function ChangesPage() {
       {confirmDialog}
       <div className="page-head">
         <h1>Changes</h1>
-        <p>One card per game, CV, letter, setting or context file. Anyone allowed can still edit a card until it's published.</p>
+        <p>One card per game, CV, letter, setting or context file, and per change to a job. Anyone allowed can still edit a card until it's published.</p>
         <WordsButton onSaved={wordCheck.again} />
         <HistoryLink />
       </div>
@@ -215,7 +220,10 @@ export function ChangesPage() {
         {COLUMNS.map((column) => {
           const cards = inColumn(column.id);
           const claudes = claudesIn(column.id);
-          const count = cards.length + claudes.length + (column.id === 'live' ? onDraft.length : 0);
+          const heldRequests = column.id === 'editing' ? waitingForYes : [];
+          // They have only one step: approving one makes it so.
+          const jobs = column.id === 'review' ? ws.jobProposals : [];
+          const count = cards.length + claudes.length + heldRequests.length + jobs.length + (column.id === 'live' ? onDraft.length : 0);
           const claudeCards = (asking: boolean) => claudes.filter((card) => isAsking(card.news) === asking).map((card) => <ClaudeCard key={card.id} news={card.news} onRead={setReading} />);
           return (
             <details key={column.id} className={`board-column ${column.id}`} open={!narrow || count > 0}>
@@ -228,10 +236,12 @@ export function ChangesPage() {
               {column.id === 'live' && <LiveStatus status={status} waiting={onDraft.map(({ label }) => label)} />}
               {count === 0 && <p className="board-empty">{column.hint}</p>}
 
+              {heldRequests.map((request) => <HeldCard key={request.id} request={request} />)}
               {claudeCards(true)}
               {column.id !== 'live' && cards.map((group) => (
                 <Card key={group.id} group={group} who={who} busy={busy} roles={roles} canPick={mayPublish(group.id)} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} news={news.get(group.id)} onRead={setReading} />
               ))}
+              {jobs.map((proposal) => <JobProposalCard key={proposal.id} proposal={proposal} />)}
               {claudeCards(false)}
               {column.id === 'live' && cards.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} what={group.what} files={filesOf(group)} />)}
               {column.id === 'live' &&
@@ -334,8 +344,8 @@ function Card({ group, who, busy, roles, canPick, held, setHeld, forced, step, d
   const approvedBy = group.changes.find((change) => change.approvedBy)?.approvedBy ?? null;
   const saver = who(saverOf(latest));
   const cv = editOfCard(group.id);
-  const why = useWorkspace().proposals.find(({ id }) => id === proposalOfCard(group.id))?.note;
-  const subject: Subject | null = cv ? { documentId: cv } : slug ? { game: slug } : null;
+  const proposal = useWorkspace().proposals.find(({ id }) => id === proposalOfCard(group.id));
+  const subject: Subject | null = cv ? { documentId: cv } : slug ? { game: slug } : kind === 'settings' || kind === 'cv' ? { path: latest.path } : null;
   const heavy = group.changes.map(({ path }) => ({ path, size: uploadSizes.get(path) })).filter(isHeavy);
 
   return (
@@ -369,7 +379,7 @@ function Card({ group, who, busy, roles, canPick, held, setHeld, forced, step, d
           <EditButton group={group} />
         </div>
 
-        {why && <p className="board-why">{why}</p>}
+        {proposal?.note && <p className="board-why">{proposal.note}</p>}
 
         {sent && (
           <p className="board-note">
@@ -378,8 +388,9 @@ function Card({ group, who, busy, roles, canPick, held, setHeld, forced, step, d
           </p>
         )}
 
-        {subject && <CardNews card={group.id} subject={subject} news={news} onRead={onRead} />}
+        {(subject || proposal) && <CardNews card={group.id} subject={subject} from={proposal?.request_ids.at(-1)} news={news} onRead={onRead} />}
 
+        {latest.cv && <PdfNotes path={latest.path} cv={latest.cv} />}
         {namesOf(words, null) && <p className="board-callout bad">Private: {namesOf(words, null)}. It can't be published until that's taken out.</p>}
         {companiesOf(words).map((company) => (
           <p key={company} className="board-callout warn">

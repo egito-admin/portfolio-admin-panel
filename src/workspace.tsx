@@ -18,8 +18,8 @@ import { useNews } from './news.ts';
 import { SavedChanges, type BranchFile, type Met } from './saving.ts';
 import { canReview } from './content/review.ts';
 import { loadProposals, type Proposal } from './contextApi.ts';
-import { putOnSite, type PdfOf } from './cv/api.ts';
 import { loadEdits, type CvEdit } from './cv/edits.ts';
+import { loadJobProposals, type JobProposal } from './jobs/proposals.ts';
 import { loadSiteAssets } from './content/siteAssets.ts';
 import { readTags, withTags, writeTags, type Tags } from './content/tags.ts';
 
@@ -78,8 +78,8 @@ interface Workspace {
   discard: (change: Change) => Promise<void>;
   /** Marks saved changes ready for an Admin to review, or takes the mark off. */
   markReady: (paths: string[], ready: boolean) => Promise<void>;
-  /** Asks for a PDF of a CV to replace the one the site has at `path`, as a change in review. */
-  putPdfOnSite: (path: string, pdf: Blob, of: PdfOf) => Promise<void>;
+  /** Uploads a PDF of a CV over the one the site has at `path`, and asks for the change with `ask`, which gets the SHA of the draft's. */
+  putPdfOnSite: (path: string, pdf: Blob, ask: (baseSha: string | null) => Promise<void>) => Promise<void>;
   /** The edits to the code of CVs and layouts that wait for a review. Empty for who can't read those. */
   cvEdits: CvEdit[];
   /** Reads those again. */
@@ -87,6 +87,9 @@ interface Workspace {
   /** The changes proposed to the career context, for who can read it. */
   proposals: Proposal[];
   lookAtContext: () => Promise<void>;
+  /** What Claude wants to change about the jobs, which isn't so until it's approved. */
+  jobProposals: JobProposal[];
+  lookAtJobs: () => Promise<void>;
   /** Approves saved changes for the Owner to publish, as they're given here, or takes the approval back. Refused when someone changed one since. */
   approve: (changes: Change[], approved: boolean) => Promise<void>;
   /** Gives saved changes back to their author, with an optional note. */
@@ -152,6 +155,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [changes, setChanges] = useState<Change[]>([]);
   const [cvEdits, setCvEdits] = useState<CvEdit[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [jobProposals, setJobProposals] = useState<JobProposal[]>([]);
   const [saved] = useState(() => {
     const store: SavedChanges = new SavedChanges({
       store: changeStore,
@@ -179,11 +183,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const lookAtCvs = useCallback(async () => setCvEdits(readsCvs ? await loadEdits() : []), [readsCvs]);
   const lookAtContext = useCallback(async () => setProposals(readsCvs ? await loadProposals() : []), [readsCvs]);
   useNews('context', () => void lookAtContext().catch(() => {}));
+  const lookAtJobs = useCallback(async () => setJobProposals(readsCvs ? await loadJobProposals() : []), [readsCvs]);
+  const readJobs = () => void lookAtJobs().catch(() => {});
+  useNews('claude', readJobs);
+  // One can be moved by a person while something about it waits.
+  useNews('jobs', readJobs);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      await Promise.all([saved.load(), lookAtCvs(), lookAtContext()]);
+      await Promise.all([saved.load(), lookAtCvs(), lookAtContext(), lookAtJobs()]);
       setError(null);
     } catch (failure) {
       setError((failure as Error).message);
@@ -191,7 +200,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [saved, lookAtCvs, lookAtContext]);
+  }, [saved, lookAtCvs, lookAtContext, lookAtJobs]);
 
   useEffect(() => {
     reload();
@@ -234,13 +243,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!branchSha) return;
     checked.current = Date.now();
     const back = async () => {
-      await Promise.all([saved.look(), lookAtCvs(), lookAtContext()]);
+      await Promise.all([saved.look(), lookAtCvs(), lookAtContext(), lookAtJobs()]);
       if (Date.now() - checked.current >= BRANCH_CHECK) await lookAtBranch();
     };
     const onFocus = () => void back().catch(() => {});
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [saved, lookAtCvs, lookAtContext, branchSha, lookAtBranch]);
+  }, [saved, lookAtCvs, lookAtContext, lookAtJobs, branchSha, lookAtBranch]);
 
   // The database says each time someone saves, so their edits come in as they make them.
   useEffect(() => {
@@ -346,9 +355,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await saved.look();
   }, [saved]);
   const putPdfOnSite = useCallback(
-    async (path: string, pdf: Blob, of: PdfOf) => {
+    async (path: string, pdf: Blob, ask: (baseSha: string | null) => Promise<void>) => {
       await uploadFile(path, pdf, 'application/pdf');
-      await putOnSite(path, of, shaOf(path)).finally(() => saved.look());
+      await ask(shaOf(path)).finally(() => saved.look());
     },
     [saved, shaOf],
   );
@@ -481,8 +490,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, proposals, lookAtContext, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
-    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, proposals, lookAtContext, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
+    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, proposals, lookAtContext, jobProposals, lookAtJobs, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
+    [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, proposals, lookAtContext, jobProposals, lookAtJobs, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

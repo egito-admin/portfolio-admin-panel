@@ -32,6 +32,8 @@ export interface Proposal {
   approved_at: string | null;
   approved_by: string | null;
   going_live_at: string | null;
+  /** The requests to Claude it came from, oldest first. */
+  request_ids: string[];
   updated_at: string;
 }
 
@@ -52,7 +54,7 @@ export async function loadContext(): Promise<{ files: ContextFile[]; proposals: 
 
 /** The proposals that wait for the Owner, the ones sent back too. */
 export async function loadProposals(): Promise<Proposal[]> {
-  return checked(await supabase.from('context_proposals').select('id, path, content, base_version, revision, note, author, through_app, returned_at, returned_by, return_note, approved_at, approved_by, going_live_at, updated_at').eq('status', 'pending').order('updated_at'));
+  return checked(await supabase.from('context_proposals').select('id, path, content, base_version, revision, note, author, through_app, returned_at, returned_by, return_note, approved_at, approved_by, going_live_at, request_ids, updated_at').eq('status', 'pending').order('updated_at'));
 }
 
 /** One published file, or null when there's none at that path. */

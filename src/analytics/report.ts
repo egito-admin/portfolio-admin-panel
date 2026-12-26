@@ -41,6 +41,7 @@ import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { offsetLabel, offsetOf, otherClock, vpnHints } from './zones.ts';
 import { clockTime, day, duration, el, hideTip, icon, key, localMoment, kindNames, moment, number, percent, segmented, shortDay, tip, type Child } from './dom.ts';
+import { card, datesMenu, menu, note, periodIn, periodsUntil, reportTabs, type Menus } from './parts.ts';
 import { table, type SortState } from './table.ts';
 
 const TZ = reportConfig.timeZone;
@@ -64,17 +65,18 @@ const search = el('input', { type: 'search', placeholder: 'Search places, pages,
 const main = el('div', { class: 'main' });
 const app = el(
   'div',
-  { class: 'app', hidden: true },
+  { class: 'app waiting' },
   el(
     'header',
     { class: 'topbar' },
-    el('div', { class: 'topbar-row' }, el('span', { class: 'muted small' }, `${reportConfig.siteHosts[0]} · ${TZ}`), controls),
+    el('div', { class: 'topbar-row' }, reportTabs('/analytics', `${reportConfig.siteHosts[0]} · ${TZ}`), controls),
     el('div', { class: 'topbar-row' }, tabRow, el('label', { class: 'search' }, el('span', { class: 'visually-hidden' }, 'Search'), search)),
     chipRow
   ),
+  status,
   main
 );
-const root = el('div', { class: 'report' }, status, app);
+const root = el('div', { class: 'report' }, app);
 
 /* --- storage --------------------------------------------------------------------- */
 
@@ -134,7 +136,7 @@ let overrides = read<Record<string, Kind>>(STORE.overrides, {});
 const expanded = new Set<string>();
 const open = new Set<string>();
 /** Which top-bar menu is open, so a redraw keeps it open. */
-let openMenu: string | null = null;
+const menus: Menus = { open: null };
 /** The Filter menu's dimension, and the text typed to narrow its values. */
 let pendingDimension: Dimension | null = null;
 let valueQuery = '';
@@ -341,83 +343,13 @@ const countLabels: Record<Count, string> = { visitors: 'Visitors', visits: 'Visi
 
 /* --- top bar: menus -------------------------------------------------------------- */
 
-/** A menu that opens under its button and stays open across redraws. */
-function menu(name: string, summary: Child, panel: () => Child[], className = '') {
-  const details = el('details', { class: `menu ${className}`, open: openMenu === name });
-  details.append(el('summary', {}, summary), el('div', { class: 'menu-panel' }, ...(openMenu === name ? panel() : [])));
-  details.addEventListener('toggle', () => {
-    if (details.open) {
-      openMenu = name;
-      details.querySelector('.menu-panel')!.replaceChildren(...(panel().filter(Boolean) as Node[]));
-      details.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-    } else if (openMenu === name) {
-      openMenu = null;
-    }
-  });
-  return details;
-}
-
-interface Period {
-  id: 'all' | 'today' | '7' | '30' | '90';
-  label: string;
-  /** The chart's button for it. */
-  short: string;
-  from: string | null;
-  to: string | null;
-}
-
-/**
- * The periods the date menu and the chart both offer. Each one is just the date filter,
- * so picking one filters every number on the page. They count back from today, in the
- * report's zone, since the collector's data runs up to now.
- */
-function periods(): Period[] {
-  const today = clock(new Date(), TZ).date;
-  return [
-    { id: 'all', label: 'All dates', short: 'All', from: null, to: null },
-    { id: 'today', label: 'Today', short: 'Today', from: today, to: today },
-    { id: '7', label: 'Last 7 days', short: '7 days', from: addDays(today, -6), to: today },
-    { id: '30', label: 'Last 30 days', short: '30 days', from: addDays(today, -29), to: today },
-    { id: '90', label: 'Last 90 days', short: '90 days', from: addDays(today, -89), to: today },
-  ];
-}
-
-const currentPeriod = () => periods().find((p) => p.from === view.filters.from && p.to === view.filters.to);
+const today = () => clock(new Date(), TZ).date;
+const periods = () => periodsUntil(today());
+const currentPeriod = () => periodIn(periods(), view.filters);
 
 function dateMenu() {
-  const { filters } = view;
   const dates = allRows.map((r) => r.date);
-  const first = dates[0] ?? null;
-  const last = dates.at(-1) ?? null;
-  const current = currentPeriod();
-  const label = current
-    ? current.label
-    : `${filters.from ? shortDay(filters.from) : 'Start'} – ${filters.to ? shortDay(filters.to) : 'end'}`;
-
-  return menu('date', el('span', {}, label, el('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')), () => {
-    const rows = periods().map(({ id, label: text, from, to }) => {
-      const on = current?.id === id;
-      const button = el('button', { type: 'button', class: 'menu-row', 'aria-pressed': String(on) }, el('span', { class: 'menu-check' }, on ? '✓' : ''), text);
-      button.addEventListener('click', () => {
-        openMenu = null;
-        setFilters({ from, to });
-      });
-      return button;
-    });
-    const fromInput = el('input', { type: 'date', value: filters.from ?? '', min: first ?? undefined, max: last ?? undefined, 'aria-label': 'From' });
-    const toInput = el('input', { type: 'date', value: filters.to ?? '', min: first ?? undefined, max: last ?? undefined, 'aria-label': 'To' });
-    const apply = el('button', { type: 'button', class: 'button primary' }, 'Apply');
-    apply.addEventListener('click', () => {
-      openMenu = null;
-      setFilters({ from: fromInput.value || null, to: toInput.value || null });
-    });
-    return [
-      ...rows,
-      el('div', { class: 'menu-rule' }),
-      el('div', { class: 'menu-custom' }, el('span', { class: 'muted' }, 'Custom range'), el('div', { class: 'menu-dates' }, fromInput, toInput), apply),
-      el('p', { class: 'muted small' }, `The data runs from ${first ? day(first) : '?'} to ${last ? day(last) : '?'}.`),
-    ];
-  }, 'date-menu');
+  return datesMenu(menus, view.filters, { first: dates[0] ?? null, last: dates.at(-1) ?? null }, today(), setFilters);
 }
 
 function filterMenu() {
@@ -425,7 +357,7 @@ function filterMenu() {
   const dimensions = Object.keys(dimensionLabels) as Dimension[];
   const active = Object.values(filters.values).reduce((sum, list) => sum + (list?.length ?? 0), 0);
 
-  return menu('filter', el('span', {}, 'Filter', active ? el('span', { class: 'badge' }, active) : null, el('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')), () => {
+  return menu(menus, 'filter', el('span', {}, 'Filter', active ? el('span', { class: 'badge' }, active) : null, el('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')), () => {
     if (!pendingDimension) {
       return [
         el('p', { class: 'menu-title' }, 'Filter by'),
@@ -438,7 +370,7 @@ function filterMenu() {
             button.addEventListener('click', () => {
               pendingDimension = dimension;
               valueQuery = '';
-              openMenu = 'filter';
+              menus.open = 'filter';
               drawControls();
             });
             return button;
@@ -472,7 +404,7 @@ function filterMenu() {
               el('span', { class: 'muted' }, number(option.visits))
             );
             button.addEventListener('click', () => {
-              openMenu = 'filter';
+              menus.open = 'filter';
               toggle(dimension, option.value);
             });
             return button;
@@ -493,10 +425,10 @@ function dataMenu() {
   if (!loaded) return null;
   const s = classificationSummary(classified);
   const changed = classified.filter((c) => c.kind !== c.ruled.kind).length;
-  return menu('data', el('span', {}, '⋯'), () => {
+  return menu(menus, 'data', el('span', {}, '⋯'), () => {
     const reload = el('button', { type: 'button', class: 'button primary' }, 'Refresh live data');
     reload.addEventListener('click', () => {
-      openMenu = null;
+      menus.open = null;
       void refresh();
     });
     const clear = el('button', { type: 'button', class: 'button', disabled: Object.keys(overrides).length === 0 }, `Clear hand changes (${changed})`);
@@ -612,11 +544,6 @@ search.addEventListener('input', () => {
 
 /* --- shared pieces --------------------------------------------------------------- */
 
-const card = (title: Child, aside: Child, ...children: Child[]) =>
-  el('section', { class: 'card' }, el('header', { class: 'card-head' }, el('h2', {}, title), aside || null), ...children);
-
-const note = (text: string) => el('p', { class: 'note' }, text);
-
 /** Small tabs inside a card: "Top pages | Entry pages | Exit pages". */
 function cardTabs<T extends string>(name: string, options: [T, string][]): [T, HTMLElement] {
   const current = (view.cardTabs[name] as T) ?? options[0][0];
@@ -672,6 +599,7 @@ function overview(rows: VisitRow[]) {
 
   const chart = rows.length
     ? stackedColumns({
+        names: kindNames,
         columns: buckets.map((b) => ({ label: label(b.key), title: title(b), values: b[view.count], selected: selected(b) })),
         show: shown,
         unit: view.count,
@@ -692,7 +620,7 @@ function overview(rows: VisitRow[]) {
     el(
       'div',
       { class: 'chart-bar' },
-      shown.length > 1 ? legend(shown) : el('span', { class: 'muted small' }, `${countLabels[view.count]} per ${granularity}`),
+      shown.length > 1 ? legend(kindNames) : el('span', { class: 'muted small' }, `${countLabels[view.count]} per ${granularity}`),
       segmented(
         'Period',
         (['all', '30', '7', 'today'] as const).map((id) => [id, periods().find((p) => p.id === id)!.short]),
@@ -744,6 +672,7 @@ function engagedGamesCard(rows: VisitRow[]) {
     games.length === 0
       ? el('p', { class: 'empty' }, `Nobody spent ${ENGAGED_S} seconds on a game with these filters.`)
       : rankList({
+          names: kindNames,
           head: ['Game', 'Engaged'],
           rows: shown.map((p) => ({
             value: p.path,
@@ -776,6 +705,7 @@ function rankCard(name: string, options: [Dimension, string][]) {
     data.length === 0
       ? el('p', { class: 'empty' }, 'Nothing with these filters.')
       : rankList({
+          names: kindNames,
           head: [dimensionLabels[dimension], countLabels[view.count]],
           rows: shown.map((r) => ({
             value: r.value,
@@ -821,6 +751,7 @@ function durationCard(rows: VisitRow[]) {
     'How long visits last',
     null,
     stackedColumns({
+      names: kindNames,
       columns: durations(rows).map((d) => ({ label: d.label, title: d.label, values: d.byKind })),
       show: kinds.filter((k) => view.filters.kinds.includes(k)),
       unit: 'visits',
@@ -841,6 +772,7 @@ function clicksCard(rows: VisitRow[]) {
     data.length === 0
       ? el('p', { class: 'empty' }, 'No clicks with these filters.')
       : rankList({
+          names: kindNames,
           head: ['Event', 'Clicks'],
           rows: data.map((e) => ({
             value: e.name,
@@ -865,6 +797,7 @@ function usageCard(rows: VisitRow[]) {
     data.length === 0
       ? el('p', { class: 'empty' }, which === 'filters' ? 'Nobody used the ?f= filters with these filters.' : 'Nobody searched with these filters.')
       : rankList({
+          names: kindNames,
           head: [which === 'filters' ? 'Filter' : 'Search', 'Views'],
           rows: data.map((r) => ({ value: r.value, label: r.value, amount: r.total, byKind: r.byKind, selected: false, note: `${number(r.total)} pageviews with it` })),
           format: number,
@@ -1243,7 +1176,7 @@ async function refresh() {
     ].join(' ');
     loaded = { sessions, eventData, properties: eventProperties(eventData), note };
     status.textContent = '';
-    app.hidden = false;
+    app.classList.remove('waiting');
     classify();
     update();
   } catch (error) {
@@ -1310,8 +1243,8 @@ export function openReport(shadow: ShadowRoot, load: LoadPage): () => void {
     allRows = [];
     byId = new Map();
     numbers = new Map();
-    openMenu = null;
-    app.hidden = true;
+    menus.open = null;
+    app.classList.add('waiting');
     main.replaceChildren();
     hideTip();
     root.remove();

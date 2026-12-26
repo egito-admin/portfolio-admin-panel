@@ -58,6 +58,8 @@ svg {
   --kind-real: #3987e5;
   --kind-me: #d95926;
   --kind-bot: #199e70;
+  /* Jobs that didn't match, in the job report. Quiet, since they're its background. */
+  --kind-missed: #6b6a65;
   --page: #111110;
   --card: #191918;
   --raised: #222220;
@@ -122,8 +124,17 @@ svg {
   cursor: pointer;
 }
 
+/* Until there's something to show, only the way to the other report. */
+.report .waiting :is(.controls, .topbar-row + .topbar-row, .main) {
+  display: none;
+}
+
+.report .waiting .topbar {
+  padding-bottom: 12px;
+}
+
 .report .status {
-  margin: 12px auto 0;
+  margin: 0 auto 12px;
   max-width: 640px;
   color: var(--ink-3);
   text-align: center;
@@ -167,6 +178,17 @@ svg {
 
 .report .topbar-row + .topbar-row {
   margin-top: 10px;
+}
+
+.report .reports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.report .segmented a {
+  text-decoration: none;
 }
 
 .report .controls {
@@ -564,7 +586,7 @@ svg {
   background: var(--page);
 }
 
-.report .segmented button {
+.report .segmented :is(button, a) {
   padding: 3px 9px;
   border: 0;
   border-radius: 6px;
@@ -573,11 +595,11 @@ svg {
   font-size: 12.5px;
 }
 
-.report .segmented button:hover {
+.report .segmented :is(button, a):hover {
   color: var(--ink);
 }
 
-.report .segmented button[aria-pressed='true'] {
+.report .segmented :is([aria-pressed='true'], [aria-current]) {
   background: var(--raised);
   color: var(--ink);
 }
@@ -606,21 +628,33 @@ svg {
 }
 
 .report .kind-real,
-.report-tip .kind-real {
+.report-tip .kind-real,
+.report .kind-open,
+.report-tip .kind-open {
   background: var(--kind-real);
   fill: var(--kind-real);
 }
 
 .report .kind-me,
-.report-tip .kind-me {
+.report-tip .kind-me,
+.report .kind-rejected,
+.report-tip .kind-rejected {
   background: var(--kind-me);
   fill: var(--kind-me);
 }
 
 .report .kind-bot,
-.report-tip .kind-bot {
+.report-tip .kind-bot,
+.report .kind-applied,
+.report-tip .kind-applied {
   background: var(--kind-bot);
   fill: var(--kind-bot);
+}
+
+.report .kind-missed,
+.report-tip .kind-missed {
+  background: var(--kind-missed);
+  fill: var(--kind-missed);
 }
 
 .report .kind-tag {
@@ -974,16 +1008,23 @@ svg {
   min-width: 2px;
 }
 
-.report .rank-part.kind-real {
+.report .rank-part.kind-real,
+.report .rank-part.kind-open {
   background: color-mix(in srgb, var(--kind-real) 26%, transparent);
 }
 
-.report .rank-part.kind-me {
+.report .rank-part.kind-me,
+.report .rank-part.kind-rejected {
   background: color-mix(in srgb, var(--kind-me) 26%, transparent);
 }
 
-.report .rank-part.kind-bot {
+.report .rank-part.kind-bot,
+.report .rank-part.kind-applied {
   background: color-mix(in srgb, var(--kind-bot) 26%, transparent);
+}
+
+.report .rank-part.kind-missed {
+  background: color-mix(in srgb, var(--kind-missed) 30%, transparent);
 }
 
 .report .rank-label {

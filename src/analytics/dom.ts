@@ -93,7 +93,7 @@ export const shortDay = (date: string) =>
 export const kindNames: Record<Kind, string> = { real: 'Real visitor', me: 'Me', bot: 'Bot' };
 
 /** A small colored key beside a label: identity is never color alone, the label is there. */
-export const key = (kind: Kind, shape: 'box' | 'line' = 'box') => el('span', { class: `key key-${shape} kind-${kind}`, 'aria-hidden': 'true' });
+export const key = (kind: string, shape: 'box' | 'line' = 'box') => el('span', { class: `key key-${shape} kind-${kind}`, 'aria-hidden': 'true' });
 
 /* --- the tooltip ----------------------------------------------------------------- */
 
@@ -101,7 +101,7 @@ export const key = (kind: Kind, shape: 'box' | 'line' = 'box') => el('span', { c
 export const tip = el('div', { class: 'report-tip', role: 'tooltip', hidden: true });
 
 /** Shows the tooltip at a point or a mark. Rows lead with the value, then the label. */
-export function showTip(event: { clientX: number; clientY: number } | DOMRect, title: string, rows: [Kind | null, string, string][]) {
+export function showTip(event: { clientX: number; clientY: number } | DOMRect, title: string, rows: [string | null, string, string][]) {
   tip.replaceChildren(
     el('strong', { class: 'tip-title' }, title),
     ...rows.map(([kind, value, label]) =>
@@ -123,7 +123,7 @@ export function hideTip() {
 }
 
 /** Wires hover and keyboard focus on a mark to the tooltip. */
-export function tipOn(node: Element, title: () => string, rows: () => [Kind | null, string, string][]) {
+export function tipOn(node: Element, title: () => string, rows: () => [string | null, string, string][]) {
   node.addEventListener('pointermove', (event) => showTip(event as PointerEvent, title(), rows()));
   node.addEventListener('pointerleave', hideTip);
   node.addEventListener('focus', () => showTip(node.getBoundingClientRect(), title(), rows()));

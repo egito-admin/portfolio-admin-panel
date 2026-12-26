@@ -1,0 +1,142 @@
+/** The job search's settings in the database, which only the Owner and Admins can see (egito-backend's job_discovery migration). */
+import { ApiError } from '../api.ts';
+import type { WordsChange } from '../cv/words.ts';
+import { supabase } from '../supabase.ts';
+import type { Alerts, Board, BoardPlace, Kind, SearchRules, Service } from './search.ts';
+import type { Job, Miss, MissCount } from './stats.ts';
+
+const fail = (what: string, error: { message: string } | null) => {
+  if (error) throw new ApiError(`${what} didn't work: ${error.message}`);
+};
+
+export interface Search {
+  /** Null until the first list is loaded. */
+  rules: SearchRules | null;
+  isOn: boolean;
+}
+
+async function readSearch() {
+  const { data, error } = await supabase.from('job_search').select('rules, is_on, version').single();
+  fail('Reading the filter', error);
+  const { rules, is_on, version } = data as { rules: SearchRules | Record<string, never>; is_on: boolean; version: number };
+  return { rules: 'fields' in rules ? (rules as SearchRules) : null, isOn: is_on, version };
+}
+
+/** The alerts are null for anyone but the Owner, and there are no services. */
+export async function loadSearch(): Promise<Search & { boards: Board[]; alerts: Alerts | null; services: Service[] }> {
+  const [search, boards, alerts, services] = await Promise.all([
+    readSearch(),
+    supabase.from('job_boards').select('id, system, slug, region, name, field, is_on, is_new, read_at, last_error').order('name'),
+    supabase.from('job_alerts').select('script_url, send_to, test_asked_at, sent_at, error, reads_linkedin, linkedin_read_at, linkedin_error, linkedin_unread').maybeSingle(),
+    supabase.from('job_services').select('via, has_key, is_on, monthly_limit, used_on, used_month, read_at, error').order('via'),
+  ]);
+  fail('Reading the studios', boards.error);
+  fail('Reading the alerts', alerts.error);
+  fail('Reading the services', services.error);
+  return { rules: search.rules, isOn: search.isOn, boards: boards.data as Board[], alerts: alerts.data as Alerts | null, services: services.data as Service[] };
+}
+
+export type RulesChange = (rules: SearchRules) => SearchRules;
+
+/** Changes the filter as it is now. When someone else was first, it's made again on top of theirs. */
+export async function changeRules(change: RulesChange): Promise<void> {
+  for (;;) {
+    const { rules, version } = await readSearch();
+    if (!rules) throw new ApiError("The filter isn't loaded yet");
+    const { data, error } = await supabase.from('job_search').update({ rules: change(rules) }).eq('version', version).select('version');
+    if (error?.message.includes('job_search_rules')) throw new ApiError('Each word needs at least one letter or number, and 80 characters at most');
+    fail('Saving the filter', error);
+    if (data!.length) return;
+  }
+}
+
+export async function setSearching(isOn: boolean): Promise<void> {
+  fail('Saving that', (await supabase.from('job_search').update({ is_on: isOn }).eq('id', true)).error);
+}
+
+export async function addBoard(board: BoardPlace & { name: string; field: Kind }): Promise<void> {
+  const { error } = await supabase.from('job_boards').insert(board);
+  if (error?.message.includes('job_boards_place')) throw new ApiError('That studio is already on the list');
+  fail('Adding the studio', error);
+}
+
+export async function changeBoard(id: string, change: Partial<Pick<Board, 'field' | 'is_on'>>): Promise<void> {
+  fail('Saving the studio', (await supabase.from('job_boards').update(change).eq('id', id)).error);
+}
+
+export async function removeBoard(id: string): Promise<void> {
+  fail('Removing the studio', (await supabase.from('job_boards').delete().eq('id', id)).error);
+}
+
+/** Changes who gets the alerts, starting from who gets them now. */
+export async function changeSendTo(change: WordsChange): Promise<void> {
+  const now = await supabase.from('job_alerts').select('send_to').single();
+  fail('Reading the addresses', now.error);
+  const { error } = await supabase.from('job_alerts').update({ send_to: change((now.data as Pick<Alerts, 'send_to'>).send_to) }).eq('id', true);
+  if (error?.message.includes('job_alerts_send_to')) throw new ApiError("That isn't an email address, or there are more than 10");
+  fail('Saving the addresses', error);
+}
+
+/** Whether LinkedIn's own alerts are read from the account that sends ours. */
+export async function setReadsLinkedIn(reads: boolean): Promise<void> {
+  fail('Saving that', (await supabase.from('job_alerts').update({ reads_linkedin: reads }).eq('id', true)).error);
+}
+
+/** Sets the script that sends the alerts. The key can't be read back. */
+export async function connectScript(address: string, key: string): Promise<void> {
+  const { error } = await supabase.rpc('job_alerts_connect', { address: address.trim(), key: key.trim() });
+  if (error?.message.includes('job_alerts_script_url')) throw new ApiError("That isn't a web app's address. It starts with https://script.google.com/macros/s/ and ends with /exec");
+  fail('Connecting', error);
+}
+
+/** The email comes a few seconds later, and how it went shows in the alerts. */
+export async function sendTest(): Promise<void> {
+  fail('Sending a test', (await supabase.rpc('job_alerts_test')).error);
+}
+
+export async function changeService(via: string, change: Partial<Pick<Service, 'is_on' | 'monthly_limit'>>): Promise<void> {
+  fail('Saving the service', (await supabase.from('job_services').update(change).eq('via', via)).error);
+}
+
+/** Sets a service's key and turns it on. The key can't be read back. */
+export async function connectService(via: string, key: string): Promise<void> {
+  fail('Connecting', (await supabase.rpc('job_service_connect', { via, key: key.trim() })).error);
+}
+
+/** The most rows the database gives at once. */
+const PAGE = 1000;
+async function readAll<T>(what: string, view: string, order: string[]): Promise<T[]> {
+  const all: T[] = [];
+  for (;;) {
+    let query = supabase.from(view).select('*');
+    for (const column of order) query = query.order(column);
+    const { data, error } = await query.range(all.length, all.length + PAGE - 1);
+    fail(what, error);
+    all.push(...(data as T[]));
+    if (data!.length < PAGE) return all;
+  }
+}
+export const loadJobs = () => readAll<Job>('Reading the jobs', 'job_facts', ['found_at', 'id']);
+export const loadMissCounts = () => readAll<MissCount>("Counting the jobs that didn't match", 'job_miss_counts', ['day', 'via', 'host', 'reason']);
+
+/** The newest jobs that didn't match, and whether there are more. */
+export async function loadMisses(count: number): Promise<{ misses: Miss[]; hasMore: boolean }> {
+  const { data, error } = await supabase.from('job_misses').select('id, via, url, company, title, location, reason, why, found_at').is('job_id', null).order('found_at', { ascending: false }).order('id', { ascending: false }).range(0, count);
+  fail("Reading the jobs that didn't match", error);
+  return { misses: (data as Miss[]).slice(0, count), hasMore: data!.length > count };
+}
+
+/** Moves a job that wasn't sent to the rejected ones, or back from them. `seen` is where the page had it. */
+export async function rejectJob({ id, status }: Job, why: string): Promise<void> {
+  fail('Rejecting the job', (await supabase.rpc('job_set_status', { job: id, status: 'skipped', seen: status, note: why })).error);
+}
+export async function takeBack({ id, status }: Job): Promise<void> {
+  fail('Putting the job back', (await supabase.rpc('job_set_status', { job: id, status: 'new', seen: status })).error);
+}
+export async function markApplied({ id }: Job): Promise<void> {
+  fail('Marking it as applied', (await supabase.rpc('job_send', { job: id })).error);
+}
+/** Puts a job that the filter left out with the new ones. */
+export async function keepMiss({ id }: Miss): Promise<void> {
+  fail('Keeping the job', (await supabase.rpc('job_keep_miss', { miss: id })).error);
+}

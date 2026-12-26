@@ -33,8 +33,11 @@ import { editOfCard, proposalOfCard } from './content/groups.ts';
 import { cvCompareRoute, cvHistoryRoute, cvRoute, historyRoute } from './content/history.ts';
 import { useClaudeNews } from './claude.ts';
 import { useClaudeChecks } from './useClaudeChecks.ts';
+import { useClaudeErrands } from './useClaudeErrands.ts';
 import { CLAUDE_HISTORY, claudeRoute } from './content/claude.ts';
 import { usePresence } from './people.ts';
+import { JobReportPage } from './ui/JobReportPage.tsx';
+import { JobsPage } from './ui/JobsPage.tsx';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
@@ -42,6 +45,7 @@ import { PeoplePage } from './ui/PeoplePage.tsx';
 import { ProposalPage } from './ui/ProposalCard.tsx';
 import { SitePage } from './ui/SitePage.tsx';
 import { TagsPage } from './ui/TagsPage.tsx';
+import { useSignOut } from './ui/useSignOut.tsx';
 import { useWorkspace, WorkspaceProvider } from './workspace.tsx';
 
 const useHash = () => {
@@ -59,20 +63,20 @@ const go = (path: string) => {
 };
 
 export function App() {
-  const { loading, session, role, error, signOut } = useAuth();
+  const { loading, session, role, error } = useAuth();
 
   if (loading) return <p className="empty">Loading…</p>;
   if (!session) {
     return (
       <div className="gate">
-        <h1>Portfolio admin</h1>
+        <h1>Admin Panel</h1>
         <p>Sign in to edit roger-egito.github.io.</p>
         <GoogleButton />
         {error && <p className="error">{error}</p>}
       </div>
     );
   }
-  if (!role) return <RequestAccess onSignOut={signOut} />;
+  if (!role) return <RequestAccess />;
 
   return (
     <WorkspaceProvider>
@@ -88,8 +92,9 @@ export function App() {
 /** How often someone waiting for a role looks for it. */
 const ROLE_CHECK = 10_000;
 
-function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
+function RequestAccess() {
   const { session, refreshRole } = useAuth();
+  const [signOutDialog, signOut] = useSignOut();
   const [name, setName] = useState((session?.user.user_metadata?.full_name as string | undefined) ?? '');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +106,7 @@ function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
   }, [sent, refreshRole]);
   return (
     <div className="gate">
-      <h1>Portfolio admin</h1>
+      <h1>Admin Panel</h1>
       <p>You're signed in as {session?.user.email}, but you don't have access yet.</p>
       {sent ? (
         <p>Asked. The panel opens here by itself once someone gives you a role.</p>
@@ -135,10 +140,11 @@ function RequestAccess({ onSignOut }: { onSignOut: () => void }) {
         <button type="button" onClick={refreshRole}>
           Check again
         </button>
-        <button type="button" onClick={onSignOut}>
+        <button type="button" className="danger" onClick={signOut}>
           Sign out
         </button>
       </div>
+      {signOutDialog}
     </div>
   );
 }
@@ -148,6 +154,7 @@ function Shell() {
   usePresence();
   useClaudeNews();
   useClaudeChecks(atLeast(role, 'admin'));
+  useClaudeErrands(atLeast(role, 'admin'));
   const ws = useWorkspace();
   const hash = useHash();
   const game = /^\/games\/([a-z0-9-]+)$/.exec(hash)?.[1];
@@ -176,11 +183,13 @@ function Shell() {
   else if (hash === CLAUDE_HISTORY) page = <ClaudeHistoryPage />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
+  else if (hash === '/jobs' && atLeast(role, 'admin')) page = <JobsPage />;
   else if (context && atLeast(role, 'admin')) page = <ContextPage key={hash} file={context.file} isEditing={context.isEditing} />;
   else if (siteFocus && atLeast(role, 'admin')) page = <SitePage focus={siteFocus[1]} />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
   else if (hash === '/media' || hash === '/media?shared') page = <MediaPage key={hash} start={hash === '/media' ? 'Posts' : 'Shared'} />;
   else if (hash === '/analytics' && atLeast(role, 'admin')) page = <AnalyticsPage />;
+  else if (hash === '/analytics/jobs' && atLeast(role, 'admin')) page = <JobReportPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
   else if (edits) page = <CvEditPage key={hash} id={edits} file={card.file} />;

@@ -8,8 +8,7 @@
  * on every mark whose hit area is bigger than the mark itself.
  */
 import type { Kind } from './sessions.ts';
-import { kinds } from './explore.ts';
-import { el, hideTip, kindNames, number, svg, tipOn } from './dom.ts';
+import { el, hideTip, number, svg, tipOn } from './dom.ts';
 
 /**
  * Clean axis steps: 1, 2 or 5 times a power of ten, about four of them, and never less
@@ -32,19 +31,20 @@ function topRounded(x: number, y: number, w: number, h: number, r: number) {
   return `M${x},${y + h}V${y + radius}Q${x},${y} ${x + radius},${y}H${x + w - radius}Q${x + w},${y} ${x + w},${y + radius}V${y + h}Z`;
 }
 
-export interface Column {
+export interface Column<K extends string> {
   /** Shown under the column (thinned out when there are many). */
   label: string;
   /** Shown as the tooltip's title. */
   title: string;
-  values: Record<Kind, number>;
+  values: Record<K, number>;
   selected?: boolean;
 }
 
-export interface ColumnsOptions {
-  columns: Column[];
+export interface ColumnsOptions<K extends string> {
+  columns: Column<K>[];
   /** Kinds to draw, bottom to top. */
-  show: Kind[];
+  show: K[];
+  names: Record<K, string>;
   /** What the numbers are, for the tooltip: "views". */
   unit: string;
   onClick?: (index: number) => void;
@@ -55,14 +55,14 @@ export interface ColumnsOptions {
 }
 
 /** Stacked columns, one per bucket, segments by kind. */
-export function stackedColumns(options: ColumnsOptions) {
-  const { columns, show, unit } = options;
+export function stackedColumns<K extends string>(options: ColumnsOptions<K>) {
+  const { columns, show, names, unit } = options;
   const width = options.width ?? 1000;
   const height = options.height ?? 260;
   const pad = { top: 16, right: 8, bottom: 30, left: 40 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
-  const totalOf = (c: Column) => show.reduce((sum, kind) => sum + c.values[kind], 0);
+  const totalOf = (c: Column<K>) => show.reduce((sum, kind) => sum + c.values[kind], 0);
   const scale = ticks(Math.max(1, ...columns.map(totalOf)));
   const max = scale[scale.length - 1];
   const y = (value: number) => pad.top + plotH - (value / max) * plotH;
@@ -115,7 +115,7 @@ export function stackedColumns(options: ColumnsOptions) {
     }
 
     tipOn(hit, () => column.title, () => [
-      ...show.map((kind) => [kind, number(column.values[kind]), kindNames[kind]] as [Kind, string, string]),
+      ...show.map((kind) => [kind, number(column.values[kind]), names[kind]] as [string, string, string]),
       [null, number(totalOf(column)), `${unit} in total`],
     ]);
     if (options.onClick) {
@@ -138,19 +138,21 @@ export function stackedColumns(options: ColumnsOptions) {
   return chart;
 }
 
+const kindsIn = <K extends string>(names: Record<K, string>) => Object.keys(names) as K[];
+
 /** The legend, which doubles as the type toggle: click a type to hide or show it. */
-export function legend(show: Kind[], onToggle?: (kind: Kind) => void) {
+export function legend<K extends string>(names: Record<K, string>, show: K[] = kindsIn(names), onToggle?: (kind: K) => void) {
   return el(
     'div',
     { class: 'legend', role: onToggle ? 'group' : undefined, 'aria-label': onToggle ? 'Types shown' : undefined },
-    ...kinds.map((kind) => {
+    ...kindsIn(names).map((kind) => {
       const on = show.includes(kind);
-      if (!onToggle) return el('span', { class: 'legend-item' }, el('span', { class: `key key-box kind-${kind}` }), kindNames[kind]);
+      if (!onToggle) return el('span', { class: 'legend-item' }, el('span', { class: `key key-box kind-${kind}` }), names[kind]);
       const button = el(
         'button',
         { type: 'button', class: `legend-item${on ? '' : ' off'}`, 'aria-pressed': String(on) },
         el('span', { class: `key key-box kind-${kind}` }),
-        kindNames[kind]
+        names[kind]
       );
       button.addEventListener('click', () => onToggle(kind));
       return button;
@@ -232,12 +234,12 @@ export function heatmapChart(options: HeatmapOptions) {
   return el('div', {}, chart, scale);
 }
 
-export interface RankRow {
+export interface RankRow<K extends string> {
   value: string;
   label: string;
   /** What the bar's length and the number show. */
   amount: number;
-  byKind: Record<Kind, number>;
+  byKind: Record<K, number>;
   selected: boolean;
   /** Extra lines for the tooltip: "12 visits · 3 visitors". */
   note: string;
@@ -248,13 +250,15 @@ export interface RankRow {
  * share of the top row, split by type, with the number at the far end. The whole row is a
  * button that filters by its value.
  */
-export function rankList(options: {
-  rows: RankRow[];
+export function rankList<K extends string>(options: {
+  rows: RankRow<K>[];
+  names: Record<K, string>;
   head: [string, string];
   format: (amount: number) => string;
   onPick: (value: string) => void;
 }) {
-  const { rows, format } = options;
+  const { rows, names, format } = options;
+  const kinds = kindsIn(names);
   const max = Math.max(1, ...rows.map((r) => r.amount));
   return el(
     'div',
@@ -279,7 +283,7 @@ export function rankList(options: {
           el('span', { class: 'rank-amount' }, format(row.amount))
         );
         tipOn(button, () => row.label, () => [
-          ...kinds.filter((kind) => row.byKind[kind] > 0).map((kind) => [kind, format(row.byKind[kind]), kindNames[kind]] as [Kind, string, string]),
+          ...kinds.filter((kind) => row.byKind[kind] > 0).map((kind) => [kind, format(row.byKind[kind]), names[kind]] as [string, string, string]),
           [null, '', row.note],
         ]);
         button.addEventListener('click', () => {

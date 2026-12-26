@@ -1,8 +1,8 @@
 /**
- * The two ways a CV leaves the panel. Putting it on the site makes its PDF and asks for that
+ * The ways a CV or a cover letter leaves the panel. Putting it on the site makes its PDF and asks for that
  * to replace one the site has, which is a change reviewed and published like every other. It
  * stays that PDF whatever happens to the CV later. Locking it as sent keeps the PDF an
- * employer got, and the CV never changes again. Both need every check that blocks to pass.
+ * employer got, and it never changes again. A letter that's only text has no PDF to keep. Both need every check that blocks to pass.
  */
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { mentions } from '../content/avoid.ts';
@@ -11,6 +11,7 @@ import { CVS_PATH } from '../content/paths.ts';
 import { freezeCv, keepPackage, keepPdf, labelVersion, loadCv, loadVersions, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
 import { blocks, warns, type Check, type Rules } from '../cv/checks.ts';
 import type { Source } from '../cv/files.ts';
+import { nounOf } from '../cv/library.ts';
 import { onSite } from '../cv/site.ts';
 import { buildPdf } from '../cv/typst.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -56,8 +57,8 @@ function CheckSummary({ checks, seen, onSeen }: { checks: Check[]; seen: boolean
 async function settle({ cv, text, layout, flush }: Pick<Props, 'cv' | 'text' | 'layout' | 'flush'>): Promise<number> {
   const version = await flush();
   const [now, layoutNow] = await Promise.all([loadCv(cv.id), layout && loadCv(layout.id)]);
-  if (now?.content !== text || now.version !== version) throw new Error('Someone changed this CV meanwhile. Look at it again first.');
-  if (layoutNow?.version !== layout?.version) throw new Error('Someone changed the layout meanwhile. Look at the CV again first.');
+  if (now?.content !== text || now.version !== version) throw new Error('Someone changed this meanwhile. Look at it again first.');
+  if (layoutNow?.version !== layout?.version) throw new Error('Someone changed the layout meanwhile. Look at this again first.');
   return version;
 }
 
@@ -155,24 +156,28 @@ export function PutOnSite(props: Props & { documents: CvDocument[]; rules: Rules
   );
 }
 
-export function MarkSent(props: Props) {
+/** `source` is null for a letter that's only text. */
+export function MarkSent(props: Omit<Props, 'source'> & { source: Source | null }) {
   const { cv, source, checks, onDone, onClose } = props;
+  const noun = nounOf(cv);
   const [recipient, setRecipient] = useState('');
 
   const submit = async () => {
     const version = await settle(props);
-    // The packages first, so a sent CV always has what it needs to be drawn again.
-    const { packages } = await buildPdf(source);
-    for (const [name, bytes] of packages) await keepPackage(cv.id, name, bytes);
+    if (source) {
+      // The packages first, so a sent CV always has what it needs to be drawn again.
+      const { packages } = await buildPdf(source);
+      for (const [name, bytes] of packages) await keepPackage(cv.id, name, bytes);
+    }
     await freezeCv(cv.id, version, recipient);
     // Built from what was frozen, so the kept PDF is always the kept text.
-    await keepPdf(cv.id, 'sent', (await buildPdf(await sentSource((await loadCv(cv.id))!))).pdf);
+    if (source) await keepPdf(cv.id, 'sent', (await buildPdf(await sentSource((await loadCv(cv.id))!))).pdf);
     onDone(`Locked as sent${recipient.trim() ? ` to ${recipient.trim()}` : ''}. To reuse it, make a copy.`);
   };
 
   return (
     <SendForm title="Lock as sent" action="Lock it" ready checks={checks} submit={submit} onClose={onClose}>
-      <p>For a CV you already sent to a company. It writes down who got it and keeps the text, the layout, the files and the PDF as they are now, so you can always see what that company has. It doesn't send anything, and it can't be undone. To change the CV later, make a copy.</p>
+      <p>For a {noun} you already sent to a company. It writes down who got it and keeps {source ? 'the text, the layout, the files and the PDF as they are' : 'the text as it is'} now, so you can always see what that company has. It doesn't send anything, and it can't be undone. To change the {noun} later, make a copy.</p>
       <label className="field">
         <span>Who got it</span>
         <input autoFocus value={recipient} onChange={(event) => setRecipient(event.target.value)} maxLength={200} placeholder="Company, job title" />

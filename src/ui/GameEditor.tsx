@@ -91,7 +91,7 @@ function lineRange(text: string, line: number) {
 }
 
 export function GameEditor({ slug }: { slug: string }) {
-  const { textOf, branchText, branchFile, saveText, schema, changes, cvEdits, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
+  const { textOf, branchText, branchFile, saveText, schema, changes, onBoard, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
   const { role, session, signOut } = useAuth();
   const path = pagePath(slug);
   const original = textOf(path);
@@ -745,7 +745,7 @@ export function GameEditor({ slug }: { slug: string }) {
             {revertButton}
           </div>
           <nav className="menu-list">
-            {navTabs(role, changes.length + cvEdits.length).map((item) => (
+            {navTabs(role, onBoard).map((item) => (
               <a key={item.path} href={`#${item.path}`}>
                 {item.label}
               </a>

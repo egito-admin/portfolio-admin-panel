@@ -5,6 +5,7 @@
  */
 import { readObject } from './api.ts';
 import type { Source } from './files.ts';
+import { tidy } from './plainText.ts';
 
 export interface SourceProblem {
   /** 'main' is the CV and 'layout' its layout. Anything else is one of their files, or a package. */
@@ -18,7 +19,7 @@ export interface SourceProblem {
 
 export interface Request extends Source {
   id: number;
-  want: 'svg' | 'pdf';
+  want: 'svg' | 'pdf' | 'words';
   /** What's in the files the worker hasn't been given yet. */
   fresh: { object: string; bytes: Uint8Array<ArrayBuffer> }[];
 }
@@ -28,6 +29,8 @@ export interface Answer {
   problems: SourceProblem[];
   svg?: string;
   pdf?: Uint8Array;
+  /** A letter's words, not tidied yet (plainText.ts). */
+  words?: string;
   /** With a PDF, the community packages it was built with, as downloaded, by "name-version". */
   packages?: Map<string, Uint8Array<ArrayBuffer>>;
   crash?: string;
@@ -93,12 +96,21 @@ export const drawCv = (source: Source) => next(source, 'svg');
 /** What a problem's file is called on the page, like " of the layout". */
 export const inFile = (file: string) => (file === 'main' ? '' : file === 'layout' ? ' of the layout' : ` of ${file}`);
 
+const firstError = (problems: SourceProblem[], otherwise: string) => {
+  const error = problems.find((problem) => problem.severity === 'error');
+  return new Error(error ? `Line ${error.line}${inFile(error.file)}: ${error.message}` : otherwise);
+};
+
+/** A letter as only its words, or throws the first error in the text. */
+export async function wordsOf(source: Source): Promise<string> {
+  const { words, problems } = await next(source, 'words');
+  if (words === undefined) throw firstError(problems, 'The words could not be read.');
+  return tidy(words);
+}
+
 /** Builds the PDF, or throws the first error in the text. */
 export async function buildPdf(source: Source): Promise<{ pdf: Blob; packages: Map<string, Uint8Array<ArrayBuffer>> }> {
   const { pdf, problems, packages } = await next(source, 'pdf');
-  if (!pdf) {
-    const error = problems.find((problem) => problem.severity === 'error');
-    throw new Error(error ? `Line ${error.line}${inFile(error.file)}: ${error.message}` : 'The PDF could not be built.');
-  }
+  if (!pdf) throw firstError(problems, 'The PDF could not be built.');
   return { pdf: new Blob([pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), packages: packages ?? new Map() };
 }

@@ -170,7 +170,7 @@ describe('an attachment', () => {
 describe('what it did', () => {
   const action = (change: Partial<Action> = {}): Action => ({
     id: 1, action: 'rename', kind: 'cv', item: ID, name: 'Designer', affects: [], madeAt: ago(1000), settledAt: null, revertedAt: null, revertedBy: null,
-    isGone: false, isText: false, forJob: false, before: { name: 'Designer' }, after: { name: 'Main' }, ...change,
+    isGone: false, isText: false, isLetter: false, forJob: false, before: { name: 'Designer' }, after: { name: 'Main' }, ...change,
   });
 
   test('ties a request to everything it touched, and not only to what it was asked about', () => {

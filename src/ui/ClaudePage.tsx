@@ -8,6 +8,7 @@ import { claudeFor, claudePath, countActions, standingOf, undoClaude, type Actio
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
 import { presentSource } from '../cv/api.ts';
+import { hasPage, nounOf } from '../cv/library.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useNews } from '../news.ts';
 import { useWho } from '../useWho.ts';
@@ -135,7 +136,7 @@ function OfCv({ edits, id, about }: Props & { id: string }) {
   const layout = documents.find((item) => item.id === cv.layoutId);
   return (
     <CvSides
-      kind={cv.kind}
+      isDrawn={hasPage(cv)}
       name={cv.name}
       title="only what Claude changed"
       left={{ key: `${cv.id} ${cv.version} before Claude`, label: LABELS[0], content: before, load: async () => ({ ...(await presentSource(cv, layout)), content: before }) }}
@@ -144,7 +145,7 @@ function OfCv({ edits, id, about }: Props & { id: string }) {
       hint="What people changed is the same on both sides."
       controls={
         <a className="button small" href={`#/cvs/${id}`}>
-          Open the {cv.kind === 'cv' ? 'CV' : 'layout'}
+          Open the {nounOf(cv)}
         </a>
       }
     >

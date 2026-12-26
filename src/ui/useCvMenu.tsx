@@ -1,20 +1,20 @@
 /**
- * What can be done with a CV, a layout or a folder from a list of them: the menu a right-click
- * opens, the forms and questions behind it, and a new CV. The library's page (CvsPage.tsx) and
+ * What can be done with a CV, a cover letter, a layout or a folder from a list of them: the menu a right-click
+ * opens, the forms and questions behind it, and a new one. The library's page (CvsPage.tsx) and
  * the list beside an open CV (CvSidebar.tsx) share it, so both offer the same.
  */
 import { useCallback, useState, type MouseEvent, type ReactNode } from 'react';
 import { changeCv, copyCv, deleteCv, deleteFolder, loadCv, pinVersions, type CvDocument, type Folder } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
-import { pathName } from '../cv/library.ts';
+import { pathName, type List } from '../cv/library.ts';
 import { stamp } from '../cv/source.ts';
 import type { useLibrary } from '../cv/useLibrary.ts';
 import { fileNames } from '../cv/zip.ts';
 import { useConfirm } from './Confirm.tsx';
-import { CvDetails, FolderForm, NewCv, PARTS, type DetailsPart } from './CvDetails.tsx';
+import { CvDetails, FolderForm, NewOne, PARTS, type DetailsPart } from './CvDetails.tsx';
 import { Menu, pointOf, type MenuItem, type Point } from './Menu.tsx';
 
-type Form = { details: CvDocument; only: DetailsPart } | { folder?: Folder; only?: 'name' | 'folder'; parentId: string | null } | { newIn: string | null; category: string | null };
+type Form = { details: CvDocument; only: DetailsPart } | { folder?: Folder; only?: 'name' | 'folder'; parentId: string | null } | { list: List; newIn: string | null; category: string | null };
 
 interface Options {
   library: ReturnType<typeof useLibrary>;
@@ -36,8 +36,8 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmDialog, confirm] = useConfirm();
 
-  /** A CV can't be made before there's a layout for it. */
-  const canMake = documents?.some((cv) => cv.kind === 'layout') ?? false;
+  /** A CV can't be made before there's a layout for it. A letter can come with a new one, or with none. */
+  const canMake = (list: List) => documents !== null && (list !== 'cv' || documents.some((cv) => cv.kind === 'layout' && cv.purpose === 'cv'));
 
   /** Runs a change, then reads the library again. What it says about how it went is in `messages`. */
   const run = async (work: () => Promise<unknown>) => {
@@ -62,6 +62,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
       // The list's own text can be older than what was typed since.
       const now = (await loadCv(cv.id)) ?? cv;
       await pinVersions([now]);
+      if (now.isText) return download(fileNames([now.name], '.txt')[0]!, now.content);
       download(fileNames([now.name], '.typ')[0]!, stamp(now));
     });
 
@@ -88,7 +89,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     const yes = await confirm({
       title: `Delete the folder ${folder.name}?`,
       action: 'Delete folder',
-      body: <p>Only the folder is deleted. The CVs and folders in it {goes ? `move to ${goes}` : 'stay in the library, outside of it'}.</p>,
+      body: <p>Only the folder is deleted. What's in it {goes ? `moves to ${goes}` : 'stays in the library, outside of it'}.</p>,
     });
     if (!yes) return;
     await run(async () => {
@@ -127,7 +128,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
             ...(cv.kind === 'cv' ? [change('folder'), change('category')] : []),
             change('tags'),
             // One that was sent keeps the layout it was sent with.
-            ...(cv.kind === 'cv' && !cv.frozenAt ? [change('layout')] : []),
+            ...(cv.kind === 'cv' && !cv.isText && !cv.frozenAt ? [change('layout')] : []),
             null,
             { label: 'Make a copy', run: () => copy(cv) },
           ]),
@@ -140,7 +141,8 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
   };
   const itemsForFolder = (folder: Folder): MenuItem[] => [
     ...(openFolder ? [{ label: 'Open', run: () => openFolder(folder.id) }, null] : []),
-    { label: 'New CV here', run: () => newCv(folder.id) },
+    ...(canMake('cv') ? [{ label: 'New CV here', run: () => newOne('cv', folder.id) }] : []),
+    { label: 'New cover letter here', run: () => newOne('letter', folder.id) },
     ...(openFolder ? [{ label: 'New folder inside', run: () => newFolder(folder.id) }] : []),
     null,
     { label: 'Rename folder', run: () => setForm({ folder, only: 'name', parentId: folder.parentId }) },
@@ -158,14 +160,16 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     const on = event.target as Element;
     // React also passes on what happens in a pop-up opened from the list, which isn't inside of it.
     if (event.defaultPrevented || !event.currentTarget.contains(on) || on.closest('a, button, input, select, textarea, label')) return;
-    menuFor('CVs', () => [
-      ...(canMake ? [{ label: 'New CV', run: () => newCv(folder, category) }] : []),
+    menuFor('The library', () => [
+      ...(canMake('cv') ? [{ label: 'New CV', run: () => newOne('cv', folder, category) }] : []),
+      { label: 'New cover letter', run: () => newOne('letter', folder, category) },
+      { label: 'New layout', run: () => newOne('layout', null) },
       ...(canFolder ? [{ label: 'New folder', run: () => newFolder(folder) }] : []),
     ])(event);
   };
 
-  /** Asks for a new CV, starting in a folder and with a category. */
-  const newCv = (folder: string | null, category: string | null = null) => setForm({ newIn: folder, category });
+  /** Asks for a new one, starting in a folder and with a category. */
+  const newOne = (list: List, folder: string | null, category: string | null = null) => setForm({ list, newIn: folder, category });
   const newFolder = (parentId: string | null) => setForm({ parentId });
   const close = () => setForm(null);
 
@@ -173,7 +177,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     run,
     setNotice,
     confirm,
-    newCv,
+    newOne,
     newFolder,
     canMake,
     menuOf: (cv: CvDocument) => menuFor(cv.name, () => itemsFor(cv)),
@@ -190,7 +194,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
       <>
         {confirmDialog}
         {menu && <Menu {...menu} onClose={closeMenu} />}
-        {form && 'newIn' in form && <NewCv documents={documents} folders={folders} categories={categories} openFolder={form.newIn} openCategory={form.category} onCreated={(cv) => (reload(), open(cv))} onClose={close} />}
+        {form && 'newIn' in form && <NewOne list={form.list} documents={documents} folders={folders} categories={categories} openFolder={form.newIn} openCategory={form.category} onCreated={(cv) => (reload(), open(cv))} onClose={close} />}
         {form && 'details' in form && <CvDetails cv={form.details} only={form.only} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={close} />}
         {form && 'parentId' in form && <FolderForm folder={form.folder} only={form.only} parentId={form.parentId} folders={folders} onSaved={reload} onClose={close} />}
       </>

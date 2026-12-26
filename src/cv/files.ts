@@ -52,7 +52,7 @@ export function pathProblem(path: string): string | null {
   if (!path.trim()) return 'Give it a name.';
   if (path.length > 200) return 'That name is too long.';
   if (/(^|\/)\.{0,2}(\/|$)/.test(path) || /[\\\p{Cc}]/u.test(path)) return 'A name can have folders, like "parts/skills.typ", but no "..", "\\" or empty parts.';
-  if (/^(main|layout)\.typ$/i.test(path)) return 'That name is taken by the CV or its layout.';
+  if (/^(main|layout|\.plain-text|\.layout)\.typ$/i.test(path)) return 'That name is taken by the CV or its layout.';
   return null;
 }
 

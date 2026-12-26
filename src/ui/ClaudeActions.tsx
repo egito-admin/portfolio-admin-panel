@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { keep, loadHistory, useRequests } from '../claude.ts';
-import { CLAUDE_HISTORY, claudeFor, claudePath, countActions, detailsOf, isAnswered, isRevertible, isUndecided, itemPath, namesInRow, verbOf, type Action, type ClaudeRequest } from '../content/claude.ts';
+import { CLAUDE_HISTORY, claudeFor, claudePath, countActions, detailsOf, isAnswered, isRevertible, isUndecided, itemPath, kindName, namesInRow, verbOf, type Action, type ClaudeRequest } from '../content/claude.ts';
 import { atLeast } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
 import { useAuth } from '../auth.tsx';
@@ -15,7 +15,6 @@ import { useClaudeWorksOn, useShown } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { OutcomeTag } from './ClaudeAnswer.tsx';
 
-const KIND_LABEL: Record<Action['kind'], string> = { cv: 'CV', layout: 'Layout', post: 'Game' };
 
 /** What a detail was and is, for the actions that change one. */
 function Details({ action }: { action: Action }) {
@@ -34,6 +33,8 @@ function Details({ action }: { action: Action }) {
 
 function Line({ action, request, busy, revert, onKeep }: { action: Action; request: ClaudeRequest; busy: boolean; revert: () => void; onKeep: () => void }) {
   const { me, nameOf } = useWho();
+  const kind = kindName(action);
+  const what = `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
   const by = (id: string | null) => (id === null ? '' : ` by ${id === me ? 'you' : nameOf(id)}`);
   const state = action.revertedAt
     ? `Reverted${by(action.revertedBy)}, ${ago(action.revertedAt)}`
@@ -49,12 +50,12 @@ function Line({ action, request, busy, revert, onKeep }: { action: Action; reque
       <span className={`claude-verb ${action.action}`}>{verbOf(action)}</span>
       <span className="claude-what">
         <span>
-          {KIND_LABEL[action.kind]} {action.isGone ? <strong>{action.name}</strong> : <a href={`#${itemPath(action)}`}>{action.name}</a>}
+          {what} {action.isGone ? <strong>{action.name}</strong> : <a href={`#${itemPath(action)}`}>{action.name}</a>}
         </span>
         <Details action={action} />
         {action.affects.length > 0 && (
           <small>
-            Used by {action.affects.length} {action.affects.length === 1 ? 'CV' : 'CVs'}: {namesInRow(action.affects)}
+            Used by {action.affects.length}: {namesInRow(action.affects)}
           </small>
         )}
         <small title={new Date(action.madeAt).toLocaleString()}>

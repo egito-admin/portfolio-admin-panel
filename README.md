@@ -108,8 +108,8 @@ A new page that shows shared data needs a `useNews` for it, and its table a trig
 ## The career context
 
 The Context page (`src/ui/ContextPage.tsx`) has the files Claude reads before it writes about
-my work, and the changes waiting for the Owner's approval. Claude reaches the same files
-through a connector, set up in
+my work. A change to one waits on the Changes page like any other (`src/ui/ProposalCard.tsx`), and
+only the Owner approves it. Claude reaches the same files through a connector, set up in
 [egito-backend](https://github.com/Roger-Egito/egito-backend)'s README. Someone who adds it to
 their Claude account lands here to allow it (`src/ui/ConnectPage.tsx`).
 

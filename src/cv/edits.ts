@@ -5,7 +5,7 @@
  */
 import { ApiError } from '../api.ts';
 import { supabase } from '../supabase.ts';
-import { loadCv, loadFiles, openText, removeFile, setFile } from './api.ts';
+import { loadCv, loadFiles, openText, removeFile, setFile, type Purpose } from './api.ts';
 import { filesAt, type CvFile } from './files.ts';
 import { versionOf } from './site.ts';
 
@@ -15,6 +15,7 @@ export interface CvEdit {
   id: string;
   name: string;
   kind: 'cv' | 'layout';
+  purpose: Purpose;
   /** The version it was at when this was read. */
   version: number;
   updatedBy: string | null;
@@ -42,6 +43,7 @@ export async function loadEdits(): Promise<CvEdit[]> {
         id: row.document_id,
         name: row.name,
         kind: row.kind,
+        purpose: row.purpose,
         version: row.version,
         updatedBy: row.updated_by,
         updatedAt: row.updated_at,

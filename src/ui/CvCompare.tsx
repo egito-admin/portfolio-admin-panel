@@ -1,7 +1,7 @@
 /**
  * Two CVs beside each other, or two versions of one (CvHistory.tsx): their pages with the
- * words only one of them has marked, and their text. A layout has no page of its own, so
- * for layouts it's the text alone. The board's card of a CV (CvCard.tsx) is made of the
+ * words only one of them has marked, and their text. A layout or a letter that's only text
+ * has no page of its own, so for those it's the text alone. The board's card of a CV (CvCard.tsx) is made of the
  * same pieces.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -9,6 +9,7 @@ import { phraseChanges } from '../content/compare.ts';
 import { cvComparePath } from '../content/history.ts';
 import { presentSource, type CvDocument } from '../cv/api.ts';
 import type { Source } from '../cv/files.ts';
+import { hasPage } from '../cv/library.ts';
 import { useDrawing } from '../cv/useDrawing.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { ChangeList, ChangeListButton, CodeDrawer, Comparison, useListed, type ListedChange } from './ChangeList.tsx';
@@ -36,7 +37,8 @@ export function sideNow(document: CvDocument, label: string, documents: CvDocume
 }
 
 interface Props {
-  kind: CvDocument['kind'];
+  /** Compared by their pages too, and not only by their text. */
+  isDrawn: boolean;
   name: string;
   /** After the name, what it's compared with. */
   title: string;
@@ -51,7 +53,7 @@ interface Props {
   children?: ReactNode;
 }
 
-export function CvSides({ kind, name, title, left, right, labels, hint, apart, controls, children }: Props) {
+export function CvSides({ isDrawn, name, title, left, right, labels, hint, apart, controls, children }: Props) {
   const [code, setCode] = useState(false);
   const diff = <CvTextDiff left={left} right={right} labels={labels} />;
 
@@ -65,7 +67,7 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
         </strong>
         <span className="compare-spacer" />
         <ChangeListButton />
-        {kind === 'cv' && (
+        {isDrawn && (
           <button type="button" className={`small ${code ? 'on' : ''}`} aria-pressed={code} onClick={() => setCode(!code)}>
             Code
           </button>
@@ -75,13 +77,13 @@ export function CvSides({ kind, name, title, left, right, labels, hint, apart, c
       {children}
       <div className="compare-body">
         <ChangeList />
-        {code && kind === 'cv' && (
+        {code && isDrawn && (
           <CodeDrawer>
             {diff}
           </CodeDrawer>
         )}
         <div className="compare-main">
-          {kind === 'cv' ? (
+          {isDrawn ? (
             <CvPages left={left} right={right} labels={labels} hint={hint} apart={apart} empty="This is its first version." />
           ) : (
             <div className="compare-files">{diff}</div>
@@ -174,8 +176,8 @@ export function CvPairPage({ id, other }: { id: string; other: string }) {
   const side = (cv: CvDocument): Side => ({ ...sideNow(cv, cv.name, documents), href: `#/cvs/${cv.id}` });
   return (
     <CvSides
-      // A layout has no page, so a CV beside one is compared by its text too.
-      kind={one.kind === 'cv' && two.kind === 'cv' ? 'cv' : 'layout'}
+      // A layout and a letter that's only text have no page, so with one of those it's by the text.
+      isDrawn={hasPage(one) && hasPage(two)}
       name={one.name}
       title={`compared with ${two.name}`}
       left={side(one)}

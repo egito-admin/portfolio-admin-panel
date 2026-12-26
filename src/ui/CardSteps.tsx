@@ -4,7 +4,8 @@
  * main step per column for whoever may take it, the rest as quiet links. Edit goes to where the
  * card's files are edited. Discard throws the
  * whole card away, once confirmed. The edits to a CV's code have the same steps, in the
- * library (cv/edits.ts), and approving them is the last one.
+ * library (cv/edits.ts), and approving them is the last one. So do the changes proposed to the
+ * career context (contextApi.ts), where only the Owner approves, sends back and declines.
  */
 import { useMemo, useState } from 'react';
 import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
@@ -14,10 +15,11 @@ import { useAuth } from '../auth.tsx';
 import { editPath } from '../content/cardRoute.ts';
 import { askerOf } from '../content/claude.ts';
 import { gameOfCard, isDeletion, strandedBy } from '../content/discard.ts';
-import { editOfCard, type Group } from '../content/groups.ts';
+import { editOfCard, proposalOfCard, type Group } from '../content/groups.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath, ORDER_PATH } from '../content/paths.ts';
 import { canMark, canReview, columnOf, reviewed } from '../content/review.ts';
+import * as context from '../contextApi.ts';
 import { approveEdits, sendEditsBack, setEditsReady, undoEdits, type CvEdit } from '../cv/edits.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useClaudeLeft } from './ClaudeBar.tsx';
@@ -89,7 +91,7 @@ interface Props {
   roles: Map<string, Member['role']>;
   busy: string | null;
   step: (id: string, run: () => Promise<unknown>) => Promise<void>;
-  /** The version of a CV's code that's on the screen, when it can be older than the card's. */
+  /** The version of a CV's code, or the revision of a proposal, that's on the screen, when it can be older than the card's. */
   seen?: number;
 }
 
@@ -115,25 +117,29 @@ const WRITING = "Claude is writing here. Wait until it's done, or press Stop in 
 /** A card's review buttons and Discard, and the note box Send back opens. */
 export function CardSteps({ group, roles, busy, step, seen }: Props) {
   const ws = useWorkspace();
-  const { role } = useAuth();
-  const [noting, setNoting] = useState<string | null>(null);
+  const { role, session } = useAuth();
+  /** The note being written, and what it goes with. */
+  const [noting, setNoting] = useState<{ to: 'send back' | 'decline'; note: string } | null>(null);
   const column = columnOf(group.changes);
   const paths = group.changes.map((change) => change.path);
   const run = (action: () => Promise<unknown>) => step(group.id, action);
-  const mayMark = canMark(group.changes, role);
-  const mayReview = canReview(role) && mayMark;
+  const proposal = ws.proposals.find((item) => item.id === proposalOfCard(group.id));
+  const isOwner = role === 'owner';
+  const mayMark = proposal ? isOwner || proposal.author === session?.user.id : canMark(group.changes, role);
+  const mayReview = proposal ? isOwner : canReview(role) && mayMark;
   const mayApprove = mayReview && reviewed(group.changes, roles);
 
   const edit = ws.cvEdits.find((item) => item.id === editOfCard(group.id));
   const game = gameOfCard(group);
   const claude = useClaudeLeft(edit ? { documentId: edit.id } : game ? { game } : null);
   const isWriting = claude === 'working';
-  /** Reads the edits to CVs again after a step, refused or not. */
-  const read = (action: Promise<unknown>) => action.finally(ws.lookAtCvs);
+  /** Reads the edits to CVs, or the proposals, again after a step, refused or not. */
+  const read = (action: Promise<unknown>) => action.finally(proposal ? ws.lookAtContext : ws.lookAtCvs);
   /** The same for a step that takes the card off, so its comparison goes back to the board. */
   const done = (action: Promise<unknown>) => read(action).then(() => void (window.location.hash = '/changes'));
-  const markReady = (ready: boolean) => (edit ? read(setEditsReady(edit.id, ready)) : ws.markReady(paths, ready));
-  const approve = () => (edit ? done(approveEdits(edit.id, seen ?? edit.version)) : ws.approve(group.changes, true));
+  const seenProposal = proposal && { id: proposal.id, revision: seen ?? proposal.revision };
+  const markReady = (ready: boolean) => (proposal ? read(context.markReady(proposal)) : edit ? read(setEditsReady(edit.id, ready)) : ws.markReady(paths, ready));
+  const approve = () => (seenProposal ? done(context.approve(seenProposal)) : edit ? done(approveEdits(edit.id, seen ?? edit.version)) : ws.approve(group.changes, true));
 
   const main =
     column === 'editing' && mayMark
@@ -143,7 +149,8 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
         : null;
   const quiet = [
     column === 'editing' && mayApprove && { label: 'Approve', act: approve },
-    column === 'review' && mayMark && { label: 'Not ready', act: () => markReady(false) },
+    // A proposal arrives ready, and only a note takes it back.
+    column === 'review' && mayMark && !proposal && { label: 'Not ready', act: () => markReady(false) },
     column === 'approved' && mayReview && { label: 'Unapprove', act: () => ws.approve(group.changes, false) },
   ].filter((action): action is { label: string; act: () => Promise<unknown> } => Boolean(action));
   const [confirmDialog, confirm] = useConfirm();
@@ -159,14 +166,21 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
       body: (
         <>
           <p>It goes back to the code that was approved last. What it says now stays in its version history.</p>
-          {of.kind === 'layout' && <p className="warning">Every CV that uses this layout changes with it.</p>}
+          {of.kind === 'layout' && <p className="warning">Everything that uses this layout changes with it.</p>}
         </>
       ),
       action: 'Undo the edits',
     });
     if (yes) await run(() => done(undoEdits(of.id)));
   };
+  /** Its author takes a proposal back. The Owner declines it, and can say why. */
+  const dropProposal = async (of: context.Proposal) => {
+    if (isOwner) return setNoting({ to: 'decline', note: '' });
+    const yes = await confirm({ title: `Take back the change to ${of.path}?`, body: <p>The file stays as it is, and the proposed text leaves the board.</p>, action: 'Take it back' });
+    if (yes) await run(() => done(context.withdraw(of)));
+  };
   const discard = async () => {
+    if (proposal) return dropProposal(proposal);
     if (edit) return undoCode(edit);
     const isNew = gameOfCard(group) !== null && ws.branchText(pagePath(gameOfCard(group)!)) === undefined;
     const stranded = strandedBy(group, ws.changes, ws.textOf, ws.branchText).map((slug) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug);
@@ -222,12 +236,12 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
             </button>
           ))}
           {canSendBack && (
-            <button type="button" className="ghost small" disabled={busy !== null} onClick={() => setNoting('')}>
+            <button type="button" className="ghost small" disabled={busy !== null} onClick={() => setNoting({ to: 'send back', note: '' })}>
               Send back
             </button>
           )}
           {mayMark && (
-            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn || isWriting} title={isWriting ? WRITING : nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : edit ? 'Undoes the edits made since the code was approved' : 'Throws away every saved change on this card'} onClick={discard}>
+            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn || isWriting} title={isWriting ? WRITING : nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : proposal ? 'The file stays as it is, and the proposed text leaves the board' : edit ? 'Undoes the edits made since the code was approved' : 'Throws away every saved change on this card'} onClick={discard}>
               Discard
             </button>
           )}
@@ -240,23 +254,25 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
           onSubmit={(event) => {
             event.preventDefault();
             run(async () => {
-              await (edit ? read(sendEditsBack(edit.id, noting)) : ws.sendBack(paths, noting));
+              const { to, note } = noting;
+              if (seenProposal && to === 'decline') return done(context.decline(seenProposal, note));
+              await (seenProposal ? read(context.sendBack(seenProposal, note)) : edit ? read(sendEditsBack(edit.id, note)) : ws.sendBack(paths, note));
               setNoting(null);
             });
           }}
         >
           <textarea
-            value={noting}
+            value={noting.note}
             maxLength={1000}
             rows={3}
             autoFocus
             aria-label="Note for the author (optional)"
-            onChange={(event) => setNoting(event.target.value)}
-            placeholder="What to change before it's ready (optional)"
+            onChange={(event) => setNoting({ ...noting, note: event.target.value })}
+            placeholder={noting.to === 'decline' ? "Why it isn't going in (optional). They and Claude see it." : proposal ? 'What to change (optional). They and Claude see it.' : "What to change before it's ready (optional)"}
           />
           <div className="board-actions">
-            <button type="submit" className="primary small" disabled={busy !== null}>
-              Send back
+            <button type="submit" className={`small ${noting.to === 'decline' ? 'danger' : 'primary'}`} disabled={busy !== null}>
+              {noting.to === 'decline' ? 'Discard' : 'Send back'}
             </button>
             <button type="button" className="ghost small" onClick={() => setNoting(null)}>
               Cancel

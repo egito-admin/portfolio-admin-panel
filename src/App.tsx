@@ -28,8 +28,8 @@ import { CvSidebar } from './ui/CvSidebar.tsx';
 import { GameSidebar } from './ui/GameSidebar.tsx';
 import { SidebarProvider, useSidebar, useSidebarWidth } from './ui/Sidebar.tsx';
 import { HistoryComparePage, HistoryDrawer, HistoryProvider, useHistory } from './ui/History.tsx';
-import { cardRoute } from './content/cardRoute.ts';
-import { editOfCard } from './content/groups.ts';
+import { cardRoute, contextRoute } from './content/cardRoute.ts';
+import { editOfCard, proposalOfCard } from './content/groups.ts';
 import { cvCompareRoute, cvHistoryRoute, cvRoute, historyRoute } from './content/history.ts';
 import { useClaudeNews } from './claude.ts';
 import { useClaudeChecks } from './useClaudeChecks.ts';
@@ -39,6 +39,7 @@ import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
 import { PeoplePage } from './ui/PeoplePage.tsx';
+import { ProposalPage } from './ui/ProposalCard.tsx';
 import { SitePage } from './ui/SitePage.tsx';
 import { TagsPage } from './ui/TagsPage.tsx';
 import { useWorkspace, WorkspaceProvider } from './workspace.tsx';
@@ -157,6 +158,8 @@ function Shell() {
   const history = useHistory();
   const card = cardRoute(hash);
   const edits = card && editOfCard(card.id);
+  const proposal = card && proposalOfCard(card.id);
+  const context = contextRoute(hash);
   const claude = claudeRoute(hash);
   // The Site page opened at one of its parts, from a card's Edit button.
   const siteFocus = /^\/site(?:\?([a-zA-Z]+))?$/.exec(hash);
@@ -173,7 +176,7 @@ function Shell() {
   else if (hash === CLAUDE_HISTORY) page = <ClaudeHistoryPage />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
-  else if (hash === '/context' && atLeast(role, 'admin')) page = <ContextPage />;
+  else if (context && atLeast(role, 'admin')) page = <ContextPage key={context.file} file={context.file} />;
   else if (siteFocus && atLeast(role, 'admin')) page = <SitePage focus={siteFocus[1]} />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
   else if (hash === '/media' || hash === '/media?shared') page = <MediaPage key={hash} start={hash === '/media' ? 'Posts' : 'Shared'} />;
@@ -181,6 +184,7 @@ function Shell() {
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
   else if (edits) page = <CvEditPage key={edits} id={edits} />;
+  else if (proposal) page = <ProposalPage key={proposal} id={proposal} />;
   else if (card) page = card.live ? <LiveComparePage key={hash} id={card.id} file={card.file} /> : <ComparePage key={hash} id={card.id} file={card.file} />;
   else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;
   else if (hash === '/games' || gamesFocus) page = <GamesPage key={hash} focus={gamesFocus} open={(slug) => go(`/games/${slug}`)} />;

@@ -18,6 +18,7 @@
  *   missing, and says why.
  */
 import type { Change } from '../api.ts';
+import type { Proposal } from '../contextApi.ts';
 import type { CvEdit } from '../cv/edits.ts';
 import { cvTitle } from './cvs.ts';
 import { named } from './media.ts';
@@ -27,6 +28,8 @@ import { tagProblems, type Tags } from './tags.ts';
 export interface Group {
   id: string;
   label: string;
+  /** What its colored label says, when its kind alone doesn't tell enough. */
+  what?: string;
   changes: Change[];
 }
 
@@ -83,15 +86,31 @@ export const editOfCard = (card: string) => (card.startsWith('edit:') ? card.sli
  * that no file has, and they're never among what gets committed.
  */
 export const editCards = (edits: CvEdit[]): Group[] =>
-  edits.map(({ id, name, updatedBy, updatedAt, throughClaude, readyAt, readyBy, reviewNote, notedBy, notedAt }) => ({
+  edits.map(({ id, name, kind, purpose, updatedBy, updatedAt, throughClaude, readyAt, readyBy, reviewNote, notedBy, notedAt }) => ({
     id: editCard(id),
     label: name,
+    what: kind === 'layout' ? 'Layout code' : purpose === 'letter' ? 'Cover letter' : 'CV code',
     changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, throughClaude, readyAt, readyBy, approvedAt: null, approvedBy: null, reviewNote, notedBy, notedAt }],
   }));
 
+/** The card of a change proposed to the career context, and which one a card is about. */
+export const contextCard = (id: string) => `context:${id}`;
+export const proposalOfCard = (card: string) => (card.startsWith('context:') ? card.slice(8) : null);
+
+/**
+ * The proposed changes to the career context as cards of the board, made like the ones of CVs.
+ * One arrives in review, and it's only in Editing while it's sent back.
+ */
+export const contextCards = (proposals: Proposal[]): Group[] =>
+  proposals.map(({ id, path, author, through_app, updated_at, returned_at, returned_by, return_note }) => ({
+    id: contextCard(id),
+    label: path,
+    changes: [{ path: `context/${id}`, kind: 'text', content: null, baseSha: null, updatedBy: author, updatedAt: updated_at, throughClaude: through_app, readyAt: returned_at === null ? updated_at : null, readyBy: null, approvedAt: null, approvedBy: null, reviewNote: return_note, notedBy: returned_by, notedAt: returned_at }],
+  }));
+
 /** What a card is about, for its colored label. */
-export type CardKind = 'game' | 'settings' | 'cv' | 'edit' | 'code';
-export const kindOf = (id: string): CardKind => (id.startsWith('game:') ? 'game' : id.startsWith('cv:') ? 'cv' : editOfCard(id) ? 'edit' : id === 'code' ? 'code' : 'settings');
+export type CardKind = 'game' | 'settings' | 'cv' | 'edit' | 'context' | 'code';
+export const kindOf = (id: string): CardKind => (id.startsWith('game:') ? 'game' : id.startsWith('cv:') ? 'cv' : editOfCard(id) ? 'edit' : proposalOfCard(id) ? 'context' : id === 'code' ? 'code' : 'settings');
 
 /** Files on the draft but not live yet, in the same groups, with whatever isn't the panel's as Code. */
 export function groupPaths(paths: string[], titleOf: (slug: string) => string): { id: string; label: string; paths: string[] }[] {

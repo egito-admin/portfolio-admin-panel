@@ -4,6 +4,14 @@ import { filesAt, together, type CvFile } from './files.ts';
 import { stamp } from './source.ts';
 import { fileNames } from './zip.ts';
 
+/** The library's lists. A layout is in its own, whatever it's for. */
+export type List = 'cv' | 'letter' | 'layout';
+export const listOf = ({ kind, purpose }: Pick<CvDocument, 'kind' | 'purpose'>): List => (kind === 'layout' ? 'layout' : purpose);
+/** What one is called in a sentence. */
+export const nounOf = (cv: Pick<CvDocument, 'kind' | 'purpose'>) => ({ cv: 'CV', letter: 'cover letter', layout: 'layout' })[listOf(cv)];
+/** Whether it has a page of its own to draw. */
+export const hasPage = ({ kind, isText }: Pick<CvDocument, 'kind' | 'isText'>) => kind === 'cv' && !isText;
+
 /** What the page shows: every active one, those in no folder, the archive, the trash, or a folder's id. */
 export type Place = 'all' | 'none' | 'archived' | 'trashed' | (string & {});
 
@@ -41,7 +49,7 @@ export function matches(cv: CvDocument, search: string, category = '', text = cv
 /** The library's name for a file: "Roger_Egito_CV_Designer.typ" is "Roger Egito CV Designer". */
 export const nameOfFile = (file: string) =>
   file
-    .replace(/\.typ$/i, '')
+    .replace(/\.(typ|txt)$/i, '')
     .replace(/_/g, ' ')
     .slice(0, 120)
     .trim() || 'Untitled';
@@ -80,22 +88,24 @@ export type Exported = { name: string; data: string } | { name: string; object: 
 /**
  * The library as files that build on a computer as they are: a folder for each layout, with
  * the layout, its files and its CVs in it. A CV that was sent, has files of its own or uses
- * no layout gets a folder to itself.
+ * no layout gets a folder to itself. The letters that are only text share one.
  */
 export function libraryFiles(documents: CvDocument[], files: CvFile[]): Exported[] {
   const kept = documents.filter((cv) => cv.status !== 'trashed');
   const layouts = documents.filter((cv) => cv.kind === 'layout' && (cv.status !== 'trashed' || kept.some((other) => other.layoutId === cv.id)));
   const filesOf = (id: string | null, version?: number) => filesAt(files.filter((file) => file.documentId === id), version);
-  const alone = kept.filter((cv) => cv.kind === 'cv' && (cv.frozenAt !== null || cv.layoutId === null || filesOf(cv.id).length > 0));
-  const folders = fileNames(['Sent', ...[...layouts, ...alone.filter((cv) => !cv.frozenAt)].map((cv) => cv.name)], '');
+  const alone = kept.filter((cv) => hasPage(cv) && (cv.frozenAt !== null || cv.layoutId === null || filesOf(cv.id).length > 0));
+  const texts = kept.filter((cv) => cv.isText);
+  const textNames = fileNames(texts.map((cv) => cv.name), '.txt');
+  const folders = fileNames(['Sent', 'Text letters', ...[...layouts, ...alone.filter((cv) => !cv.frozenAt)].map((cv) => cv.name)], '');
   const sentFolders = fileNames(alone.filter((cv) => cv.frozenAt).map((cv) => cv.name), '');
   const inside = (folder: string, list: { path: string; object: string }[]) => list.map(({ path, object }) => ({ name: `${folder}/${path}`, object }));
-  let [open, sent] = [1 + layouts.length, 0];
+  let [open, sent] = [2 + layouts.length, 0];
   return [
     ...layouts.flatMap((layout, index) => {
       const cvs = kept.filter((cv) => cv.layoutId === layout.id && !alone.includes(cv));
       const names = fileNames(['layout', ...cvs.map((cv) => cv.name)], '.typ');
-      return [...[layout, ...cvs].map((cv, at) => ({ name: `${folders[index + 1]}/${names[at]}`, data: stamp(cv) })), ...inside(folders[index + 1]!, filesOf(layout.id))];
+      return [...[layout, ...cvs].map((cv, at) => ({ name: `${folders[index + 2]}/${names[at]}`, data: stamp(cv) })), ...inside(folders[index + 2]!, filesOf(layout.id))];
     }),
     ...alone.flatMap((cv) => {
       const folder = cv.frozenAt ? `Sent/${sentFolders[sent++]}` : folders[open++]!;
@@ -106,5 +116,7 @@ export function libraryFiles(documents: CvDocument[], files: CvFile[]): Exported
         ...inside(folder, together(filesOf(cv.id), filesOf(cv.layoutId, cv.frozenAt ? (cv.frozenLayoutVersion ?? 0) : undefined))),
       ];
     }),
+    // Without the line that says which one it is, since they're for pasting as they are.
+    ...texts.map((cv, index) => ({ name: `Text letters/${textNames[index]}`, data: cv.content })),
   ];
 }

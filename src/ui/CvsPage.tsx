@@ -1,14 +1,14 @@
 /**
- * The CV library: every CV as Typst text, in folders, to open, copy, tag, archive, delete
- * and download. The layouts, the look the CVs share, have a list of their own. Only the
+ * The library: every CV and cover letter as text, in folders, to open, copy, tag, archive,
+ * delete and download. The layouts, the look they share, have a list of their own. Only the
  * Owner and Admins get here. A CV opens in its editor (CvEditor.tsx).
  */
 import { useMemo, useRef, useState, type DragEvent } from 'react';
-import { changeCv, createCv, loadFiles, loadVersions, openText, pinVersions, readObject, saveFolder, type Category, type CvDocument, type Folder } from '../cv/api.ts';
+import { changeCv, createCv, loadFiles, loadVersions, openText, pinVersions, readObject, saveFolder, type Category, type CvDocument, type Folder, type Purpose } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
-import { categoryOfFile, isIn, libraryFiles, matches, nameOfFile, pathName, pathOf, type Place, type Sort } from '../cv/library.ts';
+import { categoryOfFile, isIn, libraryFiles, listOf, matches, nameOfFile, pathName, pathOf, type List, type Place, type Sort } from '../cv/library.ts';
 import { merge } from '../cv/live.ts';
-import { isLayoutText, readStamp } from '../cv/source.ts';
+import { isLayoutText, readStamp, saysLetter } from '../cv/source.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useStored } from './useStored.ts';
 import { zip } from '../cv/zip.ts';
@@ -19,7 +19,13 @@ import { BarActions } from './TopBar.tsx';
 import { useCvMenu } from './useCvMenu.tsx';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
 
-const KINDS = { cv: 'CVs', layout: 'Layouts' } as const;
+const LISTS: Record<List, string> = { cv: 'CVs', letter: 'Cover letters', layout: 'Layouts' };
+const NEW: Record<List, string> = { cv: 'New CV', letter: 'New cover letter', layout: 'New layout' };
+const ABOUT: Record<List, string> = {
+  cv: 'Every CV, saved as text you can edit. Only the Owner and Admins see this page.',
+  letter: 'Every cover letter: with a page that becomes a PDF, or as only text for an email or a form.',
+  layout: "A layout is the look that CVs or cover letters share: their fonts, spacing and headings. Changing one changes everything that uses it, except what was already sent.",
+};
 
 /**
  * Puts a file's text in a CV that may have changed since the file was downloaded. Both stay:
@@ -37,7 +43,8 @@ export function CvsPage() {
   const { documents, folders, categories, rules, noteCounts, error, reload, nameOf } = library;
   const history = useHistory();
   // Kept, so coming back from a CV shows the folder it was opened from.
-  const [kind, setKind] = useStored<CvDocument['kind']>('cv-library-kind', 'cv');
+  const [list, setList] = useStored<List>('cv-library-kind', 'cv');
+  const inFolders = list !== 'layout';
   const [kept, setPlace] = useStored<Place>('cv-library-place', 'all');
   const [search, setSearch] = useState('');
   const [tag, setTag] = useState<string | null>(null);
@@ -62,30 +69,31 @@ export function CvsPage() {
   // Someone else may have deleted the category or the folder that was open.
   const category = chosen === 'none' || categories.some((item) => item.id === chosen) ? chosen : null;
   const openCategory = categories.find((item) => item.id === category);
-  const openFolder = kind === 'cv' ? (folders.find((folder) => folder.id === kept) ?? null) : null;
-  const place: Place = openFolder || kept === 'archived' || kept === 'trashed' || (kept === 'none' && kind === 'cv') ? kept : 'all';
+  const openFolder = inFolders ? (folders.find((folder) => folder.id === kept) ?? null) : null;
+  const place: Place = openFolder || kept === 'archived' || kept === 'trashed' || (kept === 'none' && inFolders) ? kept : 'all';
   const looking = search.trim() !== '' || tag !== null || category !== null;
-  const inKind = found.filter((cv) => cv.kind === kind);
+  const inKind = found.filter((cv) => listOf(cv) === list);
   const count = (at: Place) => inKind.filter((cv) => isIn(cv, at, folders, true)).length;
   const shown = inKind.filter((cv) => isIn(cv, place, folders, looking) && (!tag || cv.tags.includes(tag)) && (!category || (cv.categoryId ?? 'none') === category));
   const inside = (parentId: string | null) => folders.filter((folder) => folder.parentId === parentId);
   const foldersShown = openFolder && !looking ? inside(openFolder.id) : [];
-  const tags = [...new Set((documents ?? []).filter((cv) => cv.kind === kind && cv.status === 'active').flatMap((cv) => cv.tags))].sort();
+  const tags = [...new Set((documents ?? []).filter((cv) => listOf(cv) === list && cv.status === 'active').flatMap((cv) => cv.tags))].sort();
 
   const downloadAll = () =>
     run(async () => {
       const exported = libraryFiles(documents!, await loadFiles());
       await pinVersions(documents!.filter((cv) => cv.status !== 'trashed'));
       const read = await Promise.all(exported.map(async (file) => ('data' in file ? file : { name: file.name, data: await readObject(file.object) })));
-      download('CVs.zip', zip(read), 'application/zip');
+      download('CVs and letters.zip', zip(read), 'application/zip');
     });
 
   /** A file from a computer: an edit of the CV it was downloaded from, or a new one. */
   const add = (files: File[]) =>
     run(async () => {
       const done: string[] = [];
-      // A new CV gets the layout uploaded with it, or else the first one there is.
-      let layoutId = documents!.find((cv) => cv.kind === 'layout' && cv.status === 'active')?.id;
+      // A new one gets the layout for its kind that's uploaded with it, or else the first one there is.
+      const firstFor = (purpose: Purpose) => documents!.find((cv) => cv.kind === 'layout' && cv.purpose === purpose && cv.status === 'active')?.id;
+      const layoutIds = { cv: firstFor('cv'), letter: firstFor('letter') };
       for (const file of files) {
         const { content, id, version } = readStamp(await file.text());
         const known = documents!.find((cv) => cv.id === id);
@@ -95,13 +103,17 @@ export function CvsPage() {
           await takeIn(known, content, version!);
           done.push(known.version === version ? `${known.name} updated.` : `${known.name} updated. It had changed since you downloaded it, so both edits are in it now. Give it a read.`);
         } else {
-          const kind = isLayoutText(content) ? 'layout' : 'cv';
-          if (kind === 'cv' && !layoutId) throw new Error(`${file.name} needs a layout. Upload a layout first.`);
+          const isText = /\.txt$/i.test(file.name);
+          const kind = !isText && isLayoutText(content) ? 'layout' : 'cv';
+          // A file that doesn't say what it's for is for the list that's open.
+          const purpose: Purpose = isText || saysLetter(content) || list === 'letter' ? 'letter' : 'cv';
+          const layoutId = kind === 'layout' || isText ? null : layoutIds[purpose];
+          if (layoutId === undefined) throw new Error(`${file.name} needs a layout for ${purpose === 'cv' ? 'CVs' : 'cover letters'}. Upload one first.`);
           const name = nameOfFile(file.name);
           const said = categoryOfFile(file.name, categories)?.id ?? null;
-          const made = await createCv({ kind, name, content, folderId: kind === 'cv' ? (openFolder?.id ?? null) : null, categoryId: kind === 'cv' ? (openCategory?.id ?? said) : null, layoutId: kind === 'cv' ? layoutId : null });
-          if (kind === 'layout') layoutId = made.id;
-          done.push(`${name} added${kind === 'layout' ? ' to the layouts' : ''}.`);
+          const made = await createCv({ kind, purpose, isText, name, content, folderId: kind === 'cv' ? (openFolder?.id ?? null) : null, categoryId: kind === 'cv' ? (openCategory?.id ?? said) : null, layoutId });
+          if (kind === 'layout') layoutIds[purpose] = made.id;
+          done.push(`${name} added${kind === 'layout' ? ` to the layouts, for ${purpose === 'cv' ? 'CVs' : 'cover letters'}` : purpose === 'letter' ? ' to the cover letters' : ''}.`);
         }
       }
       setNotice(done.join(' '));
@@ -139,7 +151,7 @@ export function CvsPage() {
   const dropLook = (to: string | null) => (fits(to) ? (over === to ? ' drop over' : ' drop') : '');
 
   if (error && !documents) return <p className="error">{error}</p>;
-  if (!documents) return <p className="empty">Reading the CVs…</p>;
+  if (!documents) return <p className="empty">Reading the library…</p>;
 
   /** `props` are what a folder's button also has: its menu, and being dragged and dropped on. */
   const placeButton = (id: Place, label: string, on = place === id, props: React.ComponentProps<'button'> = {}) => (
@@ -155,46 +167,42 @@ export function CvsPage() {
   );
 
   return (
-    <div className="cvs-space" onContextMenu={actions.menuOfSpace(openFolder?.id ?? null, openCategory?.id ?? null, kind === 'cv')}>
+    <div className="cvs-space" onContextMenu={actions.menuOfSpace(openFolder?.id ?? null, openCategory?.id ?? null, inFolders)}>
       <div className="page cvs-page">
         <BarActions>
-          <button type="button" className="primary" disabled={!actions.canMake} onClick={() => actions.newCv(openFolder?.id ?? null, openCategory?.id ?? null)}>
-            New CV
+          <button type="button" className="primary" disabled={!actions.canMake(list)} onClick={() => actions.newOne(list, openFolder?.id ?? null, openCategory?.id ?? null)}>
+            {NEW[list]}
           </button>
         </BarActions>
         <div className="page-head">
-          <h1>CVs</h1>
+          <h1>CVs and letters</h1>
           <div className="mode-switch cv-kinds" role="group" aria-label="What to show">
-            {(Object.keys(KINDS) as CvDocument['kind'][]).map((id) => (
-              <button key={id} type="button" className={kind === id ? 'on' : ''} aria-pressed={kind === id} onClick={() => (setKind(id), setPlace('all'), setTag(null), setCategory(null))}>
-                {KINDS[id]} <small>{documents.filter((cv) => cv.kind === id && cv.status === 'active').length}</small>
+            {(Object.keys(LISTS) as List[]).map((id) => (
+              <button key={id} type="button" className={list === id ? 'on' : ''} aria-pressed={list === id} onClick={() => (setList(id), setPlace('all'), setTag(null), setCategory(null))}>
+                {LISTS[id]} <small>{documents.filter((cv) => listOf(cv) === id && cv.status === 'active').length}</small>
               </button>
             ))}
           </div>
-          <p>
-            {kind === 'cv'
-              ? 'Every CV, saved as text you can edit. Only the Owner and Admins see this page.'
-              : "A layout is the look that CVs share: their fonts, spacing and headings. It isn't a CV itself. Changing one changes every CV that uses it, except the ones already sent. To start a new one, copy one from its ⋯ menu."}
-          </p>
+          <p>{ABOUT[list]}</p>
         </div>
         {error && <p className="error">{error}</p>}
         {actions.messages}
 
         <div className="cv-tools">
-          <input type="search" aria-label={`Search the ${KINDS[kind]}`} placeholder={`Search names, ${kind === 'cv' ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
-          <button type="button" onClick={() => upload.current!.click()} title="Typst files (.typ). New CVs go in the folder and the category that are open.">
+          <input type="search" aria-label={`Search the ${LISTS[list]}`} placeholder={`Search names, ${inFolders ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
+          <button type="button" onClick={() => upload.current!.click()} title="Typst files (.typ), or a letter that's only text (.txt). New ones go in the folder and the category that are open.">
             Upload
           </button>
           <input
             ref={upload}
             type="file"
-            accept=".typ"
+            accept=".typ,.txt"
             multiple
             hidden
             onChange={(event) => {
               const files = [...event.target.files!];
               event.target.value = '';
-              // Layouts first, since the CVs beside them need one.
+              // Layouts first, since what comes with them needs one.
               Promise.all(files.map(async (file) => ({ file, layout: isLayoutText(readStamp(await file.text()).content) }))).then((read) => add(read.sort((a, b) => Number(b.layout) - Number(a.layout)).map(({ file }) => file)));
             }}
           />
@@ -206,9 +214,9 @@ export function CvsPage() {
           </button>
         </div>
 
-        <div className="media-filter" role="group" aria-label={`Which ${KINDS[kind]}`}>
+        <div className="media-filter" role="group" aria-label={`Which ${LISTS[list]}`}>
           {placeButton('all', 'All')}
-          {kind === 'cv' && (
+          {inFolders && (
             <>
               {inside(null).map((folder) => placeButton(folder.id, folder.name, path[0] === folder, { ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuOfFolder(folder) }))}
               {folders.length > 0 && placeButton('none', 'No folder', undefined, { ...drop(null), className: dropLook(null) })}
@@ -243,7 +251,7 @@ export function CvsPage() {
             </button>
           </div>
         )}
-        {kind === 'cv' && (
+        {inFolders && (
           <div className="chips cv-tags" role="group" aria-label="Categories">
             {categories.map((item) => categoryChip(item.id, item.name, item))}
             {(category === 'none' || inKind.some((cv) => cv.categoryId === null && cv.status !== 'trashed')) && categoryChip('none', 'No category', undefined)}
@@ -264,7 +272,7 @@ export function CvsPage() {
 
         {shown.length || foldersShown.length ? (
           <CvList
-            kind={kind}
+            list={list}
             shown={shown}
             foldersShown={foldersShown}
             documents={documents}
@@ -287,7 +295,7 @@ export function CvsPage() {
             menuOfFolder={menuOfFolder}
           />
         ) : (
-          <p className="empty">{!documents.length ? 'No CVs yet. Upload a layout and its CVs to start.' : looking ? 'Nothing here matches.' : openFolder ? "This folder is empty. A CV you make or upload while it's open goes in it." : 'Nothing here.'}</p>
+          <p className="empty">{!documents.length ? 'No CVs yet. Upload a layout and its CVs to start.' : looking ? 'Nothing here matches.' : openFolder ? "This folder is empty. What you make or upload while it's open goes in it." : list === 'letter' && place === 'all' ? 'No cover letters yet. "New cover letter" starts one.' : 'Nothing here.'}</p>
         )}
 
         {actions.dialogs}

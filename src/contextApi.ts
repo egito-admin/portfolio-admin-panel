@@ -24,6 +24,10 @@ export interface Proposal {
   author: string;
   /** Proposed by Claude, connected to the author's account. */
   through_app: boolean;
+  /** Set while it's sent back to be changed: when, by whom, and the note, if there was one. */
+  returned_at: string | null;
+  returned_by: string | null;
+  return_note: string | null;
   updated_at: string;
 }
 
@@ -32,12 +36,21 @@ const checked = <T>({ data, error }: { data: unknown; error: { message: string }
   return data as T;
 };
 
+const FILE = 'path, content, version, updated_at';
+
 export async function loadContext(): Promise<{ files: ContextFile[]; proposals: Proposal[] }> {
-  const [files, proposals] = await Promise.all([
-    supabase.from('context_files').select('path, content, version, updated_at').order('path'),
-    supabase.from('context_proposals').select('id, path, content, base_version, revision, note, author, through_app, updated_at').eq('status', 'pending').order('updated_at'),
-  ]);
-  return { files: checked(files), proposals: checked(proposals) };
+  const [files, proposals] = await Promise.all([supabase.from('context_files').select(FILE).order('path'), loadProposals()]);
+  return { files: checked(files), proposals };
+}
+
+/** The proposals that wait for the Owner, the ones sent back too. */
+export async function loadProposals(): Promise<Proposal[]> {
+  return checked(await supabase.from('context_proposals').select('id, path, content, base_version, revision, note, author, through_app, returned_at, returned_by, return_note, updated_at').eq('status', 'pending').order('updated_at'));
+}
+
+/** One approved file, or null when there's none at that path. */
+export async function loadContextFile(path: string): Promise<ContextFile | null> {
+  return checked(await supabase.from('context_files').select(FILE).eq('path', path).maybeSingle());
 }
 
 /** Proposes a file's new text. `seen` is the waiting proposal it builds on, if there is one. */
@@ -49,8 +62,17 @@ export async function approve({ id, revision }: { id: string; revision: number }
   checked(await supabase.rpc('context_approve', { proposal: id, expected: revision }));
 }
 
-export async function decline({ id, revision }: Proposal, reason: string): Promise<void> {
+export async function decline({ id, revision }: { id: string; revision: number }, reason: string): Promise<void> {
   checked(await supabase.rpc('context_decline', { proposal: id, expected: revision, reason }));
+}
+
+/** Gives a proposal back to its author, with an optional note. An edit to it, or saying it's ready, puts it in review again. */
+export async function sendBack({ id, revision }: { id: string; revision: number }, note: string): Promise<void> {
+  checked(await supabase.rpc('context_send_back', { proposal: id, expected: revision, note }));
+}
+
+export async function markReady({ id }: Proposal): Promise<void> {
+  checked(await supabase.rpc('context_ready', { proposal: id }));
 }
 
 export async function withdraw({ id }: Proposal): Promise<void> {

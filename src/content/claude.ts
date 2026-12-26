@@ -81,6 +81,8 @@ export interface Action {
   isGone: boolean;
   /** It changed a text, which can be reverted around what people wrote since. */
   isText: boolean;
+  /** Of a cover letter, or a layout for them. Not known once it's deleted for good. */
+  isLetter: boolean;
   /** Of a CV made for a job, which has no card on the Changes page. */
   forJob: boolean;
   /** The name or the details, as they were and as Claude left them. */
@@ -90,7 +92,8 @@ export interface Action {
 
 const VERB: Record<Action['action'], string> = { edit: 'Edited', create: 'Created', rename: 'Renamed', details: 'Changed details', layout: 'Changed layout', delete: 'Deleted' };
 export const verbOf = ({ action }: Pick<Action, 'action'>) => VERB[action];
-export const KIND_NAME: Record<Action['kind'], string> = { cv: 'CV', layout: 'layout', post: 'game' };
+/** What it did something to, as said inside a sentence. */
+export const kindName = ({ kind, isLetter }: Pick<Action, 'kind' | 'isLetter'>) => (kind === 'post' ? 'game' : kind === 'layout' ? 'layout' : isLetter ? 'cover letter' : 'CV');
 /** Where to open what an action was about. */
 export const itemPath = ({ kind, item }: Pick<Action, 'kind' | 'item'>) => (kind === 'post' ? `/games/${item}` : `/cvs/${item}`);
 export const subjectOf = ({ kind, item }: Pick<Action, 'kind' | 'item'>): Subject => (kind === 'post' ? { game: item } : { documentId: item });

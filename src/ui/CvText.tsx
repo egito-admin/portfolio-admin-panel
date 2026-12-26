@@ -1,4 +1,4 @@
-/** The CV's text box: the toolbar with its blocks, the search, and the code editor with everyone's cursors and comments. */
+/** The text box of a CV, a letter or a layout: the toolbar with its blocks, the search, and the code editor with everyone's cursors and comments. */
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { openSearchPanel } from '@codemirror/search';
 import type { Extension } from '@codemirror/state';
@@ -39,16 +39,20 @@ interface Props {
   isLocked: boolean;
   /** A layout has no projects or jobs to add. */
   isLayout: boolean;
+  /** Plain words, with no code to help with or to add. */
+  isText: boolean;
+  /** What it's called in a sentence. */
+  noun: string;
 }
 
-export function CvText({ editor, value, onChange, live, problems, fixes, names, explain, look, onPointer, onComment, onSelect, onOpenComment, readOnly, isLocked, isLayout }: Props) {
+export function CvText({ editor, value, onChange, live, problems, fixes, names, explain, look, onPointer, onComment, onSelect, onOpenComment, readOnly, isLocked, isLayout, isText, noun }: Props) {
   const code = () => editor.current!;
   const latest = useRef({ names, explain, onComment, onSelect, onOpenComment });
   latest.current = { names, explain, onComment, onSelect, onOpenComment };
 
   const looks = useTextLook(editor, look);
   // Made once, like the editor itself.
-  const [extensions] = useState(() => [live, cursors, comments((id) => latest.current.onOpenComment(id), () => latest.current.onComment(), () => latest.current.onSelect()), typstEditing(() => latest.current.names, { define: (name) => latest.current.explain.define(name), styles: (...place) => latest.current.explain.styles(...place) }), keymap.of(closeBracketsKeymap), closeBrackets(), SEARCH, looks]);
+  const [extensions] = useState(() => [live, cursors, comments((id) => latest.current.onOpenComment(id), () => latest.current.onComment(), () => latest.current.onSelect()), ...(isText ? [] : [typstEditing(() => latest.current.names, { define: (name) => latest.current.explain.define(name), styles: (...place) => latest.current.explain.styles(...place) }), keymap.of(closeBracketsKeymap), closeBrackets()]), SEARCH, looks]);
 
   const bold = () => {
     const { start, end } = code().selection();
@@ -78,11 +82,11 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
   const blocks = blocksFor(names.map((item) => item.name));
   const tools = (
     <>
-      <GoTo parts={() => outlineOf(value, isLayout)} onPick={(part) => code().goTo(code().lineStart(part.line))} />
+      {!isText && <GoTo parts={() => outlineOf(value, isLayout)} onPick={(part) => code().goTo(code().lineStart(part.line))} />}
       <button type="button" title="Find and replace (Ctrl+F)" onClick={() => code().run(openSearchPanel)}>
         Find
       </button>
-      <button type="button" title="A comment about the selected words (Ctrl+Alt+M), or about the whole CV" onClick={onComment}>
+      <button type="button" title="A comment about the selected words (Ctrl+Alt+M), or about all of it" onClick={onComment}>
         Comment
       </button>
     </>
@@ -91,8 +95,8 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
   return (
     <div className="body-editor cv-text">
       {!readOnly && (
-        <div className="toolbar" role="toolbar" aria-label="CV formatting">
-          {!isLayout && (
+        <div className="toolbar" role="toolbar" aria-label="Formatting">
+          {!isLayout && !isText && (
             <fieldset className="unboxed" disabled={isLocked}>
               <button type="button" title="Bold (Ctrl+B)" onClick={bold}>
                 <b>B</b>
@@ -125,7 +129,7 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
         </div>
       )}
       {readOnly && (
-        <div className="toolbar" role="toolbar" aria-label="CV text">
+        <div className="toolbar" role="toolbar" aria-label="Text tools">
           {tools}
         </div>
       )}
@@ -137,9 +141,9 @@ export function CvText({ editor, value, onChange, live, problems, fixes, names, 
         onPointer={onPointer}
         language={extensions}
         live
-        label="CV text"
+        label={`The text of the ${noun}`}
         readOnly={readOnly || isLocked}
-        keys={[{ key: 'Mod-Alt-m', run: () => (latest.current.onComment(), true) }, ...(readOnly ? [] : [{ key: 'Mod-b', run: bold }])]}
+        keys={[{ key: 'Mod-Alt-m', run: () => (latest.current.onComment(), true) }, ...(readOnly || isText ? [] : [{ key: 'Mod-b', run: bold }])]}
       />
       {problems.length > 0 && (
         <ul className="problems" aria-label="Problems in the text">

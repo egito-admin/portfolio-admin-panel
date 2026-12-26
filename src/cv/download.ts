@@ -9,3 +9,4 @@ export function download(name: string, content: BlobPart, type = 'text/plain;cha
 
 /** Every PDF has the same name, so an employer never sees what a CV is called in here. */
 export const PDF_NAME = 'Roger_Egito_CV.pdf';
+export const LETTER_PDF_NAME = 'Roger_Egito_Cover_Letter.pdf';

@@ -4,7 +4,7 @@
  * button leads.
  */
 import { gameOfCard, isDeletion } from './discard.ts';
-import { cvCard, editOfCard, type Group } from './groups.ts';
+import { cvCard, editOfCard, proposalOfCard, type Group } from './groups.ts';
 import { atLeast, BANNER_PATH, CVS_PATH, HERO_PATH, isShared, ORDER_PATH, roleFor, SITE_PATH, TAGS_PATH, THEME_PATH, type Role } from './paths.ts';
 
 export interface CardRoute {
@@ -36,11 +36,19 @@ const EDITORS: Record<string, string> = {
   [HERO_PATH]: '/games?hero',
 };
 
+/** A file of the career context, open on its page. */
+export const contextPath = (file: string) => `/context?file=${encodeURIComponent(file)}`;
+export const contextRoute = (hash: string) => {
+  const match = /^\/context(?:\?file=(.+))?$/.exec(hash);
+  return match && { file: match[1] ? decodeURIComponent(match[1]) : null };
+};
+
 /** Where what's on a card is edited. Null when it can't be: code, a game being deleted, or a file of a higher role. */
 export function editPath(group: Group, role: Role | null): string | null {
   // A CV's code, or the CV a PDF was made from.
   const cv = editOfCard(group.id) ?? group.changes.find((change) => change.cv)?.cv?.id;
   if (cv) return atLeast(role, 'admin') ? `/cvs/${cv}` : null;
+  if (proposalOfCard(group.id)) return atLeast(role, 'admin') ? contextPath(group.label) : null;
   const game = gameOfCard(group);
   if (game) return isDeletion(group) ? null : `/games/${game}`;
   const [{ path }] = group.changes;

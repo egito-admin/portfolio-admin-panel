@@ -18,7 +18,7 @@ import { useAuth } from '../auth.tsx';
 import { cardPath } from '../content/cardRoute.ts';
 import { useRequests } from '../claude.ts';
 import { claudePath, isAbout, saverOf } from '../content/claude.ts';
-import { editCards, editOfCard, groupChanges, groupPaths, kindOf, listDifference, withRequired, type CardKind, type Group } from '../content/groups.ts';
+import { contextCards, editCards, editOfCard, groupChanges, groupPaths, kindOf, listDifference, proposalOfCard, withRequired, type CardKind, type Group } from '../content/groups.ts';
 import { isHeavy, sizeLabel } from '../content/media.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { newlyListed } from '../content/cvs.ts';
@@ -102,8 +102,8 @@ export function ChangesPage() {
   const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
 
   const groups = groupChanges(ws.changes, titleOf);
-  /** With the edits to CVs' code, which are reviewed here and never published. */
-  const allCards = [...groups, ...editCards(ws.cvEdits)];
+  /** With the edits to CVs' code and the changes to the career context, which are reviewed here and never published. */
+  const allCards = [...groups, ...editCards(ws.cvEdits), ...contextCards(ws.proposals)];
   const inColumn = (column: Column) => allCards.filter((group) => columnOf(group.changes) === column);
   const live = status?.draft ? groupPaths(status.files.map((file) => file.path), titleOf) : [];
   const liveKinds = new Map(status?.files.map((file) => [file.path, file.status]));
@@ -207,7 +207,7 @@ export function ChangesPage() {
       {confirmDialog}
       <div className="page-head">
         <h1>Changes</h1>
-        <p>One card per game, CV or setting. Anyone allowed can still edit a card until it's published. Edits to a CV's code are done once they're approved.</p>
+        <p>One card per game, CV, letter, setting or context file. Anyone allowed can still edit a card until it's published. A CV's code, a letter and the context are done once they're approved.</p>
         <WordsButton onSaved={wordCheck.again} />
         <HistoryLink />
       </div>
@@ -277,10 +277,10 @@ export function ChangesPage() {
   );
 }
 
-export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'Settings', cv: 'CV PDF', edit: 'CV code', code: 'Code' };
+export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'Settings', cv: 'CV PDF', edit: 'CV code', context: 'Context', code: 'Code' };
 
 /** A card's colored label, left out where it would only repeat the title (Code). */
-export const Label = ({ kind, title }: { kind: CardKind; title: string }) => (KIND_LABEL[kind] === title ? null : <span className={`board-label ${kind}`}>{KIND_LABEL[kind]}</span>);
+export const Label = ({ kind, title, what = KIND_LABEL[kind] }: { kind: CardKind; title: string; what?: string }) => (what === title ? null : <span className={`board-label ${kind}`}>{what}</span>);
 
 /** The words of one company found in a card's files, or the private names, each once. */
 const namesOf = (words: FoundWord[], company: string | null) => [...new Set(words.filter((word) => word.company === company).map((word) => `"${word.text}"`))].join(', ');
@@ -318,6 +318,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
   const approvedBy = group.changes.find((change) => change.approvedBy)?.approvedBy ?? null;
   const saver = who(saverOf(latest));
   const cv = editOfCard(group.id);
+  const why = useWorkspace().proposals.find(({ id }) => id === proposalOfCard(group.id))?.note;
   const claudes = useRequests().find((request) => request.saves > 0 && (cv ? isAbout(request, { documentId: cv }) : slug !== null && isAbout(request, { game: slug })));
   const heavy = group.changes.map(({ path }) => ({ path, size: uploadSizes.get(path) })).filter(isHeavy);
 
@@ -326,7 +327,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
       {slug && <Cover slug={slug} />}
       <div className="board-card-body">
         <div className="board-card-top">
-          <Label kind={kind} title={group.label} />
+          <Label kind={kind} title={group.label} what={group.what} />
           {picking && (
             <label className="board-pick" title={forced ?? 'Goes in the next publish'}>
               <input
@@ -351,6 +352,8 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
           </h3>
           <EditButton group={group} />
         </div>
+
+        {why && <p className="board-why">{why}</p>}
 
         {sent && (
           <p className="board-note">
@@ -386,7 +389,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
             {column === 'approved' && approvedBy && <Person user={approvedBy} note={`Approved by ${who(approvedBy)}`} tone="approved" />}
           </span>
           <span title={when(latest.updatedAt)}>{ago(latest.updatedAt)}</span>
-          {kind !== 'edit' && (
+          {kind !== 'edit' && kind !== 'context' && (
             <button type="button" className="board-chip" aria-expanded={filesOpen} onClick={() => setFilesOpen(!filesOpen)}>
               {group.changes.length} file{group.changes.length === 1 ? '' : 's'} {filesOpen ? '▴' : '▾'}
             </button>

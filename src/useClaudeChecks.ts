@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { reportCheck, toCheck, useRequests } from './claude.ts';
 import { SILENT } from './content/claude.ts';
 import { loadCv, presentSource } from './cv/api.ts';
+import { hasPage } from './cv/library.ts';
 import { readPage } from './cv/page.ts';
 import { drawCv, inFile, typstReady } from './cv/typst.ts';
 
@@ -15,7 +16,7 @@ const MOST = 20;
 
 async function draw(id: string) {
   const cv = await loadCv(id);
-  if (!cv) return;
+  if (!cv || !hasPage(cv)) return;
   const layout = cv.layoutId ? await loadCv(cv.layoutId) : null;
   const { svg, problems } = await drawCv(await presentSource(cv, layout ?? undefined));
   const lines = problems.filter(({ severity }) => severity === 'error').map((problem) => `Line ${problem.line}${inFile(problem.file)}: ${problem.message}`.slice(0, 400));

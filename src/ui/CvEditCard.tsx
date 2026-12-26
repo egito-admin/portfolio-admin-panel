@@ -53,7 +53,7 @@ export function CvEditPage({ id }: { id: string }) {
         <a className="compare-back" href="#/changes" aria-label="Back to the board">
           ←
         </a>
-        <Label kind="edit" title={group.label} />
+        <Label kind="edit" title={group.label} what={group.what} />
         <strong className="compare-title">{group.label}</strong>
         <span className={`compare-state ${column}`}>{COLUMN_NAME[column]}</span>
         <span className="compare-spacer" />

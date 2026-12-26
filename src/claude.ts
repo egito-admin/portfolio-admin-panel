@@ -25,7 +25,7 @@ const hasText = (row: Row) => [row.before, row.after].every((side) => typeof (si
 const asAction = (row: Row) =>
   ({
     id: row.id, action: row.action, kind: row.kind, item: row.item, name: row.name, affects: row.affects, madeAt: row.made_at, settledAt: row.settled_at, revertedAt: row.reverted_at, revertedBy: row.reverted_by,
-    isGone: row.is_gone ?? (row.before === null && row.after === null), isText: row.is_text ?? hasText(row), forJob: row.for_job ?? false, before: row.before, after: row.after,
+    isGone: row.is_gone ?? (row.before === null && row.after === null), isText: row.is_text ?? hasText(row), forJob: row.for_job ?? false, isLetter: row.purpose === 'letter', before: row.before, after: row.after,
   }) as Action;
 const asRequest = (row: Row) =>
   ({

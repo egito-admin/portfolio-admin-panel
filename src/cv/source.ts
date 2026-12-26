@@ -2,6 +2,7 @@
  * The CV's text: finding where a piece of the page was written, and the blocks the
  * toolbar and the autocomplete add.
  */
+import type { Purpose } from './api.ts';
 
 /** The text as the page shows it (no escapes, straight quotes), and where each character came from. */
 function plain(source: string): { text: string; at: number[] } {
@@ -131,7 +132,7 @@ export function readStamp(file: string): { content: string; id?: string; version
 }
 
 /** What a new, empty CV starts with. */
-export const BLANK = `#import "layout.typ": *
+const BLANK_CV = `#import "layout.typ": *
 #show: cv.with(title: "Roger Egito")
 
 = Summary
@@ -149,8 +150,32 @@ export const BLANK = `#import "layout.typ": *
 #education
 `;
 
-/** A layout defines cv(), which every CV starts with. */
-export const isLayoutText = (text: string) => /^#let cv\(/m.test(text);
+/** A layout for letters defines letter(), and one for CVs cv(). What uses it starts with that. */
+const definesLetter = (text: string) => /^#let letter\(/m.test(text);
+export const isLayoutText = (text: string) => /^#let (cv|letter)\(/m.test(text);
+/** Whether a file says it's for letters, a layout or not. One that doesn't can still be. */
+export const saysLetter = (text: string) => definesLetter(text) || /^#show: letter\b/m.test(text);
+
+/** What a new, empty one starts with. `layout` is its layout's text, or null when it uses none. */
+export function blankFor(purpose: Purpose, layout: string | null): string {
+  if (purpose === 'cv') return layout === null ? '' : BLANK_CV;
+  const greeting = 'Hi team,\n\nWhy I\'m writing, in a sentence or two.\n\nBest, \\\nRoger Egito\n';
+  return layout === null ? greeting : `#import "layout.typ": *\n#show: ${definesLetter(layout) ? 'letter' : 'cv'}.with(title: "Roger Egito")\n\n${greeting}`;
+}
+
+/** The look a first cover letter starts with, to change from there. */
+export const PLAIN_LETTER_LAYOUT = `// The look of a cover letter. A letter starts with #show: letter.with(title: "...").
+#let letter(title: "", body) = {
+  set document(title: title, author: "Roger Egito")
+  set page(paper: "us-letter", margin: (x: 2.4cm, y: 2.2cm))
+  set text(font: "Latin Modern Roman", size: 11pt)
+  set par(leading: 0.65em, spacing: 1.15em)
+  show link: underline
+  text(size: 17pt, weight: "bold")[Roger Egito]
+  v(0.6em)
+  body
+}
+`;
 
 /** The text's headings, and the projects and jobs under them. In a layout, the names it defines. */
 export function outlineOf(text: string, isLayout: boolean): { label: string; line: number; level: number }[] {

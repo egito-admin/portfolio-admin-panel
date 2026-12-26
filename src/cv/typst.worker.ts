@@ -7,7 +7,7 @@
  * It has no way to reach any other address or file.
  */
 import { initOptions, MemoryAccessModel } from '@myriaddreamin/typst.ts';
-import { CompileFormatEnum, createTypstCompiler, createTypstFontBuilder } from '@myriaddreamin/typst.ts/compiler';
+import { CompileFormatEnum, createTypstCompiler, createTypstFontBuilder, type DiagnosticsData } from '@myriaddreamin/typst.ts/compiler';
 import { createTypstRenderer } from '@myriaddreamin/typst.ts/renderer';
 import compilerUrl from '@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm?url';
 import rendererUrl from '@myriaddreamin/typst-ts-renderer/pkg/typst_ts_renderer_bg.wasm?url';
@@ -17,6 +17,7 @@ import italic from './fonts/lmroman10-italic.otf?url';
 import regular from './fonts/lmroman10-regular.otf?url';
 import title from './fonts/lmroman12-bold.otf?url';
 import caps from './fonts/lmromancaps10-regular.otf?url';
+import { readerFile, readerFiles, WORDS } from './plainText.ts';
 import type { Answer, Request } from './typst.ts';
 
 const CACHE = 'typst';
@@ -141,22 +142,35 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       if (name) kept.set(name, bytes);
       else compiler.mapShadow(`/${path}`, bytes);
     }
+    // The layout refuses to build more than one page, except in the panel, which has to
+    // show what runs over. The checks count the pages here instead.
+    const inputs = { panel: '1' };
+    const problemsOf = (diagnostics: DiagnosticsData['full'][] | undefined) =>
+      (diagnostics ?? []).map((item) => {
+        const [line, column] = item.range.split('-')[0]!.split(':').map(Number);
+        const file = item.package ? item.package : readerFile(item.path).replace(/^\//, '');
+        return { file: file === 'main.typ' ? 'main' : file === 'layout.typ' ? 'layout' : file, line: (line || 0) + 1, column: column || 0, severity: item.severity === 'warning' ? ('warning' as const) : ('error' as const), message: item.message.replace(NO_FILE, "there's no file with this name in Files") };
+      });
+    if (data.want === 'words') {
+      const sources = readerFiles(data);
+      for (const [path, text] of sources) compiler.addSource(path, text);
+      await compiler.runWithWorld({ mainFilePath: sources[0]![0], inputs }, async (world) => {
+        const { diagnostics, hasError } = await world.compile({ diagnostics: 'full' });
+        answer.problems = problemsOf(diagnostics);
+        if (!hasError) [answer.words] = await world.query<string[]>({ selector: WORDS, field: 'value' });
+      });
+      return self.postMessage(answer);
+    }
     compiler.addSource('/main.typ', data.content);
     if (data.layout !== null) compiler.addSource('/layout.typ', data.layout);
     const { result, diagnostics } = await compiler.compile({
       mainFilePath: '/main.typ',
       format: data.want === 'pdf' ? CompileFormatEnum.pdf : CompileFormatEnum.vector,
-      // The layout refuses to build more than one page, except in the panel, which has to
-      // show what runs over. The checks count the pages here instead.
-      inputs: { panel: '1' },
+      inputs,
       diagnostics: 'full',
     });
     await compiler.evictCache(30);
-    answer.problems = (diagnostics ?? []).map((item) => {
-      const [line, column] = item.range.split('-')[0]!.split(':').map(Number);
-      const file = item.package ? item.package : item.path.replace(/^\//, '');
-      return { file: file === 'main.typ' ? 'main' : file === 'layout.typ' ? 'layout' : file, line: (line || 0) + 1, column: column || 0, severity: item.severity === 'warning' ? 'warning' : 'error', message: item.message.replace(NO_FILE, "there's no file with this name in Files") };
-    });
+    answer.problems = problemsOf(diagnostics);
     if (result && data.want === 'pdf') {
       answer.pdf = result;
       answer.packages = packagesOf([data.content, data.layout ?? '', ...files.filter((file) => file.path.endsWith('.typ')).map((file) => new TextDecoder().decode(file.bytes))]);

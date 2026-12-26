@@ -9,7 +9,7 @@ import { applyFix, guess, helped } from '../src/cv/fixes.ts';
 import { definitionOf, definitions } from '../src/cv/functions.ts';
 import { callAt } from '../src/cv/language.ts';
 import type { DrawnPage } from '../src/cv/page.ts';
-import { BLANK, BLOCKS, blocksFor, blockText, countWords, findInSource, isLayoutText, outlineOf, placeBlock, placeBullet, readStamp, shownOf, stamp } from '../src/cv/source.ts';
+import { blankFor, BLOCKS, blocksFor, blockText, countWords, findInSource, isLayoutText, outlineOf, placeBlock, placeBullet, PLAIN_LETTER_LAYOUT, readStamp, saysLetter, shownOf, stamp } from '../src/cv/source.ts';
 import { cvTemplates, startFrom, untar } from '../src/cv/universe.ts';
 import { addWords, removeWord, renameWord, wordsIn } from '../src/cv/words.ts';
 import { filesToUndo } from '../src/cv/edits.ts';
@@ -43,7 +43,7 @@ const run = (change: Partial<Parameters<typeof checkCv>[0]> = {}) => checkCv({ c
 const ids = (checks: ReturnType<typeof run>) => checks.map((check) => check.id);
 
 const cv = (change: Partial<CvDocument>): CvDocument => ({
-  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', name: 'Designer', folderId: null, categoryId: null, tags: [], isTemplate: false, content: TEXT, version: 1, approvedVersion: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
+  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', purpose: 'cv', isText: false, name: 'Designer', folderId: null, categoryId: null, tags: [], isTemplate: false, content: TEXT, version: 1, approvedVersion: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
   status: 'active', sitePath: null, siteVersion: null, siteLayoutId: null, siteLayoutVersion: null, frozenAt: null, frozenLayout: null, frozenLayoutVersion: null, sentTo: null, createdBy: null, createdAt: '2026-12-23T00:00:00Z', updatedBy: null, updatedAt: '2026-12-23T00:00:00Z', ...change,
 });
 
@@ -136,7 +136,8 @@ describe('the text', () => {
       expect(text.slice(...select)).toBe(/\$\{([^}]*)\}/.exec(block.code)![1]);
     }
     expect(isLayoutText('// Shared\n#let cv(title: "", body) = {}')).toBe(true);
-    expect(isLayoutText(BLANK)).toBe(false);
+    expect(isLayoutText(blankFor('cv', 'look'))).toBe(false);
+    expect(isLayoutText(PLAIN_LETTER_LAYOUT)).toBe(true);
   });
 });
 

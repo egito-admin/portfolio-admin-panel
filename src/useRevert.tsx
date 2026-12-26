@@ -6,7 +6,7 @@
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { keep, loadTexts, markReverted, readClaude, revertWhole, type Conflict } from './claude.ts';
-import { detailsOf, isRevertible, KIND_NAME, undoClaude, verbOf, type Action, type ClaudeEdit, type Kept } from './content/claude.ts';
+import { detailsOf, isRevertible, kindName, undoClaude, verbOf, type Action, type ClaudeEdit, type Kept } from './content/claude.ts';
 import { pagePath } from './content/paths.ts';
 import { loadCv, openText } from './cv/api.ts';
 import { useConfirm } from './ui/Confirm.tsx';
@@ -25,7 +25,7 @@ interface TextPlan {
 
 const keyOf = ({ kind, item }: Action) => `${kind === 'post' ? 'post' : 'cv'} ${item}`;
 
-const sayAction = (action: Action) => `${verbOf(action)}${action.action === 'details' || action.action === 'layout' ? ' of' : ''} the ${KIND_NAME[action.kind]} "${action.name}"`;
+const sayAction = (action: Action) => `${verbOf(action)}${action.action === 'details' || action.action === 'layout' ? ' of' : ''} the ${kindName(action)} "${action.name}"`;
 
 /** What someone has there now, in the words of the panel. */
 function sayConflict(conflict: Conflict, { before, after }: Action): string {

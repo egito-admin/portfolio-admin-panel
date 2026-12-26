@@ -9,6 +9,7 @@ import { claudeFor } from '../content/claude.ts';
 import { cvHistoryPath } from '../content/history.ts';
 import { ago, versionTime } from '../content/time.ts';
 import { labelVersion, loadVersions, openText, pastSource, type CvDocument, type CvVersion } from '../cv/api.ts';
+import { hasPage, nounOf } from '../cv/library.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useConfirm } from './Confirm.tsx';
 import { useClaudeWorksOn } from './ClaudeBar.tsx';
@@ -148,7 +149,7 @@ export function CvComparePage({ id, which }: { id: string; which: string }) {
 
   return (
     <CvSides
-      kind={cv.kind}
+      isDrawn={hasPage(cv) && (!original || hasPage(original))}
       name={cv.name}
       title={title}
       left={left}
@@ -160,7 +161,7 @@ export function CvComparePage({ id, which }: { id: string; which: string }) {
         <>
           {(!original || copied) && <CompareModes label="Compare" modes={original ? ORIGINAL_MODES : MODES} value={mode} onChange={setMode} />}
           <a className="button small" href={`#/cvs/${id}`}>
-            Open the {cv.kind === 'cv' ? 'CV' : 'layout'}
+            Open the {nounOf(cv)}
           </a>
         </>
       }

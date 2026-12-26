@@ -1,5 +1,5 @@
 /**
- * The CV library in the database (egito-backend's cvs migration). Only the Owner and
+ * The library of CVs and cover letters in the database (egito-backend's cvs migration). Only the Owner and
  * Admins can read or change any of it. The text of a CV goes through cv_push, which puts
  * the edits of everyone typing in it in order (live.ts).
  */
@@ -29,9 +29,15 @@ export interface Category {
   icon: string;
 }
 
+export type Purpose = 'cv' | 'letter';
+
 export interface CvDocument {
   id: string;
   kind: 'cv' | 'layout';
+  /** What it's for, a layout too. A letter only takes a layout made for letters. */
+  purpose: Purpose;
+  /** A letter that's only words, for an email or a form: no Typst code, layout or page. */
+  isText: boolean;
   name: string;
   /** Null for one in no folder, like every layout. */
   folderId: string | null;
@@ -82,7 +88,7 @@ export interface CvVersion {
 
 const FILES = 'cv-files';
 const COLUMNS =
-  'id, kind, name, folder_id, category_id, tags, is_template, content, version, approved_version, layout_id, copied_from, copied_version, status, site_path, site_version, site_layout_id, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, sent_to, created_by, created_at, updated_by, updated_at';
+  'id, kind, purpose, is_text, name, folder_id, category_id, tags, is_template, content, version, approved_version, layout_id, copied_from, copied_version, status, site_path, site_version, site_layout_id, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, sent_to, created_by, created_at, updated_by, updated_at';
 
 const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
@@ -92,6 +98,8 @@ const asDocument = (row: Record<string, unknown>) =>
   ({
     id: row.id,
     kind: row.kind,
+    purpose: row.purpose,
+    isText: row.is_text,
     name: row.name,
     folderId: row.folder_id,
     categoryId: row.category_id,
@@ -134,6 +142,8 @@ export async function loadCv(id: string): Promise<CvDocument | null> {
 
 export interface NewCv {
   kind: 'cv' | 'layout';
+  purpose: Purpose;
+  isText?: boolean;
   name: string;
   content: string;
   folderId?: string | null;
@@ -147,18 +157,18 @@ export interface NewCv {
 export async function createCv(cv: NewCv): Promise<CvDocument> {
   const { data, error } = await supabase
     .from('cv_documents')
-    .insert({ kind: cv.kind, name: cv.name, content: cv.content, folder_id: cv.folderId ?? null, category_id: cv.categoryId ?? null, tags: cv.tags ?? [], layout_id: cv.layoutId ?? null, copied_from: cv.copiedFrom ?? null, copied_version: cv.copiedVersion ?? null })
+    .insert({ kind: cv.kind, purpose: cv.purpose, is_text: cv.isText ?? false, name: cv.name, content: cv.content, folder_id: cv.folderId ?? null, category_id: cv.categoryId ?? null, tags: cv.tags ?? [], layout_id: cv.layoutId ?? null, copied_from: cv.copiedFrom ?? null, copied_version: cv.copiedVersion ?? null })
     .select(COLUMNS)
     .single();
   fail(`Adding ${cv.name}`, error);
   return asDocument(data!);
 }
 
-export type Details = Partial<Pick<CvDocument, 'name' | 'folderId' | 'categoryId' | 'tags' | 'isTemplate' | 'layoutId' | 'status'>>;
+export type Details = Partial<Pick<CvDocument, 'name' | 'folderId' | 'categoryId' | 'tags' | 'isTemplate' | 'purpose' | 'layoutId' | 'status'>>;
 
 /** Changes anything about a CV except its text. */
 export async function changeCv(id: string, details: Details): Promise<void> {
-  const names = { name: 'name', folderId: 'folder_id', categoryId: 'category_id', tags: 'tags', isTemplate: 'is_template', layoutId: 'layout_id', status: 'status' } as const;
+  const names = { name: 'name', folderId: 'folder_id', categoryId: 'category_id', tags: 'tags', isTemplate: 'is_template', purpose: 'purpose', layoutId: 'layout_id', status: 'status' } as const;
   const row = Object.fromEntries(Object.entries(details).map(([key, value]) => [names[key as keyof Details], value]));
   const { error } = await supabase.from('cv_documents').update(row).eq('id', id);
   fail('Changing the CV', error);
@@ -168,7 +178,7 @@ export async function changeCv(id: string, details: Details): Promise<void> {
 export async function copyCv({ id }: CvDocument, change: Partial<NewCv>): Promise<CvDocument> {
   const from = await loadCv(id);
   if (!from) throw new ApiError("It doesn't exist anymore, so there's nothing to copy.");
-  const made = await createCv({ kind: from.kind, name: from.name, content: from.content, folderId: from.folderId, categoryId: from.categoryId, tags: from.tags, layoutId: from.layoutId, copiedFrom: from.id, copiedVersion: from.version, ...change });
+  const made = await createCv({ kind: from.kind, purpose: from.purpose, isText: from.isText, name: from.name, content: from.content, folderId: from.folderId, categoryId: from.categoryId, tags: from.tags, layoutId: from.layoutId, copiedFrom: from.id, copiedVersion: from.version, ...change });
   for (const file of filesAt(await loadFiles(from.id))) {
     const object = newObject(made.id);
     fail(`Copying ${file.path}`, (await supabase.storage.from(FILES).copy(file.object, object)).error);

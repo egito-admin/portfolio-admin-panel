@@ -1,8 +1,11 @@
 /**
- * One CV or layout: its text on the left, and on the right the finished page, the checks,
+ * One CV, cover letter or layout: its text on the left, and on the right the finished page, the checks,
  * the comments and the files. Everyone who has it open types in the same text, and it's
  * saved as it's typed. Its versions are in the panel's history drawer (CvHistory.tsx). A click on the page puts the cursor where those words were
  * written, and a click in the text shows its place on the page. On a phone they're all tabs.
+ *
+ * A letter also shows as only its words, for an email or a form, and one that's only text has
+ * just that in the page's place.
  *
  * It opens any CV by its id and knows nothing about where the CV came from, so a CV made
  * for a job opens here like any other.
@@ -13,14 +16,15 @@ import { namesInRow } from '../content/claude.ts';
 import { cvCard, editCard } from '../content/groups.ts';
 import { cvPath } from '../content/history.ts';
 import { addNote, changeCv, cvNotes, keptPdf, loadNotes, pinVersions, sentSource, type CvDocument } from '../cv/api.ts';
-import { blocks, checkCv, warns, type Check } from '../cv/checks.ts';
+import { blocks, checkCv, checkText, warns, type Check } from '../cv/checks.ts';
 import { draftOf, markAt, markOf, setActiveMark, setDraft, setDraftColor, setMarks } from '../content/comments.ts';
 import { cursorOf } from '../content/cursors.ts';
-import { download, PDF_NAME } from '../cv/download.ts';
+import { download, LETTER_PDF_NAME, PDF_NAME } from '../cv/download.ts';
 import { filesAt, together, type Source } from '../cv/files.ts';
 import { definitionOf, definitions } from '../cv/functions.ts';
 import { pageImages, toPng } from '../cv/images.ts';
 import type { Explain, Snippet } from '../cv/language.ts';
+import { hasPage, nounOf } from '../cv/library.ts';
 import { countWords, findInSource, shownOf, stamp } from '../cv/source.ts';
 import { placeOf, stylesAt } from '../cv/styles.ts';
 import { buildPdf, inFile } from '../cv/typst.ts';
@@ -36,13 +40,15 @@ import { ChangesButton } from './ChangesButton.tsx';
 import { ClaudeAnswers } from './ClaudeAnswer.tsx';
 import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
 import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
-import { activeLayouts, CvDetails } from './CvDetails.tsx';
+import { activeLayouts, CvDetails, makeTextVersion } from './CvDetails.tsx';
 import { CvFiles } from './CvFiles.tsx';
 import { Peers, type Peer } from './Peers.tsx';
 import { writersOf, type Written } from '../notes.ts';
 import { Notes, UNWRITTEN, useNotes } from './Notes.tsx';
+import { howMany } from './CvList.tsx';
 import { CvPage, type CvPageHandle } from './CvPage.tsx';
 import { MarkSent, PutOnSite } from './CvSend.tsx';
+import { LetterWords } from './LetterWords.tsx';
 import { CvText } from './CvText.tsx';
 import { SplitDivider, splitOf } from './Divider.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
@@ -55,7 +61,7 @@ import { UpdateNotice } from './UpdateNotice.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
 
-type View = 'text' | 'page' | 'checks' | 'comments' | 'files';
+type View = 'text' | 'page' | 'words' | 'checks' | 'comments' | 'files';
 /** The whole CV in its box, or that many times the box's width. */
 const ZOOMS = ['fit', 1, 1.5, 2] as const;
 /** What a computer's screen shows. A phone shows one tab at a time. */
@@ -74,7 +80,7 @@ export function CvEditor({ id, at }: { id: string; at: string | null }) {
   if (!cv) {
     return (
       <p className="empty">
-        This CV doesn't exist anymore. <a href="#/cvs">Back to the CVs</a>
+        This doesn't exist anymore. <a href="#/cvs">Back to the library</a>
       </p>
     );
   }
@@ -85,13 +91,17 @@ export function CvEditor({ id, at }: { id: string; at: string | null }) {
 function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | null; documents: CvDocument[]; library: Library }) {
   const { folders, categories, rules, reload, follow, keep, nameOf, colorOf, me } = library;
   const isLayout = cv.kind === 'layout';
+  const isLetter = !isLayout && cv.purpose === 'letter';
+  const { isText } = cv;
+  const noun = nounOf(cv);
   /** Its code isn't what was approved last, so it has a card on the board. */
   const { cvEdits, changes } = useWorkspace();
   /** Its code's edits on the Changes page, or else a PDF made from it. */
   const pdf = changes.find((change) => change.cv?.id === cv.id);
   const card = cvEdits.some((edit) => edit.id === cv.id) ? editCard(cv.id) : pdf ? cvCard(pdf.path) : null;
   const category = categories.find((item) => item.id === cv.categoryId);
-  const categoryName = category ? `${category.name} CV` : 'CV';
+  const kindName = isText ? 'cover letter, only text' : noun;
+  const categoryName = category ? `${category.name} ${kindName}` : kindName.replace(/^c/, 'C');
   const canEdit = cv.frozenAt === null && cv.status !== 'trashed';
   const editor = useRef<CodeEditorHandle>(null);
   const page = useRef<CvPageHandle>(null);
@@ -103,21 +113,21 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const { live } = doc;
   /** Claude is writing in it, so for now nobody else does. */
   const isLocked = canEdit && claude.isWorking;
-  const lockedLabel = isLocked ? "Claude is writing in this CV. You can change it again once it's done." : undefined;
+  const lockedLabel = isLocked ? `Claude is writing in this ${noun}. You can change it again once it's done.` : undefined;
   useEffect(() => () => keep(cv.id, live.saved), [keep, cv.id, live]);
 
   // A layout is drawn with a CV that uses it, and a CV with its layout. One that was sent is
   // drawn with everything as it was then.
   const users = useMemo(() => documents.filter((item) => item.layoutId === cv.id && item.status !== 'trashed' && item.frozenAt === null), [documents, cv.id]);
   const claudeNote = cv.frozenAt
-    ? 'This CV was sent, so Claude never changes it. Ask for a copy, and it changes that one.'
+    ? `This ${noun} was sent, so Claude never changes it. Ask for a copy, and it changes that one.`
     : isLayout && users.length
-      ? `${users.length} ${users.length === 1 ? 'CV uses' : 'CVs use'} this layout, and a change to it changes ${users.length === 1 ? 'it' : 'all of them'}: ${namesInRow(users.map((item) => item.name))}.`
+      ? `${howMany(users.length, cv.purpose)} ${users.length === 1 ? 'uses' : 'use'} this layout, and a change to it changes ${users.length === 1 ? 'it' : 'all of them'}: ${namesInRow(users.map((item) => item.name))}.`
       : undefined;
   const [sampleId, setSampleId] = useState<string | null>(null);
   const sample = users.find((item) => item.id === sampleId) ?? users[0];
   const layoutDoc = documents.find((item) => item.id === cv.layoutId);
-  const layouts = activeLayouts(documents, cv.layoutId);
+  const layouts = activeLayouts(documents, cv.purpose, cv.layoutId);
   const other = isLayout ? sample : layoutDoc;
   const otherId = other?.id;
   useEffect(() => (otherId ? follow(otherId) : undefined), [otherId, follow]);
@@ -125,11 +135,11 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const others = useFiles(otherId, other?.version);
   const [sent, setSent] = useState<Source | null>(null);
   useEffect(() => {
-    if (cv.frozenAt) sentSource(cv).then(setSent, (problem: Error) => setFailure(problem.message));
+    if (cv.frozenAt && !isText) sentSource(cv).then(setSent, (problem: Error) => setFailure(problem.message));
     // Nothing about a sent CV changes, so its id says it all.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cv.id]);
-  const missing = own.files === null || others.files === null || (isLayout ? !sample : cv.layoutId !== null && !layoutDoc);
+  const missing = isText || own.files === null || others.files === null || (isLayout ? !sample : cv.layoutId !== null && !layoutDoc);
   const otherText = other?.content ?? null;
   const source = useMemo<Source | null>(() => {
     if (cv.frozenAt) return sent;
@@ -149,7 +159,8 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
 
   const narrow = useNarrow();
   const [view, setView] = useState<View>('page');
-  const side = view === 'text' ? 'page' : view;
+  // What stands in the page's place when it has none.
+  const side = view === 'text' || view === 'page' ? (isText ? 'words' : 'page') : view;
   const [zoom, setZoom] = useStored<(typeof ZOOMS)[number]>('cv-zoom', 'fit');
   const [form, setForm] = useState<'details' | 'site' | 'sent' | 'words' | null>(null);
   const [menu, setMenu] = useState<{ kind: 'all' | 'look' | 'download'; anchor: DOMRect | null } | null>(null);
@@ -185,12 +196,12 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
 
   const problems = useMemo(() => drawing.problems.filter((problem) => problem.file === (isLayout ? 'layout' : 'main')), [drawing.problems, isLayout]);
   const elsewhere = drawing.problems.filter((problem) => problem.file !== (isLayout ? 'layout' : 'main') && problem.severity === 'error');
-  const checks = useMemo(() => (isLayout ? [] : checkCv({ content: drawing.content, problems: drawing.problems, page: drawing.page, rules })), [isLayout, drawing.content, drawing.problems, drawing.page, rules]);
+  const checks = useMemo(() => (isLayout ? [] : isText ? checkText({ content: doc.text, rules }) : checkCv({ content: drawing.content, problems: drawing.problems, page: drawing.page, rules, purpose: cv.purpose })), [isLayout, isText, isText && doc.text, cv.purpose, drawing.content, drawing.problems, drawing.page, rules]);
   const issues = blocks(checks).length + warns(checks).length;
   // A CV only goes out on checks about exactly what's in it now.
-  const settled = drawing.current ? checks : checkCv({ content: doc.text, problems: [], page: null, rules });
+  const settled = isText || drawing.current ? checks : checkCv({ content: doc.text, problems: [], page: null, rules });
 
-  const names = useMemo(() => [...definitions(doc.text), ...(isLayout ? [] : definitions(otherText ?? ''))], [doc.text, otherText, isLayout]);
+  const names = useMemo(() => isText ? [] : [...definitions(doc.text), ...(isLayout ? [] : definitions(otherText ?? ''))], [doc.text, otherText, isLayout, isText]);
   const fixes = useFixes({ source: canEdit ? source : null, text: doc.text, problems, names, isLayout });
 
   // ── comments ──
@@ -254,7 +265,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     do await live.flush();
     while (live.status().pending);
     const range = draftOf(code()!);
-    if (!range || range.from === range.to) throw new Error("The words you selected aren't in the text anymore. Select others, or comment on the whole CV.");
+    if (!range || range.from === range.to) throw new Error("The words you selected aren't in the text anymore. Select others, or comment on all of it.");
     // Never half of an emoji.
     const quote = code()!.state.sliceDoc(range.from, range.to).slice(0, 500).replace(/[\ud800-\udbff]$/, '');
     await addNote(cv.id, body, { place: { version: live.version, ...range, quote }, color });
@@ -278,7 +289,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const inText = (from: number, to: number) => ({ goLabel: 'Go to it', go: () => goTo((text) => text.select(from, to)) });
   const define: Explain['define'] = (name) => {
     const here = definitionOf(doc.text, name);
-    if (here) return { code: here.code, where: isLayout ? 'Defined in this layout' : 'Defined in this CV', ...inText(here.from, here.to) };
+    if (here) return { code: here.code, where: isLayout ? 'Defined in this layout' : `Defined in this ${noun}`, ...inText(here.from, here.to) };
     const there = !isLayout && layoutDoc && layoutText !== null && definitionOf(layoutText, name);
     return there ? { code: there.code, where: `From the layout ${layoutDoc.name}`, ...inLayout(name) } : null;
   };
@@ -293,7 +304,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
         .map(({ code, doc: where, from, to, within, rule, values }): Snippet => ({
           code,
           values,
-          where: [within, where === 'layout' ? `in the layout ${layoutDoc?.name ?? ''}` : isLayout ? 'in this layout' : 'in this CV'].filter(Boolean).join(', '),
+          where: [within, where === 'layout' ? `in the layout ${layoutDoc?.name ?? ''}` : isLayout ? 'in this layout' : `in this ${noun}`].filter(Boolean).join(', '),
           ...(where === 'layout' ? inLayout(rule ? `${within}/${rule}` : within!) : inText(from, to)),
         })),
     }));
@@ -312,7 +323,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     setNotice(null);
     const place = isLayout ? null : findInSource(doc.text, words, nth);
     if (place) goTo((code) => code.select(place.from, place.to));
-    else setNotice(isLayout ? 'Those words come from the CV this layout is shown with.' : `"${words}" isn't in this text. It comes from the layout.`);
+    else setNotice(isLayout ? 'Those words come from the one this layout is shown with.' : `"${words}" isn't in this text. It comes from the layout.`);
   };
 
   const showComment = (id: string) => {
@@ -333,7 +344,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     setActive(mark?.id ?? null);
     // On a phone the comments would take the text's place.
     if (mark && !narrow && show !== 'text') return setView('comments');
-    if (narrow || isLayout) return;
+    if (narrow || isLayout || isText) return;
     page.current?.reveal(shownOf(doc.text.split('\n')[line - 1] ?? ''));
   };
 
@@ -346,12 +357,13 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       setFailure((problem as Error).message);
     }
   };
-  const savePdf = () => save(async () => download(PDF_NAME, (cv.frozenAt && (await keptPdf(cv.id, 'sent'))) || (await buildPdf(source!)).pdf, 'application/pdf'));
+  const pdfName = isLetter ? LETTER_PDF_NAME : PDF_NAME;
+  const savePdf = () => save(async () => download(pdfName, (cv.frozenAt && (await keptPdf(cv.id, 'sent'))) || (await buildPdf(source!)).pdf, 'application/pdf'));
   const saveImages = (kind: 'png' | 'svg') =>
     save(async () => {
       const images = pageImages(drawing.svg!);
       const files = await Promise.all(images.map(async (image) => (kind === 'svg' ? image.svg : new Uint8Array(await (await toPng(image)).arrayBuffer()))));
-      const name = PDF_NAME.replace('.pdf', '');
+      const name = pdfName.replace('.pdf', '');
       if (files.length === 1) download(`${name}.${kind}`, files[0]!, kind === 'svg' ? 'image/svg+xml' : 'image/png');
       else download(`${name}.zip`, zip(files.map((data, index) => ({ name: `${name}_${index + 1}.${kind}`, data }))), 'application/zip');
     });
@@ -359,7 +371,15 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     save(async () => {
       const version = canEdit ? await live.flush() : cv.version;
       if (canEdit) await pinVersions([{ id: cv.id, version }]);
+      if (isText) return download(fileNames([cv.name], '.txt')[0]!, live.text);
       download(fileNames([cv.name], '.typ')[0]!, stamp({ id: cv.id, version, content: live.text }));
+    });
+
+  const makeVersion = (words: string) =>
+    save(async () => {
+      const made = await makeTextVersion(cv, words);
+      await reload();
+      window.location.hash = cvPath(made.id);
     });
 
   const done = async (message: string) => {
@@ -409,7 +429,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   );
   const downloads: ReactNode = (
     <>
-      {!isLayout && (
+      {hasPage(cv) && (
         <>
           <button type="button" disabled={!source} onClick={savePdf}>
             Download PDF
@@ -436,12 +456,14 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       {cv.status !== 'trashed' && <ClaudeButton isWorking={claude.isWorking} onOpen={(step) => (setMenu(null), setClaudeStep(step))} />}
       {!isLayout && canEdit && (
         <>
-          <button type="button" disabled={isLocked} title={lockedLabel ?? 'For a CV you already sent to a company: it writes down who got it, and keeps it exactly as they have it'} onClick={() => open('sent')}>
+          <button type="button" disabled={isLocked} title={lockedLabel ?? `For a ${noun} you already sent to a company: it writes down who got it, and keeps it exactly as they have it`} onClick={() => open('sent')}>
             Lock as sent
           </button>
-          <button type="button" className="primary" disabled={isLocked} title={lockedLabel ?? 'Makes its PDF and asks for it to replace one of the CVs people download from the portfolio'} onClick={() => open('site')}>
-            Put on the site
-          </button>
+          {!isLetter && (
+            <button type="button" className="primary" disabled={isLocked} title={lockedLabel ?? 'Makes its PDF and asks for it to replace one of the CVs people download from the portfolio'} onClick={() => open('site')}>
+              Put on the site
+            </button>
+          )}
         </>
       )}
     </>
@@ -449,10 +471,11 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
 
   const tabs: { id: View; label: string }[] = [
     ...(narrow ? [{ id: 'text' as const, label: 'Text' }] : []),
-    { id: 'page', label: 'Page' },
+    ...(isText ? [] : [{ id: 'page' as const, label: 'Page' }]),
+    ...(isLetter ? [{ id: 'words' as const, label: 'As text' }] : []),
     { id: 'comments', label: `Comments${notes.open ? ` (${notes.open})` : ''}` },
     ...(isLayout ? [] : [{ id: 'checks' as const, label: `Checks${issues ? ` (${issues})` : ''}` }]),
-    { id: 'files', label: 'Files' },
+    ...(isText ? [] : [{ id: 'files' as const, label: 'Files' }]),
   ];
 
   const pageBox = (
@@ -462,7 +485,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           <CvPage whole={zoom === 'fit'} ref={page} svg={drawing.svg} title={`${cv.name}, the page`} onPick={onPick} />
         </div>
       ) : (
-        <p className="empty">{isLayout && !sample ? 'No CV uses this layout yet, so there is nothing to show.' : drawing.loading ? 'Loading Typst. The first time downloads about 11 MB…' : problems.length || elsewhere.length ? 'Fix the errors to see the page.' : 'Drawing…'}</p>
+        <p className="empty">{isLayout && !sample ? `No ${isLayout && cv.purpose === 'letter' ? 'letter' : 'CV'} uses this layout yet, so there is nothing to show.` : drawing.loading ? 'Loading Typst. The first time downloads about 11 MB…' : problems.length || elsewhere.length ? 'Fix the errors to see the page.' : 'Drawing…'}</p>
       )}
     </div>
   );
@@ -519,7 +542,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       {elsewhere.length > 0 && (
         <p className="error">
           Line {elsewhere[0]!.line}
-          {isLayout && elsewhere[0]!.file === 'main' ? ' of the CV' : inFile(elsewhere[0]!.file)}: {elsewhere[0]!.message}
+          {isLayout && elsewhere[0]!.file === 'main' ? ` of ${sample?.name ?? 'the one it is shown with'}` : inFile(elsewhere[0]!.file)}: {elsewhere[0]!.message}
         </p>
       )}
       {drawing.svg && drawing.problems.some((problem) => problem.severity === 'error') && <p className="preview-warning">The text has an error, so this is the last page that worked.</p>}
@@ -540,15 +563,15 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     <>
       {!narrow && (
         <header className="topbar editor-topbar">
-          <a className="back-button cv-back" aria-label="Back to the CVs" title="Back to the CVs" href="#/cvs">
+          <a className="back-button cv-back" aria-label="Back to the library" title="Back to the library" href="#/cvs">
             ←
           </a>
           <SidebarButton list="cvs" />
           <div className="editing">
             <small>
               {isLayout ? (
-                <span title="Changing it changes every one of them. CVs already sent stay as they were.">
-                  Layout of {users.length} {users.length === 1 ? 'CV' : 'CVs'}
+                <span title="Changing it changes every one of them. The ones already sent stay as they were.">
+                  Layout of {howMany(users.length, cv.purpose)}
                 </span>
               ) : (
                 categoryName
@@ -579,7 +602,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
             </button>
             <div className="editor-tabs" role="tablist">
               {tabs.map((tab) => (
-                <button key={tab.id} type="button" role="tab" aria-selected={view === tab.id} className={view === tab.id ? 'on' : ''} onClick={() => openTab(tab.id)}>
+                <button key={tab.id} type="button" role="tab" aria-selected={(tab.id === view || (view !== 'text' && tab.id === side))} className={(tab.id === view || (view !== 'text' && tab.id === side)) ? 'on' : ''} onClick={() => openTab(tab.id)}>
                   {tab.label}
                 </button>
               ))}
@@ -604,7 +627,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
           </div>
         )}
         <div className="editor-main">
-          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} explain={{ define, styles }} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLocked={isLocked} isLayout={isLayout} />
+          <CvText editor={editor} value={doc.text} live={live.extension} onChange={doc.setText} problems={problems} fixes={fixes} names={names} explain={{ define, styles }} look={look} onPointer={onPointer} onComment={startComment} onSelect={onSelect} onOpenComment={(id) => (setActive(id), setView('comments'))} readOnly={!canEdit} isLocked={isLocked} isLayout={isLayout} isText={isText} noun={noun} />
         </div>
         {!narrow && (
           <SplitDivider label="Between the text and the page" value={split} onChange={setSplit} />
@@ -620,8 +643,9 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
             </div>
           )}
           {side === 'page' && pageView}
-          {side === 'checks' && <Checks checks={checks} onGo={(line) => goTo((code) => code.goTo(code.lineStart(line)))} onWords={() => setForm('words')} />}
-          {side === 'comments' && <Notes thing="CV" me={me} nameOf={nameOf} colorOf={colorOf} state={notes} changes={cvNotes} onAnswer={(to, { body, color }) => addNote(cv.id, body, { replyTo: to, color })} draft={draft} onDropDraft={dropDraft} written={written} onWrite={setWritten} box={noteBox} onAdd={addComment} active={active} onShow={showComment} />}
+          {side === 'words' && <LetterWords text={isText ? doc.text : null} source={source} versions={documents.filter((item) => item.isText && item.copiedFrom === cv.id && item.status !== 'trashed' && !isText)} onMake={isText ? undefined : makeVersion} />}
+          {side === 'checks' && <Checks noun={noun} checks={checks} onGo={(line) => goTo((code) => code.goTo(code.lineStart(line)))} onWords={() => setForm('words')} />}
+          {side === 'comments' && <Notes thing={noun} me={me} nameOf={nameOf} colorOf={colorOf} state={notes} changes={cvNotes} onAnswer={(to, { body, color }) => addNote(cv.id, body, { replyTo: to, color })} draft={draft} onDropDraft={dropDraft} written={written} onWrite={setWritten} box={noteBox} onAdd={addComment} active={active} onShow={showComment} />}
           {side === 'files' && (
             <CvFiles
               id={cv.id}
@@ -662,10 +686,10 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
               {downloads}
               {menu.kind === 'all' && (
                 <button type="button" onClick={() => (setMenu(null), sidebar.setOpen(true))}>
-                  Switch or compare CVs
+                  Switch or compare
                 </button>
               )}
-              {menu.kind === 'all' && <a href="#/cvs">Back to the CVs</a>}
+              {menu.kind === 'all' && <a href="#/cvs">Back to the library</a>}
             </div>
           )}
         </Popover>
@@ -674,14 +698,14 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       {form === 'details' && <CvDetails cv={cv} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'site' && source && <PutOnSite cv={cv} rules={rules} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
-      {form === 'sent' && source && <MarkSent cv={cv} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
+      {form === 'sent' && (source || isText) && <MarkSent cv={cv} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}
     </>
   );
 }
 
 const MARKS = { ok: '✓', warn: '!', block: '✕' };
 
-function Checks({ checks, onGo, onWords }: { checks: Check[]; onGo: (line: number) => void; onWords: () => void }) {
+function Checks({ noun, checks, onGo, onWords }: { noun: string; checks: Check[]; onGo: (line: number) => void; onWords: () => void }) {
   return (
     <div className="side-panel">
       <ul className="cv-checks">
@@ -706,7 +730,7 @@ function Checks({ checks, onGo, onWords }: { checks: Check[]; onGo: (line: numbe
           </li>
         ))}
       </ul>
-      <p className="hint">The ones marked ✕ stop the CV from going to the site or being locked as sent. They never stop you from saving. Nothing here can tell whether a claim is true, so read it once before it goes out.</p>
+      <p className="hint">The ones marked ✕ stop the {noun} from {noun === 'CV' ? 'going to the site or ' : ''}being locked as sent. They never stop you from saving. Nothing here can tell whether a claim is true, so read it once before it goes out.</p>
       <button type="button" onClick={onWords}>
         Words to avoid
       </button>

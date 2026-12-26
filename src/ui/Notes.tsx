@@ -90,7 +90,7 @@ function NoteForm({ label, action = 'Add', box, focus = false, written, onWrite,
 
 interface Props {
   /** What they're about, by name. */
-  thing: 'CV' | 'post';
+  thing: string;
   me: string | undefined;
   nameOf: (user: string | null) => string;
   colorOf: (user: string | null) => string;

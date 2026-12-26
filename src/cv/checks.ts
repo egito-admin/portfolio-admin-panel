@@ -1,11 +1,12 @@
 /**
- * What a CV has to pass before it goes to the site or to an employer, and what's worth a
+ * What a CV or a cover letter has to pass before it goes to the site or to an employer, and what's worth a
  * second look. Plain functions with nothing of the panel in them, so the job tool's worker
  * can run the same checks later.
  *
  * They can't tell whether a claim is true. That stays with the person reading it.
  */
 import { mentions, wordPattern } from '../content/avoid.ts';
+import type { Purpose } from './api.ts';
 import type { DrawnPage } from './page.ts';
 import type { SourceProblem } from './typst.ts';
 
@@ -72,23 +73,57 @@ const isLink = (url: string) => {
   }
 };
 
-const same = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
+/** A letter's paragraphs and bullets, each on a line of its own. */
+const paragraphsOf = (lines: { text: string; line: number }[]) => lines.filter(({ text }) => text.trim() && !/^#(import|show|set|let)\b/.test(text)).map((line) => [line]);
 
-export function checkCv({ content, problems, page, rules }: { content: string; problems: SourceProblem[]; page: DrawnPage | null; rules: Rules }): Check[] {
-  const errors = problems.filter((problem) => problem.severity === 'error');
-  const check = (id: string, level: 'warn' | 'block', label: string, found: Finding[]): Check => ({ id, level: found.length ? level : 'ok', label, found });
-  const builds = check('builds', 'block', 'The page builds', errors.map((error) => ({ message: error.file === 'layout' ? `In the layout, line ${error.line}: ${error.message}` : error.message, line: error.file === 'main' ? error.line : undefined })));
-  // The rest reads the finished page, so there's nothing to say until there is one.
-  if (!page) return [errors.length ? builds : { ...builds, level: 'block', found: [{ message: 'The page has not been drawn yet.' }] }];
-
-  const lines = content.split('\n').map((text, index) => ({ text, line: index + 1 }));
-  const entries = entriesOf(content);
+/** The checks of the words themselves. `entries` are the parts that are each about one thing. */
+function checkWords(lines: { text: string; line: number }[], entries: { text: string; line: number }[][], shown: string, rules: Rules, isDash: (text: string) => boolean): Check[] {
   const companies = rules.companies
     .filter((company) => company.words.length)
     .map((company) => ({ ...company, lines: entries.filter((entry) => entry.some(({ text }) => mentions(text, company))).flat() }))
     .filter((company) => company.lines.length);
   const upcomingLines = entries.filter((entry) => entry.some(({ text }) => UPCOMING.test(text))).flat();
+  return [
+    // An empty list finds nothing, which isn't the same as passing.
+    // What's shown is read too: a name can be split over two lines of the text, or come from the layout.
+    rules.never.length
+      ? check('never', 'block', NO_NAMES, distinct([...findWords(lines, rules.never), ...findWords([{ text: shown, line: 0 }], rules.never).map(({ message }) => ({ message }))]))
+      : check('never', 'warn', NO_NAMES, [EMPTY_LIST]),
+    ...companies.map(({ id, name, words, lines: about }) => check(`company ${id}`, 'warn', `What it says about ${name} follows its rules`, findWords(about, words))),
+    check('shipped', 'warn', '"Shipped" is only for released games', findWords(upcomingLines, ['shipped'])),
+    check('dashes', 'warn', 'No long dashes', lines.filter(({ text }) => isDash(text)).map(({ line }) => ({ message: 'A long dash', line }))),
+  ];
+}
 
+const LONG_DASH = /[\u2013\u2014]|(?<!-)---?(?!-)/;
+const linesOf = (content: string) => content.split('\n').map((text, index) => ({ text, line: index + 1 }));
+/** Typst code or Markdown, which an email or a form shows as it's typed. */
+const CODE = /#[a-z][\w-]*[([]|\*[^\s*][^*]*\*|\[[^\]]+\]\(|\\[#*_$@]|\\$|^#+ /;
+
+/** What a letter that's only words has to pass. It has no page, so nothing has to be drawn first. */
+export function checkText({ content, rules }: { content: string; rules: Rules }): Check[] {
+  const lines = linesOf(content);
+  return [
+    check('empty', 'block', 'It says something', content.trim() ? [] : [{ message: 'It has no words yet.' }]),
+    check('code', 'warn', 'No code in it, since it goes out as it is', lines.filter(({ text }) => CODE.test(text)).map(({ text, line }) => ({ message: CODE.exec(text)![0], line }))),
+    check('links', 'block', 'Every link is a real address', lines.flatMap(({ text, line }) => (text.match(/\bhttps?:\/\/[^\s)>\]]*/g) ?? []).filter((url) => !isLink(url)).map((url) => ({ message: url, line })))),
+    ...checkWords(lines, paragraphsOf(lines), content.replace(/\s+/g, ' '), rules, (text) => LONG_DASH.test(text)),
+  ];
+}
+
+const same = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
+
+const check = (id: string, level: 'warn' | 'block', label: string, found: Finding[]): Check => ({ id, level: found.length ? level : 'ok', label, found });
+
+/** What a CV has to pass, or a letter with a page. */
+export function checkCv({ content, problems, page, rules, purpose = 'cv' }: { content: string; problems: SourceProblem[]; page: DrawnPage | null; rules: Rules; purpose?: Purpose }): Check[] {
+  const errors = problems.filter((problem) => problem.severity === 'error');
+  const builds = check('builds', 'block', 'The page builds', errors.map((error) => ({ message: error.file === 'layout' ? `In the layout, line ${error.line}: ${error.message}` : error.message, line: error.file === 'main' ? error.line : undefined })));
+  // The rest reads the finished page, so there's nothing to say until there is one.
+  if (!page) return [errors.length ? builds : { ...builds, level: 'block', found: [{ message: 'The page has not been drawn yet.' }] }];
+
+  const lines = linesOf(content);
+  const words = checkWords(lines, purpose === 'letter' ? paragraphsOf(lines) : entriesOf(content), page.lines.join(' '), rules, (text) => LONG_DASH.test(text.replace(/\/\/.*$/, '')));
   const drawn = page.lines.map(same);
   const headings = lines.flatMap(({ text, line }) => (/^= (.+)/.test(text) ? [{ title: text.slice(2).trim(), line }] : []));
   const places = headings.map(({ title }) => drawn.indexOf(same(title)));
@@ -103,15 +138,10 @@ export function checkCv({ content, problems, page, rules }: { content: string; p
     builds,
     check('pages', 'block', 'It fits on one page', page.pages === 1 ? [] : [{ message: `It takes ${page.pages} pages.` }]),
     check('links', 'block', 'Every link is a real address', page.links.filter((url) => !isLink(url)).map((url) => ({ message: url, line: lines.find(({ text }) => text.includes(url))?.line }))),
-    // An empty list finds nothing, which isn't the same as passing.
-    // The page is read too: a name can be split over two lines of the text, or come from the layout.
-    rules.never.length
-      ? check('never', 'block', NO_NAMES, distinct([...findWords(lines, rules.never), ...findWords([{ text: page.lines.join(' '), line: 0 }], rules.never).map(({ message }) => ({ message }))]))
-      : check('never', 'warn', NO_NAMES, [EMPTY_LIST]),
-    check('order', 'warn', 'A hiring system reads it in order', order),
-    ...companies.map(({ id, name, words, lines: about }) => check(`company ${id}`, 'warn', `What it says about ${name} follows its rules`, findWords(about, words))),
-    check('shipped', 'warn', '"Shipped" is only for released games', findWords(upcomingLines, ['shipped'])),
-    check('dashes', 'warn', 'No long dashes', lines.filter(({ text }) => /[\u2013\u2014]|(?<!-)---?(?!-)/.test(text.replace(/\/\/.*$/, ''))).map(({ line }) => ({ message: 'A long dash', line }))),
+    ...words.slice(0, 1),
+    // A letter is read by a person, and has no sections for a system to look for.
+    ...(purpose === 'cv' ? [check('order', 'warn', 'A hiring system reads it in order', order)] : []),
+    ...words.slice(1),
   ];
 }
 

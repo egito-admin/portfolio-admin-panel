@@ -1,27 +1,29 @@
-/** The CV library's table: a row for each folder, CV or layout, and a column for each thing about it. */
+/** The library's table: a row for each folder, CV, letter or layout, and a column for each thing about it. */
 import type { ComponentProps, MouseEvent, ReactNode } from 'react';
 import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
 import { ago, madeOn } from '../content/time.ts';
 import { cvTitle } from '../content/cvs.ts';
-import type { Category, CvDocument, Folder } from '../cv/api.ts';
-import { byWhom, inOrder, NEWEST_FIRST, pathName, siteIsBehind, type Sort, type SortBy } from '../cv/library.ts';
+import type { Category, CvDocument, Folder, Purpose } from '../cv/api.ts';
+import { byWhom, inOrder, listOf, NEWEST_FIRST, pathName, siteIsBehind, type List, type Sort, type SortBy } from '../cv/library.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CommentCount } from './CommentCount.tsx';
 import { TagIcon } from './TagIcon.tsx';
 
-/** A CV with no category gets a plain page, and a layout a palette. */
+/** A CV with no category gets a plain page. */
 const NO_CATEGORY = 'file-lines';
-const LAYOUT = 'palette';
 
 export const CategoryIcon = ({ category }: { category: Category | undefined }) => <TagIcon icon={category?.icon ?? NO_CATEGORY} />;
+/** A CV has its category's icon, a letter an envelope and a layout a palette. */
+export const DocumentIcon = ({ cv, categories }: { cv: Pick<CvDocument, 'kind' | 'purpose' | 'categoryId'>; categories: Category[] }) =>
+  listOf(cv) === 'cv' ? <CategoryIcon category={categories.find((category) => category.id === cv.categoryId)} /> : <TagIcon icon={cv.kind === 'layout' ? 'palette' : 'envelope'} />;
 
 const exact = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
-const howMany = (count: number) => `${count} ${count === 1 ? 'CV' : 'CVs'}`;
+export const howMany = (count: number, purpose: Purpose = 'cv') => `${count} ${purpose === 'cv' ? (count === 1 ? 'CV' : 'CVs') : count === 1 ? 'letter' : 'letters'}`;
 
 type Row = ComponentProps<'tr'>;
 
 interface Props {
-  kind: CvDocument['kind'];
+  list: List;
   shown: CvDocument[];
   foldersShown: Folder[];
   documents: CvDocument[];
@@ -42,18 +44,21 @@ interface Props {
   menuOfFolder: (folder: Folder) => (event: MouseEvent) => void;
 }
 
-export function CvList({ kind, shown, foldersShown, documents, folders, categories, noteCounts, withFolder, nameOf, countIn, sort, onSort, onOpenFolder, rowOf, rowOfFolder, menuOf, menuOfFolder }: Props) {
+export function CvList({ list, shown, foldersShown, documents, folders, categories, noteCounts, withFolder, nameOf, countIn, sort, onSort, onOpenFolder, rowOf, rowOfFolder, menuOf, menuOfFolder }: Props) {
   const { changes, cvEdits } = useWorkspace();
   const nameOfDocument = (id: string | null) => documents.find((other) => other.id === id)?.name;
   const categoryOf = (cv: CvDocument) => categories.find((category) => category.id === cv.categoryId);
-  const columns: { id: SortBy | 'users'; label: string; show: (cv: CvDocument) => ReactNode }[] = [
-    ...(kind === 'cv'
+  const columns: { id: SortBy | 'users' | 'purpose'; label: string; show: (cv: CvDocument) => ReactNode }[] = [
+    ...(list !== 'layout'
       ? [
           { id: 'category' as const, label: 'Category', show: (cv: CvDocument) => categoryOf(cv)?.name ?? <span className="none">None</span> },
           ...(withFolder ? [{ id: 'folder' as const, label: 'Folder', show: (cv: CvDocument) => (cv.folderId ? pathName(folders, cv.folderId) : <span className="none">None</span>) }] : []),
-          { id: 'layout' as const, label: 'Layout', show: (cv: CvDocument) => nameOfDocument(cv.layoutId) ?? <span className="none">None</span> },
+          { id: 'layout' as const, label: 'Layout', show: (cv: CvDocument) => (cv.isText ? <span className="none">Only text</span> : (nameOfDocument(cv.layoutId) ?? <span className="none">None</span>)) },
         ]
-      : [{ id: 'users' as const, label: 'Used by', show: (cv: CvDocument) => howMany(documents.filter((other) => other.layoutId === cv.id && other.status !== 'trashed').length) }]),
+      : [
+          { id: 'purpose' as const, label: 'For', show: (cv: CvDocument) => (cv.purpose === 'cv' ? 'CVs' : 'Cover letters') },
+          { id: 'users' as const, label: 'Used by', show: (cv: CvDocument) => howMany(documents.filter((other) => other.layoutId === cv.id && other.status !== 'trashed').length, cv.purpose) },
+        ]),
     {
       id: 'edited',
       label: 'Edited',
@@ -75,7 +80,7 @@ export function CvList({ kind, shown, foldersShown, documents, folders, categori
       ),
     },
   ];
-  const sortable = [{ id: 'name' as const, label: 'Name' }, ...columns].filter((column): column is { id: SortBy; label: string; show: never } => column.id !== 'users');
+  const sortable = [{ id: 'name' as const, label: 'Name' }, ...columns].filter((column): column is { id: SortBy; label: string; show: never } => column.id !== 'users' && column.id !== 'purpose');
   const heading = (id: SortBy, label: string) => (
     <th key={id} aria-sort={sort.by !== id ? undefined : sort.down ? 'descending' : 'ascending'}>
       <button type="button" className="ghost" onClick={() => onSort({ by: id, down: sort.by === id ? !sort.down : NEWEST_FIRST.includes(id) })}>
@@ -144,7 +149,7 @@ export function CvList({ kind, shown, foldersShown, documents, folders, categori
         <thead>
           <tr>
             {heading('name', 'Name')}
-            {columns.map(({ id, label }) => (id === 'users' ? <th key={id}>{label}</th> : heading(id, label)))}
+            {columns.map(({ id, label }) => (id === 'users' || id === 'purpose' ? <th key={id}>{label}</th> : heading(id, label)))}
             <th aria-label="Actions" />
           </tr>
         </thead>
@@ -164,7 +169,7 @@ export function CvList({ kind, shown, foldersShown, documents, folders, categori
                 </div>
               </td>
               <td className="cv-wide" colSpan={columns.length}>
-                {howMany(countIn(folder.id))}
+                {howMany(countIn(folder.id), list === 'letter' ? 'letter' : 'cv')}
               </td>
               {more(`the folder ${folder.name}`, menuOfFolder(folder))}
             </tr>
@@ -175,7 +180,7 @@ export function CvList({ kind, shown, foldersShown, documents, folders, categori
               <tr key={cv.id} {...rowOf(cv)}>
                 <td className="cv-name">
                   <div>
-                    <span className="cv-icon">{cv.kind === 'cv' ? <CategoryIcon category={categoryOf(cv)} /> : <TagIcon icon={LAYOUT} />}</span>
+                    <span className="cv-icon"><DocumentIcon cv={cv} categories={categories} /></span>
                     <span>
                       <a className="cv-open" href={`#/cvs/${cv.id}`} draggable={false}>
                         {cv.name}

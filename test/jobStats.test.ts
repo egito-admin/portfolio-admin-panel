@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { compare, counts, entriesOf, filterEntries, noFilters, roleOf, sharesOf, siteOf, slicesOf, sum, type Job, type MissCount } from '../src/jobs/stats.ts';
 
-const job = (over: Partial<Job> = {}): Job => ({ id: '1', company: 'Tidepool', title: 'Game Tester', url: 'https://tidepool.test/1', location: 'Oslo', pay: '', found_at: '2026-12-20T15:00:00Z', posted_at: null, reach: 'open', reach_why: '', blockers: [], status: 'new', status_at: '2026-12-20T15:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: 'games', finds: [{ via: 'studios', url: 'https://jobs.lever.co/tidepool/1', at: '2026-12-20T15:00:00Z' }], rejected_by: null, people: [], ...over });
+const job = (over: Partial<Job> = {}): Job => ({ id: '1', company: 'Tidepool', title: 'Game Tester', url: 'https://tidepool.test/1', location: 'Oslo', pay: '', found_at: '2026-12-20T15:00:00Z', posted_at: null, edited_at: null, reach: 'open', reach_why: '', blockers: [], status: 'new', status_at: '2026-12-20T15:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: 'games', finds: [{ via: 'studios', url: 'https://jobs.lever.co/tidepool/1', at: '2026-12-20T15:00:00Z' }], rejected_by: null, people: [], ...over });
 const indeed = { via: 'theirstack', url: 'https://uk.indeed.com/viewjob?jk=1', at: '2026-12-20T18:00:00Z' };
 const linkedIn = { via: 'linkedin', url: 'https://www.linkedin.com/jobs/view/1', at: '2026-12-21T15:00:00Z' };
 const JOBS = [

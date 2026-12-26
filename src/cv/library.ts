@@ -1,4 +1,5 @@
 /** The CV library's lists: what to show, where each CV is used, and the files of a download. */
+import { orderBy } from '../content/order.ts';
 import type { Category, CvDocument, Folder } from './api.ts';
 import { filesAt, together, type CvFile } from './files.ts';
 import { stamp } from './source.ts';
@@ -63,16 +64,11 @@ export function categoryOfFile(file: string, categories: Category[]): Category |
 export type SortBy = 'name' | 'category' | 'folder' | 'layout' | 'edited' | 'created';
 /** `down` is from Z to A, and the newest first. */
 export type Sort = { by: SortBy; down: boolean };
-export const NEWEST_FIRST: SortBy[] = ['edited', 'created'];
 
 /** The CVs by one of the table's columns. `names` reads the ones a CV only has the id of. Those with none go last either way. */
 export function inOrder(cvs: CvDocument[], { by, down }: Sort, names: Record<'category' | 'folder' | 'layout', (cv: CvDocument) => string | undefined>): CvDocument[] {
   const valueOf = { ...names, name: (cv: CvDocument) => cv.name, edited: (cv: CvDocument) => cv.updatedAt, created: (cv: CvDocument) => cv.createdAt }[by];
-  return [...cvs].sort((a, b) => {
-    const [x, y] = [valueOf(a), valueOf(b)];
-    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
-    return x.localeCompare(y) * (down ? -1 : 1);
-  });
+  return orderBy(cvs, down, valueOf);
 }
 
 /** "unity, game design" as tags: trimmed, lowercase, each once. */

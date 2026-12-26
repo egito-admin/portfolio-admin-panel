@@ -1,8 +1,10 @@
 /** The job search's settings in the database, which only the Owner and Admins can see (egito-backend's job_discovery migration). */
 import { ApiError } from '../api.ts';
+import { dayHere } from '../content/time.ts';
 import type { WordsChange } from '../cv/words.ts';
 import { supabase } from '../supabase.ts';
 import type { Alerts, Board, BoardPlace, Kind, SearchRules, Service } from './search.ts';
+import type { Quiet, Times } from './times.ts';
 import type { Job, Miss, MissCount } from './stats.ts';
 
 const fail = (what: string, error: { message: string } | null) => {
@@ -13,27 +15,32 @@ export interface Search {
   /** Null until the first list is loaded. */
   rules: SearchRules | null;
   isOn: boolean;
+  /** When no source is read. */
+  quiet: Quiet | null;
 }
 
 async function readSearch() {
-  const { data, error } = await supabase.from('job_search').select('rules, is_on, version').single();
+  const { data, error } = await supabase.from('job_search').select('rules, is_on, version, quiet_from, quiet_to').single();
   fail('Reading the filter', error);
-  const { rules, is_on, version } = data as { rules: SearchRules | Record<string, never>; is_on: boolean; version: number };
-  return { rules: 'fields' in rules ? (rules as SearchRules) : null, isOn: is_on, version };
+  const { rules, is_on, version, quiet_from, quiet_to } = data as { rules: SearchRules | Record<string, never>; is_on: boolean; version: number; quiet_from: string | null; quiet_to: string | null };
+  return { rules: 'fields' in rules ? (rules as SearchRules) : null, isOn: is_on, version, quiet: quiet_from && quiet_to ? { from: quiet_from.slice(0, 5), to: quiet_to.slice(0, 5) } : null };
 }
 
-/** The alerts are null for anyone but the Owner, and there are no services. */
-export async function loadSearch(): Promise<Search & { boards: Board[]; alerts: Alerts | null; services: Service[] }> {
-  const [search, boards, alerts, services] = await Promise.all([
+/** The alerts are null for anyone but the Owner, there are no services, and only the studios' times. */
+export async function loadSearch(): Promise<Search & { boards: Board[]; alerts: Alerts | null; services: Service[]; times: Times[] }> {
+  const [search, boards, alerts, services, times] = await Promise.all([
     readSearch(),
     supabase.from('job_boards').select('id, system, slug, region, name, field, is_on, is_new, read_at, last_error').order('name'),
     supabase.from('job_alerts').select('script_url, send_to, test_asked_at, sent_at, error, reads_linkedin, linkedin_read_at, linkedin_error, linkedin_unread').maybeSingle(),
-    supabase.from('job_services').select('via, has_key, is_on, monthly_limit, used_on, used_month, read_at, error').order('via'),
+    supabase.from('job_services').select('via, has_key, is_on, monthly_limit, used_on, used_month, read_at, error, pending, busy_until').order('via'),
+    supabase.from('job_times').select('via, every_minutes, first_run, last_run, asked_at, is_by_hand, result, result_at').order('via'),
   ]);
   fail('Reading the studios', boards.error);
   fail('Reading the alerts', alerts.error);
   fail('Reading the services', services.error);
-  return { rules: search.rules, isOn: search.isOn, boards: boards.data as Board[], alerts: alerts.data as Alerts | null, services: services.data as Service[] };
+  fail('Reading the times', times.error);
+  const short = (time: string | null) => time && time.slice(0, 5);
+  return { rules: search.rules, isOn: search.isOn, quiet: search.quiet, boards: boards.data as Board[], alerts: alerts.data as Alerts | null, services: services.data as Service[], times: (times.data as Times[]).map((one) => ({ ...one, first_run: short(one.first_run), last_run: short(one.last_run) })) };
 }
 
 export type RulesChange = (rules: SearchRules) => SearchRules;
@@ -98,6 +105,18 @@ export async function changeService(via: string, change: Partial<Pick<Service, '
   fail('Saving the service', (await supabase.from('job_services').update(change).eq('via', via)).error);
 }
 
+/** Starts a search of one source, or of all that are on. What came of it shows in its times. */
+export async function searchNow(via: string | null): Promise<void> {
+  fail('Searching', (await supabase.rpc('job_search_now', { via })).error);
+}
+export async function changeTimes(via: string, first_run: string | null, last_run: string | null): Promise<void> {
+  fail('Saving the times', (await supabase.rpc('job_set_times', { via, first_run, last_run })).error);
+}
+/** Null is no quiet time. */
+export async function changeQuiet(quiet: Quiet | null): Promise<void> {
+  fail('Saving the quiet time', (await supabase.rpc('job_set_quiet', { starts: quiet?.from ?? null, ends: quiet?.to ?? null })).error);
+}
+
 /** Sets a service's key and turns it on. The key can't be read back. */
 export async function connectService(via: string, key: string): Promise<void> {
   fail('Connecting', (await supabase.rpc('job_service_connect', { via, key: key.trim() })).error);
@@ -117,13 +136,20 @@ async function readAll<T>(what: string, view: string, order: string[]): Promise<
   }
 }
 export const loadJobs = () => readAll<Job>('Reading the jobs', 'job_facts', ['found_at', 'id']);
+/** A job's post. It isn't in the list, since it's long. */
+export async function loadPost(id: string): Promise<string> {
+  const { data, error } = await supabase.from('jobs').select('description').eq('id', id).maybeSingle();
+  fail('Reading the post', error);
+  return (data as { description: string } | null)?.description ?? '';
+}
 export const loadMissCounts = () => readAll<MissCount>("Counting the jobs that didn't match", 'job_miss_counts', ['day', 'via', 'host', 'reason']);
 
 /** The newest jobs that didn't match, and whether there are more. */
 export async function loadMisses(count: number): Promise<{ misses: Miss[]; hasMore: boolean }> {
-  const { data, error } = await supabase.from('job_misses').select('id, via, url, company, title, location, reason, why, found_at').is('job_id', null).order('found_at', { ascending: false }).order('id', { ascending: false }).range(0, count);
+  const { data, error } = await supabase.from('job_misses').select('id, via, url, company, title, location, reason, why, found_at, posted_at, edited_at').is('job_id', null).order('found_at', { ascending: false }).order('id', { ascending: false }).range(0, count);
   fail("Reading the jobs that didn't match", error);
-  return { misses: (data as Miss[]).slice(0, count), hasMore: data!.length > count };
+  const misses = (data as Miss[]).slice(0, count).map((miss) => ({ ...miss, posted_at: miss.posted_at && dayHere(miss.posted_at) }));
+  return { misses, hasMore: data!.length > count };
 }
 
 /** Moves a job that wasn't sent to the rejected ones, or back from them. `seen` is where the page had it. */
@@ -135,6 +161,10 @@ export async function takeBack({ id, status }: Job): Promise<void> {
 }
 export async function markApplied({ id }: Job): Promise<void> {
   fail('Marking it as applied', (await supabase.rpc('job_send', { job: id })).error);
+}
+/** Null takes it out of its category. */
+export async function setCategory({ id }: Job, category: string | null): Promise<void> {
+  fail('Saving the category', (await supabase.from('jobs').update({ category_id: category }).eq('id', id)).error);
 }
 /** Puts a job that the filter left out with the new ones. */
 export async function keepMiss({ id }: Miss): Promise<void> {

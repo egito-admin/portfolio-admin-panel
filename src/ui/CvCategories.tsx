@@ -42,7 +42,7 @@ export function CategoriesForm({ categories, documents, onSaved, onClose }: { ca
         {drafts.map((draft) => (
           <li key={draft.key}>
             <div className="row">
-              <button type="button" className={`cv-icon${picking === draft.key ? ' on' : ''}`} aria-expanded={picking === draft.key} aria-label={`Change the icon of ${draft.name || 'the new category'}`} title="Change the icon" onClick={() => setPicking(picking === draft.key ? null : draft.key)}>
+              <button type="button" className={`list-icon${picking === draft.key ? ' on' : ''}`} aria-expanded={picking === draft.key} aria-label={`Change the icon of ${draft.name || 'the new category'}`} title="Change the icon" onClick={() => setPicking(picking === draft.key ? null : draft.key)}>
                 <TagIcon icon={draft.icon} />
               </button>
               <input autoFocus={!draft.id} aria-label="Name" value={draft.name} onChange={(event) => change(draft.key, { name: event.target.value })} required maxLength={40} placeholder="Name" />

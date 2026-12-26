@@ -168,7 +168,7 @@ export function CvsPage() {
 
   return (
     <div className="cvs-space" onContextMenu={actions.menuOfSpace(openFolder?.id ?? null, openCategory?.id ?? null, inFolders)}>
-      <div className="page cvs-page">
+      <div className="page list-page">
         <BarActions>
           <button type="button" className="primary" disabled={!actions.canMake(list)} onClick={() => actions.newOne(list, openFolder?.id ?? null, openCategory?.id ?? null)}>
             {NEW[list]}
@@ -176,7 +176,7 @@ export function CvsPage() {
         </BarActions>
         <div className="page-head">
           <h1>CVs and letters</h1>
-          <div className="mode-switch cv-kinds" role="group" aria-label="What to show">
+          <div className="mode-switch view-switch" role="group" aria-label="What to show">
             {(Object.keys(LISTS) as List[]).map((id) => (
               <button key={id} type="button" className={list === id ? 'on' : ''} aria-pressed={list === id} onClick={() => (setList(id), setPlace('all'), setTag(null), setCategory(null))}>
                 {LISTS[id]} <small>{documents.filter((cv) => listOf(cv) === id && cv.status === 'active').length}</small>
@@ -188,7 +188,7 @@ export function CvsPage() {
         {error && <p className="error">{error}</p>}
         {actions.messages}
 
-        <div className="cv-tools">
+        <div className="list-tools">
           <input type="search" aria-label={`Search the ${LISTS[list]}`} placeholder={`Search names, ${inFolders ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
           <button type="button" onClick={() => upload.current!.click()} title="Typst files (.typ), or a letter that's only text (.txt). New ones go in the folder and the category that are open.">
             Upload
@@ -225,7 +225,7 @@ export function CvsPage() {
               </button>
             </>
           )}
-          <span className="cv-put-away">
+          <span className="list-asides">
             {placeButton('archived', 'Archived')}
             {placeButton('trashed', 'Trash')}
           </span>
@@ -252,7 +252,7 @@ export function CvsPage() {
           </div>
         )}
         {inFolders && (
-          <div className="chips cv-tags" role="group" aria-label="Categories">
+          <div className="chips list-chips" role="group" aria-label="Categories">
             {categories.map((item) => categoryChip(item.id, item.name, item))}
             {(category === 'none' || inKind.some((cv) => cv.categoryId === null && cv.status !== 'trashed')) && categoryChip('none', 'No category', undefined)}
             <button type="button" className="chip ghost" onClick={() => setForm('categories')}>
@@ -261,7 +261,7 @@ export function CvsPage() {
           </div>
         )}
         {tags.length > 0 && (
-          <div className="chips cv-tags" role="group" aria-label="Tags">
+          <div className="chips list-chips" role="group" aria-label="Tags">
             {tags.map((item) => (
               <button key={item} type="button" className={`chip${tag === item ? ' on' : ''}`} aria-pressed={tag === item} onClick={() => setTag(tag === item ? null : item)}>
                 {item}
@@ -288,9 +288,8 @@ export function CvsPage() {
             rowOf={(cv) => ({
               ...(cv.kind === 'cv' && cv.status === 'active' && drag({ cv })),
               className: dragged && 'cv' in dragged && dragged.cv.id === cv.id ? 'dragging' : '',
-              onContextMenu: menuOf(cv),
             })}
-            rowOfFolder={(folder) => ({ ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuOfFolder(folder) })}
+            rowOfFolder={(folder) => ({ ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id) })}
             menuOf={menuOf}
             menuOfFolder={menuOfFolder}
           />

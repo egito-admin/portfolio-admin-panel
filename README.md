@@ -111,14 +111,29 @@ A new page that shows shared data needs a `useNews` for it, and its table a trig
 
 ## The job search
 
-The Jobs page (`src/ui/JobsPage.tsx`) has the jobs that were found, in piles: new, applied, rejected, and
-the ones that didn't match (`src/ui/JobPiles.tsx`). Rejecting one asks why, and it can come back.
-Each one shows who posted it, when the source says so, and a link to find recruiters there on LinkedIn.
+The Jobs page (`src/ui/JobsPage.tsx`) has a view for each of its parts, with an address of its own
+(`#/jobs/studios`). What's used most is in sight, and the rest is in the `⋯` menu, like in the top bar.
 
-Its other views are the settings: the studios whose job boards are read every 10 minutes, and the filter
-their new jobs go through. The reading is the `discover` function in egito-backend. A studio
-is added by the address of its job board, or of one of its jobs (`src/jobs/search.ts`). What's on
-these lists is private, so it's only in the database.
+The jobs are in piles: new, applied, rejected, and the ones that didn't match (`src/ui/JobPiles.tsx`).
+A row only has what decides whether to open the job: its title, company, category, whether I can take it,
+where it is, and when it was posted, last edited and found. Pointing at the place says what time it is
+there (`src/jobs/places.ts`, which gives no answer for a place that could be in several zones). The post,
+who posted it, the sources and the pay are in its window (`src/ui/JobDetails.tsx`). Its categories are
+the ones of Documents, and the other filters are in `src/jobs/filters.ts`. Rejecting one asks why, and it
+can come back.
+
+The lists here and in Documents are the same table (`src/ui/ListTable.tsx`), which sorts by any column and
+turns into cards on a phone.
+
+The other views are the settings: the studios whose job boards are read every 10 minutes
+(`src/ui/JobStudios.tsx`), and the filter their new jobs go through (`src/ui/JobFilter.tsx`). The reading
+is the `discover` function in egito-backend. A studio is added by the address of its job board, or of one
+of its jobs (`src/jobs/search.ts`). What's on these lists is private, so it's only in the database.
+
+Each source has a first and a last run, in its own settings (`src/ui/JobTimes.tsx`), and "Search now",
+which `Search all now` in the `⋯` menu does for all of them. The Quiet time view sets when none is read.
+The times are Brazil's, and `src/jobs/times.ts` has their rules for the page. The database has the same
+ones. Admins only get the studios' part.
 
 The matches worth a look go out by email. The Alerts view, which only the Owner sees, has who gets them
 and the Google account that sends them. The Services view, also only for the Owner, has the keys and the

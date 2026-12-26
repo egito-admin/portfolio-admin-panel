@@ -1,30 +1,60 @@
 /**
- * The jobs that were found, in piles, and the settings of the job search: which studios' job boards
- * are read, which of their jobs count, and what only the Owner sees: the services that sell job posts,
- * and who gets an email.
+ * The jobs that were found, and the settings of the job search: which studios' job boards are read, which
+ * of their jobs count, and what only the Owner sees: the services that sell job posts, and who gets an email.
+ * The top bar's way of showing pages: what's used most is in sight, and the rest is in a ... menu.
  * Each change is saved right away, and open panels see it. What's here is private, so it all comes
  * from the database and none of it is in the panel's code, which is public.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ago } from '../content/time.ts';
-import type { WordsChange } from '../cv/words.ts';
-import { addBoard, changeBoard, changeRules, changeSendTo, changeService, connectScript, loadSearch, removeBoard, sendTest, setReadsLinkedIn, setSearching, type RulesChange } from '../jobs/api.ts';
-import { boardOf, careersPage, KINDS, READABLE, SHOWN, systemLabel, type Alerts, type AnyKind, type Board, type Field, type Kind, type SearchRules, type Shown } from '../jobs/search.ts';
+import { faBell } from '@fortawesome/free-solid-svg-icons/faBell';
+import { faBriefcase } from '@fortawesome/free-solid-svg-icons/faBriefcase';
+import { faBuilding } from '@fortawesome/free-solid-svg-icons/faBuilding';
+import { faChartLine } from '@fortawesome/free-solid-svg-icons/faChartLine';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
+import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon';
+import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
+import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders';
+import { changeBoard, changeQuiet, changeRules, changeSendTo, changeService, changeTimes, loadSearch, removeBoard, searchNow, sendTest, setReadsLinkedIn, setSearching, type RulesChange } from '../jobs/api.ts';
+import type { Board } from '../jobs/search.ts';
+import { outcomeOf, sourceName } from '../jobs/stats.ts';
+import { isSearching } from '../jobs/times.ts';
+import { useJobs } from '../jobs/useJobs.ts';
 import { useNews } from '../news.ts';
 import { useConfirm } from './Confirm.tsx';
+import { JobAlerts } from './JobAlerts.tsx';
+import { JobFilter } from './JobFilter.tsx';
 import { JobPiles } from './JobPiles.tsx';
 import { JobServices } from './JobServices.tsx';
-import { Modal } from './Modal.tsx';
-import { keys, WordList } from './WordList.tsx';
+import { JobStudios } from './JobStudios.tsx';
+import { JobQuiet, type Runs } from './JobTimes.tsx';
+import { Menu, type Point } from './Menu.tsx';
+import { Icon } from './Sidebar.tsx';
 
-const VIEWS = ['Jobs', 'Studios', 'Filter', 'Services', 'Alerts'] as const;
 type Loaded = Awaited<ReturnType<typeof loadSearch>>;
 
-export function JobsPage() {
+const VIEWS = {
+  jobs: { path: '/jobs', label: 'Jobs', icon: faBriefcase, isMore: false, about: 'The jobs that passed the filter. Open one to read its post and decide.' },
+  studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read every 10 minutes.' },
+  filter: { path: '/jobs/filter', label: 'Filter', icon: faSliders, isMore: false, about: 'Which jobs count. Changes save right away, for the jobs found from then on.' },
+  services: { path: '/jobs/services', label: 'Services', icon: faPlug, isMore: true, about: 'They look for jobs on other sites, and stop at their limit.' },
+  alerts: { path: '/jobs/alerts', label: 'Alerts', icon: faBell, isMore: true, about: 'The best matches go out by email.' },
+  quiet: { path: '/jobs/quiet', label: 'Quiet time', icon: faMoon, isMore: true, about: 'When no source is read.' },
+};
+type View = keyof typeof VIEWS;
+/** The view in an address, or undefined when it isn't one of this page's. */
+/** How long what came of a search by hand stays in sight. */
+const SHOWN_FOR = 10 * 60 * 1000;
+const listOf = (names: string[]) => new Intl.ListFormat('en').format(names);
+export const jobsView = (path: string) => (Object.keys(VIEWS) as View[]).find((id) => VIEWS[id].path === path);
+
+export function JobsPage({ view: asked }: { view: View }) {
   const [confirmDialog, confirm] = useConfirm();
-  const [view, setView] = useState<(typeof VIEWS)[number]>('Jobs');
+  const list = useJobs();
   const [search, setSearch] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** What came of searches before this was closed. */
+  const [closedAt, setClosedAt] = useState('');
+  const [moreAt, setMoreAt] = useState<Point | null>(null);
   /** The changes on their way, one after the other. */
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(0);
@@ -61,42 +91,125 @@ export function JobsPage() {
     if (yes) save((now) => ({ ...now, boards: now.boards.filter(({ id }) => id !== board.id) }), () => removeBoard(board.id));
   };
 
+  const setLooking = (isOn: boolean) => save((now) => ({ ...now, isOn }), () => setSearching(isOn));
+
+  const saveTimes = (via: string, { first_run, last_run }: Runs) =>
+    save((now) => ({ ...now, times: now.times.map((one) => (one.via === via ? { ...one, first_run, last_run } : one)) }), () => changeTimes(via, first_run, last_run));
+  /** Null for every source that's on. */
+  const start = (via: string | null) => {
+    setError(null);
+    void searchNow(via).then(look, (failure: Error) => setError(failure.message));
+  };
+  const timesOf = (via: string) => search?.times.find((one) => one.via === via);
+  const searching = search?.isOn ? search.times.filter((one) => isSearching(one, search.services.find(({ via }) => via === one.via))) : [];
+  const results = (search?.times ?? []).filter(({ result, result_at }) => result && result_at! > closedAt && Date.now() - Date.parse(result_at!) < SHOWN_FOR);
+
+  // The last three are only the Owner's.
+  const canSee = (id: View) => (id !== 'alerts' || !!search?.alerts) && (id !== 'services' || !!search?.services.length) && (id !== 'quiet' || !!search?.alerts);
+  const view = canSee(asked) ? asked : 'jobs';
+  const views = (Object.keys(VIEWS) as View[]).filter(canSee).map((id) => ({ id, ...VIEWS[id] }));
+  const counts: Partial<Record<View, number>> = { jobs: list.jobs?.filter((job) => outcomeOf(job) === 'open').length, studios: search?.boards.length };
+  const broken = search?.isOn ? search.services.filter((service) => service.is_on && service.error) : [];
+
   return (
-    <div className="page">
+    <div className="page list-page">
       {confirmDialog}
       <div className="page-head">
         <h1>Job search</h1>
-        <p>New jobs go through the filter, and the ones that match are in Jobs. Changes to the settings save right away, and count for the jobs found from then on.</p>
-        <a href="#/analytics/jobs">See the analytics</a>
+        <nav className="mode-switch view-switch" aria-label="Job search">
+          {views.map(
+            ({ id, path, label, icon, isMore }) =>
+              (!isMore || view === id) && (
+                <a key={id} href={`#${path}`} className={view === id ? 'on' : ''} aria-current={view === id ? 'page' : undefined}>
+                  <Icon of={icon} />
+                  <span>
+                    {label} {counts[id] !== undefined && <small>{counts[id]}</small>}
+                  </span>
+                </a>
+              ),
+          )}
+          <button
+            type="button"
+            aria-label="More of the job search"
+            aria-haspopup="menu"
+            aria-expanded={moreAt !== null}
+            title="More"
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              setMoreAt({ x: box.left, y: box.bottom });
+            }}
+          >
+            <Icon of={faEllipsis} />
+          </button>
+        </nav>
+        <p>{VIEWS[view].about}</p>
       </div>
+      {moreAt && (
+        <Menu
+          label="More of the job search"
+          at={moreAt}
+          items={[
+            ...views.filter(({ isMore }) => isMore).map(({ id, path, label, icon }) => ({ label, href: `#${path}`, icon, isCurrent: view === id })),
+            { label: 'Analytics', href: '#/analytics/jobs', icon: faChartLine, isCurrent: false },
+            ...(search ? [null, ...(search.alerts && search.isOn ? [{ label: 'Search all now', run: () => start(null) }] : []), { label: search.isOn ? 'Pause the search' : 'Resume the search', run: () => setLooking(!search.isOn) }] : []),
+          ]}
+          onClose={() => setMoreAt(null)}
+        />
+      )}
       {error && <p className="error">{error}</p>}
-      {!search ? (
+      {search && !search.isOn && (
+        <div className="list-notice">
+          <span>The search is paused, so no new jobs come in.</span>
+          <button type="button" onClick={() => setLooking(true)}>
+            Resume
+          </button>
+        </div>
+      )}
+      {(searching.length > 0 || results.length > 0) && (
+        <div className="list-notice is-news" role="status">
+          <span>
+            {searching.length > 0 && <span>Searching {listOf(searching.map(({ via }) => sourceName(via)))}…{searching.some(({ via }) => via === 'studios') && ' The studios take up to 10 minutes.'}</span>}
+            {results.map(({ via, result }) => (
+              <span key={via}>
+                {sourceName(via)}: {result}
+              </span>
+            ))}
+          </span>
+          {results.length > 0 && (
+            <button type="button" onClick={() => setClosedAt(results.map(({ result_at }) => result_at!).sort().at(-1)!)}>
+              Close
+            </button>
+          )}
+        </div>
+      )}
+      {broken.length > 0 && view !== 'services' && (
+        <div className="list-notice">
+          <span>{broken.map(({ via }) => sourceName(via)).join(' and ')} stopped working.</span>
+          <a className="button" href={`#${VIEWS.services.path}`}>
+            See why
+          </a>
+        </div>
+      )}
+      {view === 'jobs' ? (
+        <JobPiles list={list} />
+      ) : !search ? (
         !error && <p className="empty">Loading…</p>
       ) : (
         <>
-          <label className="check-field">
-            <input type="checkbox" checked={search.isOn} onChange={(event) => {
-              const { checked } = event.target;
-              save((now) => ({ ...now, isOn: checked }), () => setSearching(checked));
-            }} />
-            Look for new jobs
-          </label>
-          <div className="media-filter" role="group" aria-label="What to see">
-            {VIEWS.filter((name) => (name !== 'Alerts' || search.alerts) && (name !== 'Services' || search.services.length)).map((name) => (
-              <button key={name} type="button" className={view === name ? 'on' : ''} aria-pressed={view === name} onClick={() => setView(name)}>
-                {name}
-              </button>
-            ))}
-          </div>
-          {view === 'Jobs' && <JobPiles />}
-          {view === 'Services' && (
-            <JobServices services={search.services} onChange={(via, part) => save((now) => ({ ...now, services: now.services.map((service) => (service.via === via ? { ...service, ...part } : service)) }), () => changeService(via, part))} onConnected={look} />
+          {view === 'services' && (
+            <JobServices services={search.services} times={search.times} quiet={search.quiet} onTimes={saveTimes} onSearch={search.isOn ? start : null} onChange={(via, part) => save((now) => ({ ...now, services: now.services.map((service) => (service.via === via ? { ...service, ...part } : service)) }), () => changeService(via, part))} onConnected={look} />
           )}
-          {view === 'Studios' && <Studios boards={search.boards} isOn={search.isOn} onChange={changeOne} onRemove={remove} onAdded={look} />}
-          {view === 'Filter' && (search.rules ? <Filter rules={search.rules} onChange={change} /> : <p className="empty">The first filter isn't loaded yet. The backend's README says how.</p>)}
-          {view === 'Alerts' && search.alerts && (
-            <AlertSettings
+          {view === 'studios' && <JobStudios boards={search.boards} isOn={search.isOn} times={timesOf('studios')} quiet={search.quiet} onTimes={(runs) => saveTimes('studios', runs)} onSearch={() => start('studios')} onChange={changeOne} onRemove={remove} onAdded={look} />}
+          {view === 'filter' && (search.rules ? <JobFilter rules={search.rules} onChange={change} /> : <p className="empty">The first filter isn't loaded yet. The backend's README says how.</p>)}
+          {view === 'quiet' && <JobQuiet quiet={search.quiet} times={search.times} onSave={(quiet) => save((now) => ({ ...now, quiet }), () => changeQuiet(quiet))} />}
+          {view === 'alerts' && search.alerts && (
+            <JobAlerts
               alerts={search.alerts}
+              times={timesOf('linkedin')}
+              quiet={search.quiet}
+              isOn={search.isOn}
+              onTimes={(runs) => saveTimes('linkedin', runs)}
+              onSearch={() => start('linkedin')}
               onSendTo={(work) => save((now) => ({ ...now, alerts: now.alerts && { ...now.alerts, send_to: work(now.alerts.send_to) } }), () => changeSendTo(work))}
               onTest={() => save((now) => ({ ...now, alerts: now.alerts && { ...now.alerts, test_asked_at: new Date().toISOString(), error: null } }), sendTest)}
               onReadsLinkedIn={(reads) => save((now) => ({ ...now, alerts: now.alerts && { ...now.alerts, reads_linkedin: reads } }), () => setReadsLinkedIn(reads))}
@@ -106,291 +219,5 @@ export function JobsPage() {
         </>
       )}
     </div>
-  );
-}
-
-function stateOf({ is_on, is_new, read_at, last_error }: Board, isOn: boolean): string {
-  if (!is_on || !isOn) return 'Paused';
-  if (last_error) return `Not answering: ${last_error}`;
-  if (is_new) return read_at ? 'Being read for the first time' : 'Waiting for its first read';
-  return read_at ? `Read ${ago(read_at)}` : '';
-}
-
-function Studios({ boards, isOn, onChange, onRemove, onAdded }: { boards: Board[]; isOn: boolean; onChange: (id: string, part: Partial<Pick<Board, 'field' | 'is_on'>>) => void; onRemove: (board: Board) => void; onAdded: () => void }) {
-  const [shown, setShown] = useState<Shown>('All');
-  const [text, setText] = useState('');
-  const [adding, setAdding] = useState(false);
-  const found = boards.filter(({ name }) => name.toLowerCase().includes(text.trim().toLowerCase()));
-  const list = found.filter(SHOWN[shown]);
-  return (
-    <section className="panel">
-      <div className="media-bar">
-        <div className="media-filter" role="group" aria-label="Which studios to show">
-          {(Object.keys(SHOWN) as Shown[]).map((name) => (
-            <button key={name} type="button" className={shown === name ? 'on' : ''} aria-pressed={shown === name} onClick={() => setShown(name)}>
-              {name} ({found.filter(SHOWN[name]).length})
-            </button>
-          ))}
-        </div>
-        <input type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Search studios" aria-label="Search studios" />
-        <button type="button" className="primary" onClick={() => setAdding(true)}>
-          Add a studio
-        </button>
-      </div>
-      {list.length === 0 && <p className="empty">{boards.length ? 'No studio here.' : 'No studios yet.'}</p>}
-      <ul className="plain-list">
-        {list.map((board) => (
-          <li key={board.id}>
-            <span className="studio">
-              <strong>{board.name}</strong>{' '}
-              <a href={careersPage(board)} target="_blank" rel="noreferrer" title={`Its jobs on ${systemLabel(board)}`}>
-                {systemLabel(board)} ↗
-              </a>
-              <small className={board.last_error && board.is_on ? 'error' : 'hint'}>{stateOf(board, isOn)}</small>
-            </span>
-            <span className="row">
-              <select aria-label={`What kind of company ${board.name} is`} value={board.field} onChange={(event) => onChange(board.id, { field: event.target.value as Kind })}>
-                {Object.entries(KINDS).map(([kind, label]) => (
-                  <option key={kind} value={kind}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <button type="button" aria-label={`${board.is_on ? 'Pause' : 'Resume'} ${board.name}`} onClick={() => onChange(board.id, { is_on: !board.is_on })}>
-                {board.is_on ? 'Pause' : 'Resume'}
-              </button>
-              <button type="button" className="danger" aria-label={`Remove ${board.name}`} onClick={() => onRemove(board)}>
-                Remove
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      {adding && <AddStudio onAdded={onAdded} onClose={() => setAdding(false)} />}
-    </section>
-  );
-}
-
-function AddStudio({ onAdded, onClose }: { onAdded: () => void; onClose: () => void }) {
-  const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
-  const [kind, setKind] = useState<Kind>('games');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const board = boardOf(address);
-  const add = async () => {
-    if (!board) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await addBoard({ ...board, name: name.trim(), field: kind });
-      onAdded();
-      onClose();
-    } catch (failure) {
-      setError((failure as Error).message);
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Add a studio" onClose={onClose}>
-      <form onSubmit={(event) => (event.preventDefault(), void add())}>
-        <label className="field">
-          <span>Address of its job board, or of one of its jobs there</span>
-          <input autoFocus required value={address} placeholder="https://jobs.lever.co/studio" onChange={(event) => setAddress(event.target.value)} />
-          <small className="hint">
-            {board ? `Found "${board.slug}" on ${systemLabel(board)}.` : address.trim() ? "This address isn't from a job board the panel can read. On a studio's own site, open one of its jobs and look for the address of the page that takes the application." : `It can be on ${READABLE.join(', ')}.`}
-          </small>
-        </label>
-        <label className="field">
-          <span>Name</span>
-          <input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label className="field">
-          <span>Kind of company</span>
-          <select value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
-            {Object.entries(KINDS).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="hint">The jobs it has open now are saved without an alert. Only newer ones alert.</p>
-        {error && <p className="error">{error}</p>}
-        <div className="row modal-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={busy || !board || !name.trim()}>
-            Add
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-const TITLES: Record<AnyKind, string> = { games: 'At games companies', ai: 'At AI companies', other: "At companies that aren't on the list" };
-
-function Filter({ rules, onChange }: { rules: SearchRules; onChange: (change: RulesChange) => void }) {
-  const list = (key: 'home' | 'core' | 'senior' | 'high', label: string) => <WordList label={label} words={rules[key]} onChange={(work: WordsChange) => onChange((now) => ({ ...now, [key]: work(now[key]) }))} />;
-  const changeField = (kind: AnyKind, work: (field: Field) => Partial<Field>) => onChange((now) => ({ ...now, fields: { ...now.fields, [kind]: { ...now.fields[kind], ...work(now.fields[kind]) } } }));
-  return (
-    <>
-      <p className="hint">These are words or phrases of a job's title. With * at the end, any ending counts, so design* finds designer and designing. Capitals and accents don't matter.</p>
-      {(Object.keys(TITLES) as AnyKind[]).map((kind) => {
-        const title = TITLES[kind];
-        const field = rules.fields[kind];
-        return (
-          <section key={kind} className="panel words">
-            <h2>{title}</h2>
-            {kind === 'other' && <p className="hint">They come from LinkedIn's alerts and the services, which can have any company.</p>}
-            <h3>Only these titles</h3>
-            <p className="hint">With none, every title counts.</p>
-            <WordList label={`${title}, only these titles`} words={field.titles} onChange={(work) => changeField(kind, (now) => ({ titles: work(now.titles) }))} />
-            <h3>Never these titles</h3>
-            <WordList label={`${title}, never these titles`} words={field.not} onChange={(work) => changeField(kind, (now) => ({ not: work(now.not) }))} />
-            <label className="check-field">
-              <input type="checkbox" checked={field.unsure} onChange={(event) => {
-                const { checked } = event.target;
-                changeField(kind, () => ({ unsure: checked }));
-              }} />
-              Keep close matches that may not be possible from Brazil
-            </label>
-            <small className="hint">Without an alert. They're the ones on-site abroad with no word about a visa.</small>
-          </section>
-        );
-      })}
-      <section className="panel words">
-        <h2>Close matches</h2>
-        <p className="hint">The titles nearest to what I do. Any other title is only kept when the job is clearly possible.</p>
-        {list('core', 'Close matches')}
-      </section>
-      <section className="panel words">
-        <h2>Experience</h2>
-        <h3>Flag as senior</h3>
-        <p className="hint">Treated like any other job, with a warning on it.</p>
-        {list('senior', 'Flag as senior')}
-        <h3>Too senior to alert</h3>
-        <p className="hint">Saved with the warning, without an alert.</p>
-        {list('high', 'Too senior to alert')}
-        <Years years={rules.years} onChange={(years) => onChange((now) => ({ ...now, years }))} />
-      </section>
-      <section className="panel words">
-        <h2>Where the job can be done from</h2>
-        <p className="hint">Every way a post can name home: the country, its cities, the region and the time zone. A job there, or remote from there, is clearly possible.</p>
-        {list('home', 'Where the job can be done from')}
-      </section>
-    </>
-  );
-}
-
-function Years({ years, onChange }: { years: number; onChange: (years: number) => void }) {
-  const [text, setText] = useState(String(years));
-  useEffect(() => setText(String(years)), [years]);
-  const finish = () => {
-    if (!/^\d{1,2}$/.test(text)) return setText(String(years));
-    if (Number(text) !== years) onChange(Number(text));
-  };
-  return (
-    <label className="field inline years">
-      <span>Most years of experience asked that still alert</span>
-      <input type="number" min={0} max={99} value={text} onChange={(event) => setText(event.target.value)} onBlur={finish} onKeyDown={keys(finish, () => setText(String(years)))} />
-    </label>
-  );
-}
-
-function alertState({ script_url, test_asked_at, sent_at, error }: Alerts): string {
-  if (!script_url) return 'No account is connected yet, so nothing is sent.';
-  if (test_asked_at) return 'Sending a test…';
-  if (error) return `The last email didn't go out: ${error}`;
-  return sent_at ? `The last email went out ${ago(sent_at)}.` : 'Connected. Nothing was sent yet.';
-}
-
-function linkedInState({ script_url, reads_linkedin, linkedin_read_at, linkedin_error, linkedin_unread }: Alerts): { text: string; isBad: boolean } {
-  if (!script_url) return { text: 'Connect the Google account first.', isBad: false };
-  if (!reads_linkedin) return { text: "LinkedIn's alerts have to arrive in the account that sends ours.", isBad: false };
-  if (linkedin_error) return { text: `Not working: ${linkedin_error}`, isBad: true };
-  if (linkedin_unread) return { text: `${linkedin_unread} ${linkedin_unread === 1 ? 'job' : 'jobs'} in the last day's emails couldn't be read.`, isBad: true };
-  return { text: linkedin_read_at ? `Last read ${ago(linkedin_read_at)}.` : 'Waiting for the first read.', isBad: false };
-}
-
-function AlertSettings({ alerts, onSendTo, onTest, onReadsLinkedIn, onConnected }: { alerts: Alerts; onSendTo: (change: WordsChange) => void; onTest: () => void; onReadsLinkedIn: (reads: boolean) => void; onConnected: () => void }) {
-  const linkedIn = linkedInState(alerts);
-  const [connecting, setConnecting] = useState(false);
-  return (
-    <>
-      <section className="panel words">
-        <h2>Who gets them</h2>
-        <p className="hint">The best matches go out by email. Everyone here gets the same email, and sees the other addresses in it. With none, nothing is sent, and the jobs wait.</p>
-        <WordList label="Addresses that get the alerts" placeholder="Type an email address and press Enter" words={alerts.send_to} onChange={onSendTo} />
-      </section>
-      <section className="panel words">
-        <h2>Who sends them</h2>
-        <p className={alerts.error && !alerts.test_asked_at ? 'error' : 'hint'}>{alertState(alerts)}</p>
-        <div className="row">
-          <button type="button" className={alerts.script_url ? '' : 'primary'} onClick={() => setConnecting(true)}>
-            {alerts.script_url ? 'Connect another account' : 'Connect a Google account'}
-          </button>
-          <button type="button" disabled={!alerts.script_url || !alerts.send_to.length || !!alerts.test_asked_at} onClick={onTest}>
-            Send a test
-          </button>
-        </div>
-      </section>
-      <section className="panel words">
-        <h2>From LinkedIn</h2>
-        <p className="hint">The jobs in LinkedIn's own alerts go through the same filter, and the good ones come in the same email. LinkedIn only sends them daily or weekly.</p>
-        <label className="check-field">
-          <input type="checkbox" checked={alerts.reads_linkedin} disabled={!alerts.script_url} onChange={(event) => onReadsLinkedIn(event.target.checked)} />
-          Read LinkedIn's job alerts
-        </label>
-        <p className={linkedIn.isBad ? 'error' : 'hint'}>{linkedIn.text}</p>
-      </section>
-      {connecting && <ConnectAccount onConnected={onConnected} onClose={() => setConnecting(false)} />}
-    </>
-  );
-}
-
-function ConnectAccount({ onConnected, onClose }: { onConnected: () => void; onClose: () => void }) {
-  const [address, setAddress] = useState('');
-  const [key, setKey] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const connect = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await connectScript(address, key);
-      onConnected();
-      onClose();
-    } catch (failure) {
-      setError((failure as Error).message);
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Connect a Google account" onClose={onClose}>
-      <form onSubmit={(event) => (event.preventDefault(), void connect())}>
-        <p className="hint">The emails come from the account that has the alert script. The backend's README says how to set it up.</p>
-        <label className="field">
-          <span>Address of the web app</span>
-          <input autoFocus required value={address} placeholder="https://script.google.com/macros/s/…/exec" onChange={(event) => setAddress(event.target.value)} />
-        </label>
-        <label className="field">
-          <span>Its key</span>
-          <input type="password" autoComplete="off" required value={key} onChange={(event) => setKey(event.target.value)} />
-          <small className="hint">The script writes it when you run "start". Nobody can read it here afterwards.</small>
-        </label>
-        {error && <p className="error">{error}</p>}
-        <div className="row modal-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={busy || !address.trim() || !key.trim()}>
-            Connect
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }

@@ -22,6 +22,8 @@ export interface Job {
   pay: string;
   found_at: string;
   posted_at: string | null;
+  /** When the post last changed. Only some sources say. */
+  edited_at: string | null;
   reach: string | null;
   reach_why: string;
   blockers: string[];
@@ -49,6 +51,8 @@ export interface Miss {
   reason: Reason;
   why: string;
   found_at: string;
+  posted_at: string | null;
+  edited_at: string | null;
 }
 export interface MissCount {
   day: string;

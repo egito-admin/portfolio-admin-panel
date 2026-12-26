@@ -3,7 +3,7 @@
  * opens, the forms and questions behind it, and a new one. The library's page (CvsPage.tsx) and
  * the list beside an open CV (CvSidebar.tsx) share it, so both offer the same.
  */
-import { useCallback, useState, type MouseEvent, type ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { changeCv, copyCv, deleteCv, deleteFolder, loadCv, pinVersions, type CvDocument, type Folder } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
 import { pathName, type List } from '../cv/library.ts';
@@ -12,7 +12,7 @@ import type { useLibrary } from '../cv/useLibrary.ts';
 import { fileNames } from '../cv/zip.ts';
 import { useConfirm } from './Confirm.tsx';
 import { CvDetails, FolderForm, NewOne, PARTS, type DetailsPart } from './CvDetails.tsx';
-import { Menu, pointOf, type MenuItem, type Point } from './Menu.tsx';
+import { useMenu, type MenuItem } from './Menu.tsx';
 
 type Form = { details: CvDocument; only: DetailsPart } | { folder?: Folder; only?: 'name' | 'folder'; parentId: string | null } | { list: List; newIn: string | null; category: string | null };
 
@@ -30,8 +30,7 @@ interface Options {
 export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFolderGone }: Options) {
   const { documents, folders, categories, reload, nameOf } = library;
   const [form, setForm] = useState<Form | null>(null);
-  const [menu, setMenu] = useState<{ label: string; at: Point; items: MenuItem[] } | null>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const [menu, menuFor] = useMenu();
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmDialog, confirm] = useConfirm();
@@ -150,10 +149,6 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     null,
     { label: 'Delete folder', danger: true, run: () => removeFolder(folder) },
   ];
-  const menuFor = (label: string, items: () => MenuItem[]) => (event: MouseEvent) => {
-    event.preventDefault();
-    setMenu({ label, at: pointOf(event), items: items() });
-  };
 
   /** The menu for the empty space around a list. What has a menu of its own, or the browser's, keeps it. */
   const menuOfSpace = (folder: string | null, category: string | null, canFolder = false) => (event: MouseEvent) => {
@@ -193,7 +188,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     dialogs: documents && (
       <>
         {confirmDialog}
-        {menu && <Menu {...menu} onClose={closeMenu} />}
+        {menu}
         {form && 'newIn' in form && <NewOne list={form.list} documents={documents} folders={folders} categories={categories} openFolder={form.newIn} openCategory={form.category} onCreated={(cv) => (reload(), open(cv))} onClose={close} />}
         {form && 'details' in form && <CvDetails cv={form.details} only={form.only} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={close} />}
         {form && 'parentId' in form && <FolderForm folder={form.folder} only={form.only} parentId={form.parentId} folders={folders} onSaved={reload} onClose={close} />}

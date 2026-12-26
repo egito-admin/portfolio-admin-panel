@@ -129,7 +129,7 @@ export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[]
   const added = proposals.flatMap(({ id, what, data, updatedAt }): ShownJob[] => {
     if (what !== 'add') return [];
     const { title, company, url, location = '', pay = '', posted_at = null } = data as Added;
-    return [{ id, title, company, url, location, pay, posted_at, found_at: updatedAt, reach: null, reach_why: '', blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], waiting: 'add' }];
+    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], waiting: 'add' }];
   });
   const changed = jobs.map((job) =>
     (about.get(job.id) ?? []).reduce<ShownJob>((now, one) => {

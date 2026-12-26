@@ -1,92 +1,175 @@
 /** The services that sell job posts, each with its key and how much of it to use. Only the Owner sees them. */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
+import { orderBy } from '../content/order.ts';
 import { ago } from '../content/time.ts';
 import { connectService } from '../jobs/api.ts';
-import type { Service } from '../jobs/search.ts';
+import { usedNow, type Service } from '../jobs/search.ts';
 import { sourceName } from '../jobs/stats.ts';
+import { isSearching, nextRun, timesProblem, type Quiet, type Times } from '../jobs/times.ts';
+import { TimeFields, type Runs } from './JobTimes.tsx';
+import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
+import { useMenu, type MenuItem } from './Menu.tsx';
 import { Modal } from './Modal.tsx';
-import { keys } from './WordList.tsx';
+import { Icon } from './Sidebar.tsx';
+import { Switch } from './Switch.tsx';
 
+interface About {
+  what: string;
+  /** What it costs, and how much of it is free. */
+  cost: string;
+  site: string;
+  /** Where its key is made. */
+  keys: string;
+  label: string;
+  how?: string;
+}
 const APIFY = {
   keys: 'https://console.apify.com/settings/integrations',
   label: 'Apify API token',
-  how: "The token is for the whole account, so both Apify tools use the same one. It stops working after 90 days, unless you pick another expiration when you create it. It's in",
+  how: 'One token is for the whole Apify account, so both of its tools use it. It stops working after 90 days, unless you pick another expiration when you create it.',
 };
-const ABOUT: Record<string, { what: string; site: string; keys: string; label: string; how: string }> = {
-  theirstack: { what: 'Jobs from many sites, Indeed and LinkedIn among them. Read every 3 hours. Without a card, it gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key', how: 'Its key is in' },
-  bebity: { what: 'Every new job at games companies on LinkedIn, through a tool on Apify. Read once a day. A job costs $0.0015.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
-  fantastic: { what: "The filter's titles at other companies on LinkedIn, through a tool on Apify. Read once a day. A job costs $0.005, and each search $0.01.", site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
+const ABOUT: Record<string, About> = {
+  bebity: { what: 'Every new job at games companies on LinkedIn, once a day', cost: 'A job costs $0.0015. It shares the $5 a month that Apify gives for free with Fantastic Jobs. Their limits of 1800 and 300 stay under it.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
+  fantastic: { what: "The filter's titles at any company on LinkedIn, once a day", cost: 'A job costs $0.005, and each search $0.01. It shares the $5 a month that Apify gives for free with LinkedIn Jobs Scraper. Their limits of 300 and 1800 stay under it, unless you start many searches by hand.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
+  theirstack: { what: 'Many sites, Indeed and LinkedIn among them, every 3 hours', cost: 'It gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key' },
 };
 
-/** What it gave this month. The database starts the count again when it's next read. */
-const used = ({ used_on, used_month }: Service) => (used_on.slice(0, 7) === new Date().toISOString().slice(0, 7) ? used_month : 0);
-
-function stateOf(service: Service): string {
-  if (!service.has_key) return 'Not connected.';
-  const count = `${used(service)} of ${service.monthly_limit} jobs used this month.`;
-  if (!service.is_on) return `Off. ${count}`;
-  if (service.error) return `Not working: ${service.error}. ${count}`;
-  return `${service.read_at ? `Last read ${ago(service.read_at)}.` : 'Waiting for the first read.'} ${count}`;
+function stateOf(service: Service, times: Times | undefined): { text: string; look: string } {
+  const { has_key, is_on, error, read_at } = service;
+  if (!has_key) return { text: 'Not connected', look: '' };
+  if (!is_on) return { text: 'Off', look: '' };
+  if (times && isSearching(times, service)) return { text: 'Searching…', look: 'info' };
+  if (error) return { text: 'Not working', look: 'warn' };
+  return read_at ? { text: 'Working', look: 'good' } : { text: 'Waiting for the first read', look: 'info' };
 }
 
 type Change = (via: string, part: Partial<Pick<Service, 'is_on' | 'monthly_limit'>>) => void;
+type SortBy = 'name' | 'used' | 'read';
 
-export function JobServices({ services, onChange, onConnected }: { services: Service[]; onChange: Change; onConnected: () => void }) {
-  const [connecting, setConnecting] = useState<string | null>(null);
+interface Props {
+  services: Service[];
+  times: Times[];
+  quiet: Quiet | null;
+  onChange: Change;
+  onTimes: (via: string, runs: Runs) => void;
+  onConnected: () => void;
+  /** Null while the search is paused. */
+  onSearch: ((via: string) => void) | null;
+}
+
+export function JobServices({ services, times, quiet, onChange, onTimes, onConnected, onSearch }: Props) {
+  const timesOf = (via: string) => times.find((one) => one.via === via);
+  const [menu, menuOf] = useMenu();
+  const [opened, setOpened] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort<SortBy>>({ by: 'name', down: false });
+  const valueOf: Record<SortBy, (service: Service) => string | null> = { name: ({ via }) => sourceName(via), used: (service) => String(usedNow(service)).padStart(6, '0'), read: ({ read_at }) => read_at };
+  const columns: Column<Service, SortBy>[] = [
+    {
+      label: 'Used this month',
+      sort: 'used',
+      isNewestFirst: true,
+      show: (service) =>
+        service.has_key ? (
+          <>
+            <progress aria-label={`Used by ${sourceName(service.via)}`} max={service.monthly_limit || 1} value={usedNow(service)} />
+            <small>
+              {usedNow(service)} of {service.monthly_limit} jobs
+            </small>
+          </>
+        ) : (
+          <span className="none">Nothing</span>
+        ),
+    },
+    {
+      label: 'Last read',
+      sort: 'read',
+      isNewestFirst: true,
+      show: ({ via, read_at, is_on, has_key }) => {
+        const own = timesOf(via);
+        const next = onSearch && is_on && has_key && own && nextRun(own, quiet);
+        return (
+          <>
+            {read_at ? ago(read_at) : <span className="none">Not yet</span>}
+            {next && <small>Next: {next}</small>}
+          </>
+        );
+      },
+    },
+    {
+      label: 'On',
+      show: ({ via, has_key, is_on }) =>
+        has_key ? (
+          <Switch label={`Use ${sourceName(via)}`} isLabelHidden isOn={is_on} onChange={(isOn) => onChange(via, { is_on: isOn })} />
+        ) : (
+          <button type="button" className="primary small" aria-label={`Connect ${sourceName(via)}`} onClick={() => setOpened(via)}>
+            Connect
+          </button>
+        ),
+    },
+  ];
+  const itemsOf = ({ via, has_key, is_on }: Service) => (): MenuItem[] => [
+    ...(onSearch && has_key && is_on ? [{ label: 'Search now', run: () => onSearch(via) }] : []),
+    { label: has_key ? 'Times, limit and key' : 'Connect', run: () => setOpened(via) },
+    null,
+    { label: 'Go to its page ↗', run: () => void window.open(ABOUT[via]?.site, '_blank', 'noopener') },
+    { label: 'Where its key is ↗', run: () => void window.open(ABOUT[via]?.keys, '_blank', 'noopener') },
+  ];
+  const open = services.find(({ via }) => via === opened);
   return (
     <>
-      <p className="hint">They search for what the filter wants, spread over the month, and stop at the limit. The two on Apify use the same token and share its free $5 a month, which the limits of 1800 and 300 stay under. <a href="#/analytics/jobs">The analytics</a> say which one is worth keeping.</p>
-      {services.map((service) => (
-        <section key={service.via} className="panel words">
-          <h2>{sourceName(service.via)}</h2>
-          <p className="hint">
-            {ABOUT[service.via]?.what}{' '}
-            <a href={ABOUT[service.via]?.site} target="_blank" rel="noreferrer">
-              Its page ↗
-            </a>
-          </p>
-          <label className="check-field">
-            <input type="checkbox" checked={service.is_on} disabled={!service.has_key} onChange={(event) => onChange(service.via, { is_on: event.target.checked })} />
-            Use it
-          </label>
-          <p className={service.is_on && service.error ? 'error' : 'hint'}>{stateOf(service)}</p>
-          <Limit service={service} onChange={onChange} />
-          <button type="button" className={service.has_key ? '' : 'primary'} onClick={() => setConnecting(service.via)}>
-            {service.has_key ? 'Change the key' : 'Connect'}
-          </button>
-        </section>
-      ))}
-      {connecting && <Connect via={connecting} onConnected={onConnected} onClose={() => setConnecting(null)} />}
+      {menu}
+      <ListTable headings={[{ label: 'Service', sort: 'name' }, ...columns]} sort={sort} onSort={setSort}>
+        {orderBy(services, sort.down, valueOf[sort.by]).map((service) => {
+          const { text, look } = stateOf(service, timesOf(service.via));
+          return (
+            <ListRow
+              key={service.via}
+              icon={<Icon of={faPlug} />}
+              name={
+                <>
+                  <button type="button" className="list-open" onClick={() => setOpened(service.via)}>
+                    {sourceName(service.via)}
+                  </button>
+                  <small>{ABOUT[service.via]?.what}</small>
+                </>
+              }
+              badges={[
+                <span key="state" className={`badge ${look}`}>
+                  {text}
+                </span>,
+              ]}
+              menuFor={sourceName(service.via)}
+              onMenu={menuOf(sourceName(service.via), itemsOf(service))}
+            >
+              <Cells item={service} columns={columns} />
+            </ListRow>
+          );
+        })}
+      </ListTable>
+      {open && <ServiceForm service={open} times={timesOf(open.via)} quiet={quiet} onChange={onChange} onTimes={onTimes} onConnected={onConnected} onClose={() => setOpened(null)} />}
     </>
   );
 }
 
-function Limit({ service, onChange }: { service: Service; onChange: Change }) {
-  const [text, setText] = useState(String(service.monthly_limit));
-  useEffect(() => setText(String(service.monthly_limit)), [service.monthly_limit]);
-  const finish = () => {
-    if (!/^\d{1,5}$/.test(text)) return setText(String(service.monthly_limit));
-    if (Number(text) !== service.monthly_limit) onChange(service.via, { monthly_limit: Number(text) });
-  };
-  return (
-    <label className="field inline years">
-      <span>Most jobs a month</span>
-      <input type="number" min={0} max={99999} value={text} onChange={(event) => setText(event.target.value)} onBlur={finish} onKeyDown={keys(finish, () => setText(String(service.monthly_limit)))} />
-    </label>
-  );
-}
-
-function Connect({ via, onConnected, onClose }: { via: string; onConnected: () => void; onClose: () => void }) {
+/** Its times, its limit and its key. The key can't be read back, so an empty one stays as it was. */
+function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: problem }, times, quiet, onChange, onTimes, onConnected, onClose }: { service: Service; times?: Times; quiet: Quiet | null; onChange: Change; onTimes: Props['onTimes']; onConnected: () => void; onClose: () => void }) {
   const [key, setKey] = useState('');
+  const [limit, setLimit] = useState(String(monthly_limit));
+  const [runs, setRuns] = useState<Runs>({ first_run: times?.first_run ?? null, last_run: times?.last_run ?? null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const about = ABOUT[via];
-  const connect = async () => {
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      await connectService(via, key);
-      onConnected();
+      if (key.trim()) {
+        await connectService(via, key);
+        onConnected();
+      }
+      if (Number(limit) !== monthly_limit) onChange(via, { monthly_limit: Number(limit) });
+      if (times && (runs.first_run !== times.first_run || runs.last_run !== times.last_run)) onTimes(via, runs);
       onClose();
     } catch (failure) {
       setError((failure as Error).message);
@@ -94,26 +177,31 @@ function Connect({ via, onConnected, onClose }: { via: string; onConnected: () =
     }
   };
   return (
-    <Modal title={`Connect ${sourceName(via)}`} onClose={onClose}>
-      <form onSubmit={(event) => (event.preventDefault(), void connect())}>
-        <p className="hint">
-          Make a free account without a card, so it can never charge. {about?.how}{' '}
-          <a href={about?.keys} target="_blank" rel="noreferrer">
-            its settings ↗
-          </a>
-        </p>
+    <Modal title={has_key ? sourceName(via) : `Connect ${sourceName(via)}`} onClose={onClose}>
+      <form onSubmit={(event) => (event.preventDefault(), void save())}>
+        <p className="hint">{about?.cost} Without a card on the account, it can never charge.</p>
+        {is_on && problem && <p className="error">Not working: {problem}</p>}
+        {times && <TimeFields every={times.every_minutes} quiet={quiet} runs={runs} onChange={setRuns} />}
         <label className="field">
-          <span>{about?.label}</span>
-          <input autoFocus type="password" autoComplete="off" required value={key} onChange={(event) => setKey(event.target.value)} />
-          <small className="hint">Nobody can read it here afterwards.</small>
+          <span>Most jobs a month</span>
+          <input type="number" required min={0} max={99999} step={1} value={limit} onChange={(event) => setLimit(event.target.value)} />
+          <small>They're spread over the days of the month.</small>
+        </label>
+        <label className="field">
+          <span>{has_key ? `New ${about?.label}` : about?.label}</span>
+          <input autoFocus={!has_key} type="password" autoComplete="off" required={!has_key} value={key} placeholder={has_key ? 'Leave it empty to keep the one it has' : ''} onChange={(event) => setKey(event.target.value)} />
+          <small>{[about?.how, 'Nobody can read it here afterwards.'].filter(Boolean).join(' ')}</small>
         </label>
         {error && <p className="error">{error}</p>}
         <div className="row modal-actions">
+          <a className="button aside" href={about?.keys} target="_blank" rel="noreferrer">
+            Get the key ↗
+          </a>
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={busy || !key.trim()}>
-            Connect
+          <button type="submit" className="primary" disabled={busy || (!!times && !!timesProblem({ every_minutes: times.every_minutes, ...runs }, quiet))}>
+            {has_key ? 'Save' : 'Connect'}
           </button>
         </div>
       </form>

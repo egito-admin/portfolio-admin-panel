@@ -37,7 +37,7 @@ import { useClaudeErrands } from './useClaudeErrands.ts';
 import { CLAUDE_HISTORY, claudeRoute } from './content/claude.ts';
 import { usePresence } from './people.ts';
 import { JobReportPage } from './ui/JobReportPage.tsx';
-import { JobsPage } from './ui/JobsPage.tsx';
+import { JobsPage, jobsView } from './ui/JobsPage.tsx';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { TopBar } from './ui/TopBar.tsx';
@@ -166,6 +166,7 @@ function Shell() {
   const card = cardRoute(hash);
   const edits = card && editOfCard(card.id);
   const proposal = card && proposalOfCard(card.id);
+  const jobs = jobsView(hash);
   const context = contextRoute(hash);
   const claude = claudeRoute(hash);
   // The Site page opened at one of its parts, from a card's Edit button.
@@ -183,7 +184,7 @@ function Shell() {
   else if (hash === CLAUDE_HISTORY) page = <ClaudeHistoryPage />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
-  else if (hash === '/jobs' && atLeast(role, 'admin')) page = <JobsPage />;
+  else if (jobs && atLeast(role, 'admin')) page = <JobsPage view={jobs} />;
   else if (context && atLeast(role, 'admin')) page = <ContextPage key={hash} file={context.file} isEditing={context.isEditing} />;
   else if (siteFocus && atLeast(role, 'admin')) page = <SitePage focus={siteFocus[1]} />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;

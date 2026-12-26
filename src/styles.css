@@ -952,62 +952,66 @@ main:has(> .analytics) { padding: 0; }
 .modal .field textarea { width: 100%; }
 .check-field { display: flex; gap: 0.5rem; align-items: center; margin: 0.75rem 0; cursor: pointer; }
 .check-field input { flex: none; width: auto; min-height: 0; }
-.cv-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
-.cv-tools input[type='search'] { flex: 1 1 14rem; width: auto; }
-.cv-kinds { margin: 0.4rem 0 0; }
-.cv-kinds button { padding: 0.45rem 1.2rem; font-weight: 600; }
-.cv-kinds button.on small { color: inherit; }
-.cv-put-away { display: flex; gap: 0.4rem; margin-left: auto; }
+.list-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.list-tools input[type='search'] { flex: 1 1 14rem; width: auto; }
+.view-switch { margin: 0.4rem 0 0; }
+.list-asides { display: flex; gap: 0.4rem; margin-left: auto; }
 .cv-folder-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
 .cv-folder-bar nav { margin-right: auto; overflow-wrap: anywhere; }
-.cvs-page .drop { border-style: dashed; border-color: var(--accent); }
-.cvs-page .drop.over { border-style: solid; background: rgb(120 169 255 / 0.3); }
-.cv-tags { margin-top: 0.6rem; }
-.cvs-page .chip { display: inline-flex; gap: 0.4em; align-items: center; padding: 0.3em 0.75em; }
+.list-page .drop { border-style: dashed; border-color: var(--accent); }
+.list-page .drop.over { border-style: solid; background: rgb(120 169 255 / 0.3); }
+.list-chips { margin-top: 0.6rem; }
+.list-page .chip { display: inline-flex; gap: 0.4em; align-items: center; padding: 0.3em 0.75em; }
 /* The table (CvList.tsx). A whole row opens its CV: the link in it covers the row. */
-.cv-table { width: 100%; margin-top: 0.9rem; border-spacing: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.cv-table th { padding: 0.35rem 0.2rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.85em; font-weight: 600; text-align: left; white-space: nowrap; }
-.cv-table th button { padding: 0.25em 0.5em; color: inherit; font-weight: inherit; }
-.cv-table th[aria-sort] button { color: var(--text); }
-.cv-table th:first-child { padding-left: 0.5rem; }
-.cv-table td { padding: 0.65rem 0.7rem; border-bottom: 1px solid var(--line); font-size: 0.92em; }
-.cv-table tbody tr { position: relative; }
-.cv-table tbody tr:last-child td { border-bottom: 0; }
-.cv-table tbody tr:hover { background: rgb(255 255 255 / 0.04); }
-.cv-table tr[draggable='true'] { cursor: grab; }
-.cv-table tr.dragging { opacity: 0.4; }
-.cv-table tr.drop { outline: 1px dashed var(--accent); outline-offset: -2px; }
-.cv-table tr.drop.over { outline-style: solid; }
-.cv-table td small { display: block; color: var(--muted); }
-.cv-table td:is([data-label='Category'], [data-label='Edited'], [data-label='Created']) { white-space: nowrap; }
-.cv-table .none, .cv-wide { color: var(--muted); }
-.cv-table .cv-name { min-width: 14rem; font-size: 1em; }
-.cv-name > div { display: flex; gap: 0.75rem; align-items: center; }
-.cv-icon { flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--accent); }
-.cv-icon .tag-glyph { width: 1.15rem; height: 1.15rem; }
-.cv-icon.folder { border-color: transparent; background: none; }
-.cv-icon.on { border-color: var(--accent); }
-.cv-open { padding: 0; border: 0; background: none; color: var(--text); font-weight: 600; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
-.cv-open:hover:not(:disabled) { background: none; }
-.cv-open::after { content: ''; position: absolute; inset: 0; }
-.cv-open:focus-visible { outline: 0; }
-.cv-open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cv-more { width: 1%; }
-.cv-more .icon-button { position: relative; z-index: 1; }
-.cv-sort { display: none; gap: 0.5rem; align-items: center; margin-top: 0.9rem; color: var(--muted); }
-.cv-sort select { width: auto; }
+.list-table { width: 100%; margin-top: 0.9rem; border-spacing: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.list-table th { padding: 0.35rem 0.2rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.85em; font-weight: 600; text-align: left; white-space: nowrap; }
+.list-table th button { padding: 0.25em 0.5em; color: inherit; font-weight: inherit; }
+.list-table th[aria-sort] button { color: var(--text); }
+.list-table th:first-child { padding-left: 0.5rem; }
+.list-table td { padding: 0.65rem 0.7rem; border-bottom: 1px solid var(--line); font-size: 0.92em; }
+.list-table tbody tr { position: relative; }
+.list-table tbody tr:last-child td { border-bottom: 0; }
+.list-table tbody tr:hover { background: rgb(255 255 255 / 0.04); }
+.list-table tr[draggable='true'] { cursor: grab; }
+.list-table tr.dragging { opacity: 0.4; }
+.list-table tr.drop { outline: 1px dashed var(--accent); outline-offset: -2px; }
+.list-table tr.drop.over { outline-style: solid; }
+.list-table td small { display: block; }
+.list-table td:is([data-label='Category'], [data-label='Edited'], [data-label='Created']) { white-space: nowrap; }
+.list-table .none, .list-wide { color: var(--muted); }
+.list-table .list-name { min-width: 14rem; font-size: 1em; }
+.list-name > div { display: flex; gap: 0.75rem; align-items: center; }
+.list-icon { flex: none; display: grid; place-items: center; width: 2.3rem; height: 2.3rem; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--accent); }
+.list-icon .tag-glyph { width: 1.15rem; height: 1.15rem; }
+.list-icon.folder { border-color: transparent; background: none; }
+.list-icon.on { border-color: var(--accent); }
+.list-open { padding: 0; border: 0; background: none; color: var(--text); font-weight: 600; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+.list-open:hover:not(:disabled) { background: none; }
+.list-open::after { content: ''; position: absolute; inset: 0; }
+.list-open:focus-visible { outline: 0; }
+.list-open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.list-more { width: 1%; }
+.list-more > span { display: flex; gap: 0.1rem; align-items: center; justify-content: flex-end; }
+.list-more button { white-space: nowrap; }
+.list-more button, .list-table td > :is(.switch, button) { position: relative; z-index: 1; }
+.list-table th > span { padding: 0.25em 0.5em; }
+.list-table .badge { white-space: nowrap; }
+.list-sort { display: none; gap: 0.5rem; align-items: center; margin-top: 0.9rem; color: var(--muted); }
+.list-sort select { width: auto; }
 /* With no room for columns, each CV is a card with its name on top and the rest labeled below. */
-.cvs-page { container-type: inline-size; }
+.list-page { container-type: inline-size; }
 @container (max-width: 46rem) {
-  .cv-sort { display: flex; }
-  .cv-table thead { display: none; }
-  .cv-table, .cv-table tbody { display: block; border: 0; background: none; }
-  .cv-table tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.6rem 0.8rem; margin: 0.5rem 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-  .cv-table tbody td { padding: 0; border: 0; }
-  .cv-table .cv-name { grid-column: 1 / -1; min-width: 0; padding-right: 2.6rem; }
-  .cv-table td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.85em; }
-  .cv-table .cv-wide { grid-column: 1 / -1; }
-  .cv-table .cv-more { position: absolute; top: 0.8rem; right: 0.7rem; width: auto; }
+  .list-sort { display: flex; }
+  .list-table thead { display: none; }
+  .list-table, .list-table tbody { display: block; border: 0; background: none; }
+  .list-table tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.6rem 0.8rem; margin: 0.5rem 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .list-table tbody td { padding: 0; border: 0; }
+  .list-table .list-name { grid-column: 1 / -1; min-width: 0; padding-right: 2.6rem; }
+  .list-table td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.85em; }
+  .list-table .list-wide { grid-column: 1 / -1; }
+  .list-table .list-more { position: absolute; top: 0.8rem; right: 0.7rem; width: auto; }
+  /* What they do is in the menu too, and in what the card opens. */
+  .list-more .quick { display: none; }
 }
 /* The list beside an open CV or game (Sidebar.tsx), on the left like the history on the right. */
 :root { --sidebar-width: min(17rem, 88vw); }
@@ -1038,7 +1042,7 @@ main:has(> .analytics) { padding: 0; }
 .sidebar-folder .history-chevron { display: grid; place-items: center; width: 1rem; height: 1rem; margin: 0; }
 .comment-count { display: inline-flex; flex: none; gap: 0.3em; align-items: center; color: var(--muted); font-size: 0.85em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .comment-count svg { width: 0.95em; height: 0.95em; color: var(--accent); }
-.cv-name .comment-count { margin-left: 0.6rem; vertical-align: middle; }
+.list-name .comment-count { margin-left: 0.6rem; vertical-align: middle; }
 .sidebar-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 999px; background: var(--tone); }
 .sidebar-dot.gone { --tone: #ff6b6b; }
 .sidebar-dot.new { --tone: #42be65; }
@@ -1063,11 +1067,11 @@ main:has(> .analytics) { padding: 0; }
   .cv-categories .row select { order: 1; width: 100%; }
 }
 .cv-categories .icon-picker { margin-top: 0.5rem; }
-.cv-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.25rem; }
-.cv-badge { padding: 0.05em 0.6em; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 0.8em; }
-.cv-badge.site { background: rgb(66 190 101 / 0.16); color: var(--ok); }
-.cv-badge.behind { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
-.cv-badge.sent { background: rgb(120 169 255 / 0.18); color: #a6c8ff; }
+.badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.25rem; }
+.badge { padding: 0.05em 0.6em; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 0.8em; }
+.badge.good { background: rgb(66 190 101 / 0.16); color: var(--ok); }
+.badge.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.badge.info { background: rgb(120 169 255 / 0.18); color: #a6c8ff; }
 
 /* The CV editor (CvEditor.tsx), on the game editor's own layout. */
 .cv-back { display: grid; place-items: center; color: var(--text); text-decoration: none; }
@@ -1227,10 +1231,53 @@ blockquote.quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 .cv-templates button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .cv-templates img { display: block; width: 100%; aspect-ratio: 210 / 297; margin-bottom: 0.3rem; border-radius: 3px; object-fit: cover; object-position: top; background: #fff; }
 
-/* The job search: its studios and its filter. */
-.studio { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-.studio small { display: block; }
-.studio + .row select { width: auto; }
+/* The job search (JobsPage.tsx) and what its lists add to the library's. */
+.mode-switch a { display: flex; gap: 0.5rem; align-items: center; color: inherit; text-decoration: none; }
+.mode-switch a.on { background: var(--accent); color: #0b1a33; }
+.view-switch :is(a, button) { display: flex; gap: 0.5rem; align-items: center; padding: 0.45rem 1.2rem; font-weight: 600; }
+.view-switch :is(a, button):not(.on):hover { background: rgb(255 255 255 / 0.06); }
+.view-switch .on small { color: inherit; }
+.list-notice { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; padding: 0.5rem 0.8rem; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.list-notice.is-news { border-color: var(--line); background: var(--panel); }
+.list-notice > span > span { display: block; }
+ul.blocked { display: block; margin: 0.2rem 0 0.75rem; padding: 0; list-style: none; }
+.time-fields { align-items: flex-start; }
+.time-fields .field { margin-bottom: 0.3rem; }
+.time-fields :is(input, select) { width: 100%; }
+.list-next { display: block; margin: 0.9rem auto 0; }
+.with-icon { display: inline-flex; gap: 0.5rem; align-items: center; }
+.with-icon.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+/* Over the row's own button, to be pointed at. */
+.list-place { position: relative; z-index: 1; width: fit-content; max-width: 13rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.list-place.has-time { text-decoration: underline dotted; text-underline-offset: 0.2em; }
+.edited { white-space: nowrap; }
+.fresh { color: var(--ok); font-weight: 600; }
+.switch { display: inline-flex; gap: 0.6rem; align-items: center; cursor: pointer; }
+.switch input { position: relative; flex: none; width: 2.3rem; height: 1.3rem; min-height: 0; margin: 0; padding: 0; border: 1px solid #4a4a4a; border-radius: 999px; appearance: none; background: var(--raised); cursor: inherit; transition: background 0.15s, border-color 0.15s; }
+.switch input::after { content: ''; position: absolute; top: 50%; left: 0.17rem; width: 0.85rem; height: 0.85rem; border-radius: 999px; background: var(--muted); transform: translateY(-50%); transition: left 0.15s; }
+.switch input:checked { border-color: var(--accent); background: var(--accent); }
+.switch input:checked::after { left: 1.15rem; background: #0b1a33; }
+.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch:has(:disabled) { opacity: 0.45; cursor: default; }
+.setting { margin-top: 1rem; }
+.setting + .row { margin-top: 0.75rem; }
+.setting small { display: block; margin: 0.25rem 0 0 2.9rem; }
+.list-table progress { display: block; width: 7rem; height: 0.4rem; accent-color: var(--accent); }
+.modal:has(.job-details) { width: min(46rem, 100%); }
+.job-details dl { display: grid; gap: 0.5rem; margin: 0.75rem 0 1.25rem; }
+.job-details dl > div { display: grid; grid-template-columns: 8.5rem 1fr; gap: 0.75rem; }
+.job-details dt { color: var(--muted); }
+.job-details dd { margin: 0; overflow-wrap: anywhere; }
+.job-details dd > span:not(.warning) { display: block; }
+.job-post { max-height: 45dvh; overflow: auto; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: #0e0e0e; white-space: pre-wrap; overflow-wrap: anywhere; }
+.modal-actions .aside { margin-right: auto; }
+@media (max-width: 799px) {
+  /* Like the top bar on a phone: the symbol over the name. */
+  .view-switch { display: flex; }
+  .view-switch :is(a, button) { flex: 1; justify-content: center; padding: 0.4rem 0.3rem; font-size: 0.8rem; }
+  .view-switch :has(> svg) { flex-direction: column; gap: 0.2rem; }
+  .job-details dl > div { grid-template-columns: 1fr; gap: 0; }
+}
 .panel.words h2 { margin: 0 0 0.4rem; }
 .panel.words h3 { margin-top: 1rem; font-size: 1em; }
 .years input { width: 5rem; }

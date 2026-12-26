@@ -3,7 +3,7 @@
  * explorer: at the mouse, kept inside the window, and used with the mouse or the arrow keys.
  * It closes with Escape, a click anywhere else, or when the page moves under it.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useCloseOutside } from './outside.ts';
@@ -23,6 +23,18 @@ export function pointOf(event: MouseEvent): Point {
   if (event.clientX || event.clientY) return { x: event.clientX, y: event.clientY };
   const box = event.currentTarget.getBoundingClientRect();
   return { x: box.left, y: box.bottom };
+}
+
+/** A menu for each thing in a list, one open at a time: what to show, and what opens one at the mouse. */
+export function useMenu(): [ReactNode, (label: string, items: () => MenuItem[]) => (event: MouseEvent) => void] {
+  const [menu, setMenu] = useState<{ label: string; at: Point; items: MenuItem[] } | null>(null);
+  const close = useCallback(() => setMenu(null), []);
+  const open = (label: string, items: () => MenuItem[]) => (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({ label, at: pointOf(event), items: items() });
+  };
+  return [menu && <Menu {...menu} onClose={close} />, open];
 }
 
 export function Menu({ label, at, items, onClose }: { label: string; at: Point; items: MenuItem[]; onClose: () => void }) {

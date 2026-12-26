@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ago, byMonth, versionTime } from '../src/content/time.ts';
+import { ago, byMonth, dayHere, madeOn, versionTime } from '../src/content/time.ts';
+
+it('keeps a day without a time on that day, wherever it is read', () => {
+  for (const day of ['2026-12-20', '2026-12-20T00:00:00+00:00']) expect(madeOn(dayHere(day))).toBe('Dec 20, 2026');
+  expect(dayHere('2026-12-20T15:30:00Z')).toBe('2026-12-20T15:30:00Z');
+});
 
 describe('short card times', () => {
   const now = Date.parse('2026-12-19T12:00:00Z');

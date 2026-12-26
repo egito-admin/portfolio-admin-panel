@@ -19,6 +19,15 @@ export function ago(iso: string, now = Date.now()): string {
   return relative.format(-Math.floor(seconds / size), unit);
 }
 
+/**
+ * A day without a time is saved as its midnight in UTC, which west of there is still the day before.
+ * This gives that day's midnight here, and leaves a real moment as it is.
+ */
+export function dayHere(iso: string): string {
+  const at = new Date(iso);
+  return at.getTime() % (24 * 60 * 60 * 1000) === 0 ? new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()).toISOString() : iso;
+}
+
 /** The day something was made, always with its year: "Dec 23, 2026". */
 export const madeOn = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 

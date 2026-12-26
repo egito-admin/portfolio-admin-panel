@@ -2,6 +2,7 @@
  * Where new jobs come from and which ones count: the settings behind the Jobs page. The reading and the
  * filter are the discover function's, in egito-backend.
  */
+import { dayInBrazil } from './times.ts';
 
 /** The kinds of company, each with its own titles. */
 export const KINDS = { games: 'Games', ai: 'AI' } as const;
@@ -70,7 +71,13 @@ export interface Service {
   used_month: number;
   read_at: string | null;
   error: string | null;
+  /** The searches that were started and aren't collected yet. */
+  pending: unknown[];
+  /** While it's being read, when to stop waiting for that. */
+  busy_until: string | null;
 }
+/** What it gave this month. The database starts the count again when it's next read. */
+export const usedNow = ({ used_on, used_month }: Service) => (used_on.slice(0, 7) === dayInBrazil().slice(0, 7) ? used_month : 0);
 export type BoardPlace = Pick<Board, 'system' | 'slug' | 'region'>;
 
 interface System {

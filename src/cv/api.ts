@@ -27,6 +27,8 @@ export interface Category {
   name: string;
   /** A Font Awesome icon's name. */
   icon: string;
+  /** The site's role page its CVs link to, like developer, or null for the homepage. */
+  siteRole: string | null;
 }
 
 export type Purpose = 'cv' | 'letter';
@@ -43,6 +45,8 @@ export interface CvDocument {
   folderId: string | null;
   /** Null for one in no category, like every layout. */
   categoryId: string | null;
+  /** The site's role page its links open, from its category. Null for the homepage. One that was sent keeps the role it had. */
+  role: string | null;
   tags: string[];
   isTemplate: boolean;
   content: string;
@@ -88,13 +92,13 @@ export interface CvVersion {
 
 const FILES = 'cv-files';
 const COLUMNS =
-  'id, kind, purpose, is_text, name, folder_id, category_id, tags, is_template, content, version, approved_version, layout_id, copied_from, copied_version, status, site_path, site_version, site_layout_id, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, sent_to, created_by, created_at, updated_by, updated_at';
+  'id, kind, purpose, is_text, name, folder_id, category_id, tags, is_template, content, version, approved_version, layout_id, copied_from, copied_version, status, site_path, site_version, site_layout_id, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, frozen_role, sent_to, created_by, created_at, updated_by, updated_at';
 
 const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
 };
 
-const asDocument = (row: Record<string, unknown>) =>
+const asDocument = (row: Record<string, unknown>, categories: Category[]) =>
   ({
     id: row.id,
     kind: row.kind,
@@ -103,6 +107,7 @@ const asDocument = (row: Record<string, unknown>) =>
     name: row.name,
     folderId: row.folder_id,
     categoryId: row.category_id,
+    role: row.frozen_at ? row.frozen_role : (categories.find((category) => category.id === row.category_id)?.siteRole ?? null),
     tags: row.tags,
     isTemplate: row.is_template,
     content: row.content,
@@ -128,16 +133,16 @@ const asDocument = (row: Record<string, unknown>) =>
 
 /** Every CV and layout, the last edited first. */
 export async function loadCvs(): Promise<CvDocument[]> {
-  const { data, error } = await supabase.from('cv_documents').select(COLUMNS).order('updated_at', { ascending: false });
+  const [{ data, error }, categories] = await Promise.all([supabase.from('cv_documents').select(COLUMNS).order('updated_at', { ascending: false }), loadCategories()]);
   fail('Reading the CVs', error);
-  return (data ?? []).map(asDocument);
+  return (data ?? []).map((row) => asDocument(row, categories));
 }
 
 /** One CV or layout as the database has it now, or null when it's gone. */
 export async function loadCv(id: string): Promise<CvDocument | null> {
-  const { data, error } = await supabase.from('cv_documents').select(COLUMNS).eq('id', id).maybeSingle();
+  const [{ data, error }, categories] = await Promise.all([supabase.from('cv_documents').select(COLUMNS).eq('id', id).maybeSingle(), loadCategories()]);
   fail('Reading the CV', error);
-  return data ? asDocument(data) : null;
+  return data ? asDocument(data, categories) : null;
 }
 
 export interface NewCv {
@@ -161,7 +166,7 @@ export async function createCv(cv: NewCv): Promise<CvDocument> {
     .select(COLUMNS)
     .single();
   fail(`Adding ${cv.name}`, error);
-  return asDocument(data!);
+  return asDocument(data!, await loadCategories());
 }
 
 export type Details = Partial<Pick<CvDocument, 'name' | 'folderId' | 'categoryId' | 'tags' | 'isTemplate' | 'purpose' | 'layoutId' | 'status'>>;
@@ -222,13 +227,14 @@ export async function deleteFolder(id: string): Promise<void> {
 }
 
 export async function loadCategories(): Promise<Category[]> {
-  const { data, error } = await supabase.from('cv_categories').select('id, name, icon').order('name');
+  const { data, error } = await supabase.from('cv_categories').select('id, name, icon, site_role').order('name');
   fail('Reading the categories', error);
-  return data ?? [];
+  return (data ?? []).map(({ site_role, ...category }) => ({ ...category, siteRole: site_role }));
 }
 
 /** Adds a category, or changes the one with this id. */
-export async function saveCategory({ id, ...row }: Omit<Category, 'id'> & { id?: string }): Promise<void> {
+export async function saveCategory({ id, name, icon, siteRole }: Omit<Category, 'id'> & { id?: string }): Promise<void> {
+  const row = { name, icon, site_role: siteRole };
   const categories = supabase.from('cv_categories');
   const { error } = await (id ? categories.update(row).eq('id', id) : categories.insert(row));
   if (error?.message.includes('cv_categories_name')) throw new ApiError(`There's already a category called ${row.name}.`);
@@ -307,7 +313,7 @@ async function namesIn(folder: string): Promise<string[]> {
 export async function sentSource(cv: CvDocument): Promise<Source> {
   const [own, layouts, packages] = await Promise.all([loadFiles(cv.id), cv.layoutId ? loadFiles(cv.layoutId) : [], namesIn(`${cv.id}/packages`)]);
   const kept = packages.map((object) => ({ path: packagePath(object.split('/').at(-1)!.replace(/\.tar\.gz$/, '')), object }));
-  return { content: cv.content, layout: cv.frozenLayout || null, files: [...together(filesAt(own), filesAt(layouts, cv.frozenLayoutVersion ?? 0)), ...kept] };
+  return { content: cv.content, layout: cv.frozenLayout || null, role: cv.role, files: [...together(filesAt(own), filesAt(layouts, cv.frozenLayoutVersion ?? 0)), ...kept] };
 }
 
 // ── history and comments ────────────────────────────────────────────────────────────────
@@ -367,21 +373,22 @@ export const cvNotes = notesIn('cv_notes');
 
 /**
  * What an old version was drawn from. The history keeps a layout's text once per editing
- * session, so the layout is the one its session at the time ended with.
+ * session, so the layout is the one its session at the time ended with. It doesn't keep the
+ * role, so the links are the ones it would have now.
  */
-export async function pastSource(id: string, version: Pick<CvVersion, 'content' | 'number' | 'layoutId' | 'layoutVersion'>): Promise<Source> {
+export async function pastSource({ id, role }: Pick<CvDocument, 'id' | 'role'>, version: Pick<CvVersion, 'content' | 'number' | 'layoutId' | 'layoutVersion'>): Promise<Source> {
   const { layoutId } = version;
   const then = version.layoutVersion ?? 0;
   const [own, layouts, sessions] = await Promise.all([loadFiles(id), layoutId ? loadFiles(layoutId) : [], layoutId ? loadVersions(layoutId) : []]);
   const layout = sessions.filter((session) => session.number >= then).sort((a, b) => a.number - b.number)[0];
-  return { content: version.content, layout: layout?.content ?? null, files: together(filesAt(own, version.number), filesAt(layouts, then)) };
+  return { content: version.content, layout: layout?.content ?? null, role, files: together(filesAt(own, version.number), filesAt(layouts, then)) };
 }
 
 /** What a CV is drawn from now. One that was sent is drawn as it was then. */
 export async function presentSource(cv: CvDocument, layout: CvDocument | undefined): Promise<Source> {
   if (cv.frozenAt) return sentSource(cv);
   const [own, theirs] = await Promise.all([loadFiles(cv.id), layout ? loadFiles(layout.id) : []]);
-  return { content: cv.content, layout: layout?.content ?? null, files: together(filesAt(own), filesAt(theirs)) };
+  return { content: cv.content, layout: layout?.content ?? null, role: cv.role, files: together(filesAt(own), filesAt(theirs)) };
 }
 
 /** The text of a CV that isn't open in this window, to change it as one edit among everyone's. */

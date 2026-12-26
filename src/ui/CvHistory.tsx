@@ -136,14 +136,14 @@ export function CvComparePage({ id, which }: { id: string; which: string }) {
   if (!cv || !(which === 'original' ? original : picked)) return <p className="empty">This version isn't in the history anymore.</p>;
 
   const present = (document: CvDocument, label: string) => sideNow(document, label, documents);
-  const past = (document: string, version: CvVersion, label: string): Side => ({ key: version.id, label, content: version.content, load: () => pastSource(document, version) });
+  const past = (document: CvDocument, version: CvVersion, label: string): Side => ({ key: version.id, label, content: version.content, load: () => pastSource(document, version) });
   const copied = originals?.find((item) => item.number === cv.copiedVersion);
   const earlier = versions[at + 1];
   const [left, right] = original
-    ? [mode === 'before' && copied ? past(original.id, copied, `${original.name}, when copied`) : present(original, `${original.name}, now`), present(cv, `${cv.name}, now`)]
+    ? [mode === 'before' && copied ? past(original, copied, `${original.name}, when copied`) : present(original, `${original.name}, now`), present(cv, `${cv.name}, now`)]
     : mode === 'now'
-      ? [past(id, picked!, `Then, ${ago(picked!.savedAt)}`), present(cv, 'Now')]
-      : [earlier ? past(id, earlier, 'Before this version') : null, past(id, picked!, 'After this version')];
+      ? [past(cv, picked!, `Then, ${ago(picked!.savedAt)}`), present(cv, 'Now')]
+      : [earlier ? past(cv, earlier, 'Before this version') : null, past(cv, picked!, 'After this version')];
   const labels: [string, string] = [left?.label ?? 'Before this version', right.label];
   const title = original ? `compared with ${original.name}` : `in “${picked!.label || versionTime(picked!.savedAt)}”`;
 

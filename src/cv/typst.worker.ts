@@ -143,8 +143,9 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       else compiler.mapShadow(`/${path}`, bytes);
     }
     // The layout refuses to build more than one page, except in the panel, which has to
-    // show what runs over. The checks count the pages here instead.
-    const inputs = { panel: '1' };
+    // show what runs over. The checks count the pages here instead. Its links to the
+    // portfolio open the page of this role.
+    const inputs = { panel: '1', role: data.role ?? '' };
     const problemsOf = (diagnostics: DiagnosticsData['full'][] | undefined) =>
       (diagnostics ?? []).map((item) => {
         const [line, column] = item.range.split('-')[0]!.split(':').map(Number);

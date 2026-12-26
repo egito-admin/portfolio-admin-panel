@@ -1,6 +1,7 @@
-/** The form for the CVs' categories: their names and icons, new ones, and the ones to delete. */
+/** The form for the CVs' categories: their names, icons and the page of the site their CVs link to, new ones, and the ones to delete. */
 import { useState } from 'react';
 import { deleteCategory, saveCategory, type Category, type CvDocument } from '../cv/api.ts';
+import { useWorkspace } from '../workspace.tsx';
 import { FormModal } from './CvDetails.tsx';
 import { IconPicker } from './IconPicker.tsx';
 import { TagIcon } from './TagIcon.tsx';
@@ -10,6 +11,9 @@ type Draft = Omit<Category, 'id'> & { key: string; id?: string };
 
 export function CategoriesForm({ categories, documents, onSaved, onClose }: { categories: Category[]; documents: CvDocument[]; onSaved: () => void; onClose: () => void }) {
   const [drafts, setDrafts] = useState<Draft[]>(() => categories.map((category) => ({ ...category, key: category.id })));
+  const { schema } = useWorkspace();
+  // One that's saved is there even when the site doesn't have its page.
+  const pages = [...new Set([...(schema?.roles ?? []).map((role) => role.id), ...categories.flatMap(({ siteRole }) => siteRole ?? [])])];
   const [picking, setPicking] = useState<string | null>(null);
   const gone = categories.filter((category) => !drafts.some((draft) => draft.id === category.id));
   const left = documents.filter((cv) => gone.some((category) => category.id === cv.categoryId)).length;
@@ -23,9 +27,9 @@ export function CategoriesForm({ categories, documents, onSaved, onClose }: { ca
         try {
           // The deleted ones first, so a new one can take their name.
           for (const { id } of gone) await deleteCategory(id);
-          for (const { id, name, icon } of drafts) {
+          for (const { id, name, icon, siteRole } of drafts) {
             const was = categories.find((category) => category.id === id);
-            if (!was || was.name !== name.trim() || was.icon !== icon) await saveCategory({ id, name: name.trim(), icon });
+            if (!was || was.name !== name.trim() || was.icon !== icon || was.siteRole !== siteRole) await saveCategory({ id, name: name.trim(), icon, siteRole });
           }
         } finally {
           // After a failure too: the changes before it were saved.
@@ -33,7 +37,7 @@ export function CategoriesForm({ categories, documents, onSaved, onClose }: { ca
         }
       }}
     >
-      <p>The kinds of job a CV can be for. A CV shows the icon of its category.</p>
+      <p>The kinds of job a CV can be for. A CV shows the icon of its category, and its portfolio links open the page you pick here. The ones already sent keep the links they had.</p>
       <ul className="cv-categories">
         {drafts.map((draft) => (
           <li key={draft.key}>
@@ -42,6 +46,14 @@ export function CategoriesForm({ categories, documents, onSaved, onClose }: { ca
                 <TagIcon icon={draft.icon} />
               </button>
               <input autoFocus={!draft.id} aria-label="Name" value={draft.name} onChange={(event) => change(draft.key, { name: event.target.value })} required maxLength={40} placeholder="Name" />
+              <select aria-label={`Page ${draft.name || 'the new category'} links to`} title="The page of the site its CVs link to" value={draft.siteRole ?? ''} onChange={(event) => change(draft.key, { siteRole: event.target.value || null })}>
+                <option value="">Home page</option>
+                {pages.map((page) => (
+                  <option key={page} value={page}>
+                    /{page}/
+                  </option>
+                ))}
+              </select>
               <button type="button" className="ghost danger" aria-label={`Delete ${draft.name || 'the new category'}`} onClick={() => setDrafts(drafts.filter((other) => other !== draft))}>
                 Delete
               </button>
@@ -61,7 +73,7 @@ export function CategoriesForm({ categories, documents, onSaved, onClose }: { ca
           </li>
         ))}
       </ul>
-      <button type="button" onClick={() => setDrafts([...drafts, { key: crypto.randomUUID(), name: '', icon: 'briefcase' }])}>
+      <button type="button" onClick={() => setDrafts([...drafts, { key: crypto.randomUUID(), name: '', icon: 'briefcase', siteRole: null }])}>
         + New category
       </button>
       {left > 0 && (

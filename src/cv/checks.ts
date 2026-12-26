@@ -41,7 +41,7 @@ export interface Company {
   approves: boolean;
 }
 
-const EMPTY_LIST: Finding = { message: 'The list is empty, so nothing was checked. Fill it in with "Words to avoid", below.' };
+const EMPTY_LIST: Finding = { message: 'The list is empty, so nothing was checked. Fill it in with "Words to avoid".' };
 const NO_NAMES = 'No name that has to stay private';
 const NAME = 'Roger Egito';
 const UPCOMING = /\b(upcoming|in development|closed beta|unannounced|unreleased)\b/i;
@@ -149,6 +149,12 @@ export function checkCv({ content, problems, page, rules, purpose = 'cv' }: { co
 function distinct(found: Finding[]): Finding[] {
   return found.filter((item, index) => found.findIndex((other) => other.message === item.message && (item.line === undefined || other.line === item.line)) === index);
 }
+
+/** What a check found, in a line. */
+export const sayCheck = ({ label, found }: Check) => `${label}: ${found.map(({ message, line }) => `${message}${line ? ` (line ${line})` : ''}`).join(', ')}`;
+
+/** The companies in a text that have to approve it in writing first. */
+export const approversOf = (text: string, { companies }: Rules) => companies.filter((company) => company.approves && mentions(text, company)).map(({ name }) => name);
 
 export const blocks = (checks: Check[]) => checks.filter((item) => item.level === 'block');
 export const warns = (checks: Check[]) => checks.filter((item) => item.level === 'warn');

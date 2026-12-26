@@ -102,7 +102,7 @@ export async function readEdits(id: string, layoutBefore?: string | null): Promi
   const { remove, put } = filesToUndo(own, now.approvedVersion);
   const loadThen = async () => {
     const theirs = layoutThen ? await loadFiles(layoutThen.id) : [];
-    return { content, layout: layoutThen?.content ?? null, files: together(filesAt(own, now.approvedVersion), filesAt(theirs)) };
+    return { content, layout: layoutThen?.content ?? null, role: now.role, files: together(filesAt(own, now.approvedVersion), filesAt(theirs)) };
   };
   return {
     document: now,

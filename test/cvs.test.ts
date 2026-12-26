@@ -43,7 +43,7 @@ const run = (change: Partial<Parameters<typeof checkCv>[0]> = {}) => checkCv({ c
 const ids = (checks: ReturnType<typeof run>) => checks.map((check) => check.id);
 
 const cv = (change: Partial<CvDocument>): CvDocument => ({
-  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', purpose: 'cv', isText: false, name: 'Designer', folderId: null, categoryId: null, tags: [], isTemplate: false, content: TEXT, version: 1, approvedVersion: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
+  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', purpose: 'cv', isText: false, name: 'Designer', folderId: null, categoryId: null, role: null, tags: [], isTemplate: false, content: TEXT, version: 1, approvedVersion: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
   status: 'active', sitePath: null, siteVersion: null, siteLayoutId: null, siteLayoutVersion: null, frozenAt: null, frozenLayout: null, frozenLayoutVersion: null, sentTo: null, createdBy: null, createdAt: '2026-12-23T00:00:00Z', updatedBy: null, updatedAt: '2026-12-23T00:00:00Z', ...change,
 });
 
@@ -236,7 +236,7 @@ describe('the library', () => {
 
   test("an uploaded file keeps its name, and says its category when it's one of ours", () => {
     const files = ['Roger_Egito_CV_Designer.typ', 'Roger_Egito_CV.typ', 'Acme level designer.typ', 'Designers.typ'];
-    const categories = ['General', 'Designer'].map((name) => ({ id: name, name, icon: 'pen' }));
+    const categories = ['General', 'Designer'].map((name) => ({ id: name, name, icon: 'pen', siteRole: null }));
     expect(files.map(nameOfFile)).toEqual(['Roger Egito CV Designer', 'Roger Egito CV', 'Acme level designer', 'Designers']);
     expect(files.map((file) => categoryOfFile(file, categories)?.id)).toEqual(['Designer', 'General', 'Designer', undefined]);
   });
@@ -262,6 +262,10 @@ describe('the library', () => {
     const file = stamp(cv({ version: 7 }));
     expect(readStamp(file)).toEqual({ content: TEXT, id: cv({}).id, version: 7 });
     expect(readStamp(file.replace(/\n/g, '\r\n'))).toEqual({ content: TEXT, id: cv({}).id, version: 7 });
+    // One for a role says which, to build it with the same links.
+    const forRole = stamp(cv({ version: 7, role: 'developer' }));
+    expect(forRole.split('\n')[0]).toBe(`// From the CV library: ${cv({}).id}, version 7, role=developer`);
+    expect(readStamp(forRole)).toEqual({ content: TEXT, id: cv({}).id, version: 7 });
     expect(readStamp(TEXT)).toEqual({ content: TEXT });
   });
 

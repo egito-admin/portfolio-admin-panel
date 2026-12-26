@@ -22,6 +22,8 @@ export interface Source {
   content: string;
   /** Null for a CV that uses no layout. */
   layout: string | null;
+  /** The site's role page its links open, like developer, or null for the homepage. The layout reads it as sys.inputs.role. */
+  role: string | null;
   files: { path: string; object: string }[];
 }
 

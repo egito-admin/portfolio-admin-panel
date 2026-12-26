@@ -24,7 +24,7 @@ export interface Drawing {
 }
 
 /** Two sources that draw the same page. */
-const same = (a: Source, b: Source) => a.content === b.content && a.layout === b.layout && filesKey(a.files) === filesKey(b.files);
+const same = (a: Source, b: Source) => a.content === b.content && a.layout === b.layout && a.role === b.role && filesKey(a.files) === filesKey(b.files);
 
 /** `source` is null while something it needs is still on its way. */
 export function useDrawing(source: Source | null): Drawing {

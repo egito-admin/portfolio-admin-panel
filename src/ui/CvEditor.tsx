@@ -141,12 +141,13 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   }, [cv.id]);
   const missing = isText || own.files === null || others.files === null || (isLayout ? !sample : cv.layoutId !== null && !layoutDoc);
   const otherText = other?.content ?? null;
+  const sampleRole = sample?.role ?? null;
   const source = useMemo<Source | null>(() => {
     if (cv.frozenAt) return sent;
     if (missing) return null;
     const [mine, theirs] = [filesAt(own.files!), filesAt(others.files!)];
-    return isLayout ? { content: otherText!, layout: doc.text, files: together(theirs, mine) } : { content: doc.text, layout: otherText, files: together(mine, theirs) };
-  }, [cv.frozenAt, sent, missing, isLayout, doc.text, otherText, own.files, others.files]);
+    return isLayout ? { content: otherText!, layout: doc.text, role: sampleRole, files: together(theirs, mine) } : { content: doc.text, layout: otherText, role: cv.role, files: together(mine, theirs) };
+  }, [cv.frozenAt, cv.role, sampleRole, sent, missing, isLayout, doc.text, otherText, own.files, others.files]);
   const drawing = useDrawing(source);
   const history = useHistory();
   const sidebar = useSidebar('cvs');
@@ -372,7 +373,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       const version = canEdit ? await live.flush() : cv.version;
       if (canEdit) await pinVersions([{ id: cv.id, version }]);
       if (isText) return download(fileNames([cv.name], '.txt')[0]!, live.text);
-      download(fileNames([cv.name], '.typ')[0]!, stamp({ id: cv.id, version, content: live.text }));
+      download(fileNames([cv.name], '.typ')[0]!, stamp({ id: cv.id, version, role: cv.role, content: live.text }));
     });
 
   const makeVersion = (words: string) =>

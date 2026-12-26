@@ -121,9 +121,12 @@ export function placeBullet(text: string, position: number): { at: number; inden
   return { at: endOf(start), indent: '  ' };
 }
 
-/** The library's own line on top of a downloaded file: which CV it is, and at which version. */
-const STAMP = /^\/\/ From the CV library: ([0-9a-f-]{36}), version (\d+)\r?\n/;
-export const stamp = (cv: { id: string; version: number; content: string }) => `// From the CV library: ${cv.id}, version ${cv.version}\n${cv.content}`;
+/**
+ * The library's own line on top of a downloaded file: which CV it is, at which version, and the
+ * role its links need when it's built on a computer, with typst compile --input role=developer.
+ */
+const STAMP = /^\/\/ From the CV library: ([0-9a-f-]{36}), version (\d+)(?:, role=[a-z-]+)?\r?\n/;
+export const stamp = (cv: { id: string; version: number; role: string | null; content: string }) => `// From the CV library: ${cv.id}, version ${cv.version}${cv.role ? `, role=${cv.role}` : ''}\n${cv.content}`;
 
 export function readStamp(file: string): { content: string; id?: string; version?: number } {
   const match = STAMP.exec(file);

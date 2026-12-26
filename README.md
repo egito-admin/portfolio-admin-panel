@@ -61,14 +61,17 @@ npm run dev        # http://localhost:4321, which .env.development points at
    same letters, a setting both changed keeps the last one saved, and the panel says which to
    look at. Approving names the version that was on the screen, so a change saved meanwhile is
    never approved unseen.
-2. **Commit to draft** (Changes page) sends the ticked changes to the `draft` branch as one
-   commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
+2. **Going live** (Changes page): approved cards move there, the ticked ones, and one Publish makes
+   them live. Every kind of card goes through the same steps (`src/useMoves.ts`). For the site,
+   moving there sends the changes to the `draft` branch as one commit, through the portfolio Edge Function, which holds the GitHub token. A click on a
    card or one of its files compares it before and after, and Edit opens it where it's edited (`editPath` in
    `src/content/cardRoute.ts`). "See in Changes" in the game and CV editors is the way back
    (`src/ui/ChangesButton.tsx`). Every comparison has "What changed", a list of its changes that
    goes to the one that's clicked (`src/ui/ChangeList.tsx`). A game's files are ticked together, and a new or deleted game goes
    with the game list, so a commit of only some changes still builds. GitHub then builds
-   the site on that commit and the Changes page shows whether it passed.
+   the site on that commit, the Changes page shows whether it passed, and publishing merges it into
+   `main`. A CV, a letter, a layout or a file of the context never leaves the database, so
+   publishing one only makes it the version the next edits are compared with, or that Claude reads.
    A commit with a private name from "Words to avoid" in it is refused, since `draft` is
    public. The editor and the cards point out those names before that, and the words that
    companies leave out of what's said about them (`src/ui/WordNotice.tsx`). The function looks
@@ -76,13 +79,13 @@ npm run dev        # http://localhost:4321, which .env.development points at
    and their words, are picked in the panel (`src/ui/WordsToAvoid.tsx`) and kept in the database.
 3. **Looking at it:** pull `draft` and run `npm run dev` in the portfolio.
 
-Nothing here touches `main` or the live site.
+Nothing here touches `main` or the live site until Publish.
 
 ## What each role sees
 
 | Role | Games | Site (colors, info, CVs, background) | CV library | Context | People |
 | --- | --- | --- | --- | --- | --- |
-| Owner | Yes | Yes | Yes | Edits and approves | Manages admins, moderators, editors |
+| Owner | Yes | Yes | Yes | Edits, approves and publishes | Manages admins, moderators, editors |
 | Admin | Yes | Yes | Yes | Reads and proposes | Manages moderators, editors |
 | Moderator | Yes | No | No | No | Manages editors |
 | Editor | Yes | No | No | No | No |
@@ -109,7 +112,7 @@ A new page that shows shared data needs a `useNews` for it, and its table a trig
 
 The Context page (`src/ui/ContextPage.tsx`) has the files Claude reads before it writes about
 my work. A change to one waits on the Changes page like any other (`src/ui/ProposalCard.tsx`), and
-only the Owner approves it. Claude reaches the same files through a connector, set up in
+only the Owner approves and publishes it. The file stays as it was until then. Claude reaches the same files through a connector, set up in
 [egito-backend](https://github.com/Roger-Egito/egito-backend)'s README. Someone who adds it to
 their Claude account lands here to allow it (`src/ui/ConnectPage.tsx`).
 
@@ -155,8 +158,8 @@ never runs Claude by itself: nothing starts until that person sends the message.
   have a reply box right there.
 - **What it did:** every action is listed with its answer, and in "Claude's history" on the Changes
   page (`src/ui/ClaudeActions.tsx`). Each one, or the whole request, can be reverted
-  (`src/useRevert.tsx`). Texts and games also have their usual card on the board. The rest, like a
-  new name, waits there for Keep or Revert, on that card or on one of its own. If someone changed the item since, that's shown first
+  (`src/useRevert.tsx`). All of it is on the card of what it changed, a new name or a
+  deletion too, and goes through the same steps as everything else on the board. If someone changed the item since, that's shown first
   and never written over without a yes.
 - **`#/claude/<id>`** compares each text with and without what Claude changed (`undoClaude` in
   `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).
@@ -222,11 +225,11 @@ The game editor has the same list (`src/ui/Sidebar.tsx`), line, search and text 
 - **Checks:** `src/cv/checks.ts` holds plain functions with nothing of the panel in them. The words
   they look for are in the database, since this code is public, and are edited with "Words to
   avoid" on the CVs page or in a CV's Checks tab.
-- **Review of the code:** a CV or layout whose code or files aren't what was approved last has a
-  card on the Changes page, which the database puts there and takes off (`cv_review` in
-  egito-backend). The card is the diff of the code (`src/ui/CvEditCard.tsx`). Approving it is the
-  last step, since the code never goes to the site or its public repo. Discard brings the
-  approved code back (`src/cv/edits.ts`).
+- **Review:** a CV, letter or layout that isn't what was published last has a card on the Changes
+  page, which the database puts there and takes off (`cv_review` and `one_workflow` in
+  egito-backend). The card compares its pages and its code (`src/ui/CvEditCard.tsx`). An Admin can
+  take it through every step, since it never goes to the site or its public repo. Discard brings
+  the published version back (`src/cv/edits.ts`).
 - **On the site:** "Put on the site" makes the PDF and asks for it to replace one of the site's
   CVs. That's a change like any other upload, already in review, and later edits don't touch it.
   Its card draws both CVs from the versions they were made from (`src/ui/CvCard.tsx`). What the

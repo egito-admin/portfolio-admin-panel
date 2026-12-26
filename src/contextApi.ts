@@ -1,7 +1,8 @@
 /**
  * The career context: the files Claude reads before it writes anything about my work, and
  * the changes proposed to them. Everything goes through the database functions of the context
- * migration (egito-backend), which let Admins propose and only the Owner approve.
+ * migration (egito-backend), which let Admins propose and only the Owner approve and publish. A file
+ * changes when its change is published.
  */
 import { supabase } from './supabase.ts';
 
@@ -28,8 +29,14 @@ export interface Proposal {
   returned_at: string | null;
   returned_by: string | null;
   return_note: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
+  going_live_at: string | null;
   updated_at: string;
 }
+
+/** A proposal as it was read, so a step only covers that text. */
+type Read = Pick<Proposal, 'id' | 'revision'>;
 
 const checked = <T>({ data, error }: { data: unknown; error: { message: string } | null }): T => {
   if (error) throw new Error(error.message);
@@ -45,10 +52,10 @@ export async function loadContext(): Promise<{ files: ContextFile[]; proposals: 
 
 /** The proposals that wait for the Owner, the ones sent back too. */
 export async function loadProposals(): Promise<Proposal[]> {
-  return checked(await supabase.from('context_proposals').select('id, path, content, base_version, revision, note, author, through_app, returned_at, returned_by, return_note, updated_at').eq('status', 'pending').order('updated_at'));
+  return checked(await supabase.from('context_proposals').select('id, path, content, base_version, revision, note, author, through_app, returned_at, returned_by, return_note, approved_at, approved_by, going_live_at, updated_at').eq('status', 'pending').order('updated_at'));
 }
 
-/** One approved file, or null when there's none at that path. */
+/** One published file, or null when there's none at that path. */
 export async function loadContextFile(path: string): Promise<ContextFile | null> {
   return checked(await supabase.from('context_files').select(FILE).eq('path', path).maybeSingle());
 }
@@ -58,16 +65,29 @@ export async function propose(change: { path: string; version: number; content: 
   return checked(await supabase.rpc('context_propose', { file: change.path, base: change.version, body: change.content, why: change.note, seen: change.seen?.revision ?? 0 }));
 }
 
-export async function approve({ id, revision }: { id: string; revision: number }): Promise<void> {
+export async function approve({ id, revision }: Read): Promise<void> {
   checked(await supabase.rpc('context_approve', { proposal: id, expected: revision }));
 }
 
-export async function decline({ id, revision }: { id: string; revision: number }, reason: string): Promise<void> {
+export async function unapprove({ id, revision }: Read): Promise<void> {
+  checked(await supabase.rpc('context_unapprove', { proposal: id, expected: revision }));
+}
+
+/** Moves an approved change to Going live. */
+export async function goLive({ id, revision }: Read): Promise<void> {
+  checked(await supabase.rpc('context_go_live', { proposal: id, expected: revision }));
+}
+
+export async function publish({ id, revision }: Read): Promise<void> {
+  checked(await supabase.rpc('context_publish', { proposal: id, expected: revision }));
+}
+
+export async function decline({ id, revision }: Read, reason: string): Promise<void> {
   checked(await supabase.rpc('context_decline', { proposal: id, expected: revision, reason }));
 }
 
 /** Gives a proposal back to its author, with an optional note. An edit to it, or saying it's ready, puts it in review again. */
-export async function sendBack({ id, revision }: { id: string; revision: number }, note: string): Promise<void> {
+export async function sendBack({ id, revision }: Read, note: string): Promise<void> {
   checked(await supabase.rpc('context_send_back', { proposal: id, expected: revision, note }));
 }
 

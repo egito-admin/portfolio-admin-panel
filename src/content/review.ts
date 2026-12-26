@@ -1,23 +1,25 @@
 /**
  * The review board. Editors and Moderators mark their saved changes ready, an Admin approves
- * them or sends them back with a note, and the Owner publishes what's approved (egito-backend's
- * review and board migrations). A mark or an approval belongs to a change as it was marked:
+ * them or sends them back with a note, and what's approved is moved to Going live and published
+ * (egito-backend's review, board and one_workflow migrations). A mark or an approval belongs to a change as it was marked:
  * saving the change again takes it off. A send-back note stays until it's marked ready.
  */
 import type { Change } from '../api.ts';
+import { kindOf } from './groups.ts';
 import { atLeast, roleFor, type Role } from './paths.ts';
 
 /** Approves changes and sends them back. */
 export const canReview = (role: Role | null) => atLeast(role, 'admin');
 
-/** Publishes approved changes. */
-export const canPublish = (role: Role | null) => role === 'owner';
+/** Moves a card to Going live and publishes it: the Owner, or an Admin too for what never leaves the panel's library. */
+export const canPublish = (role: Role | null, card: string) => role === 'owner' || (kindOf(card) === 'edit' && canReview(role));
 
-/** The board's columns for saved changes. What's committed and not live yet is a fourth, from the draft's status. */
-export type Column = 'editing' | 'review' | 'approved';
+/** The board's columns. The site's files are in Going live once they're on the draft, which its status tells. */
+export type Column = 'editing' | 'review' | 'approved' | 'live';
 
-/** Where a card goes: approved when every change in it is, in review when every one is ready or approved, else editing. */
+/** Where a card goes: as far as every change in it is. */
 export function columnOf(changes: Change[]): Column {
+  if (changes.every((change) => change.goingLiveAt)) return 'live';
   if (changes.every((change) => change.approvedAt !== null)) return 'approved';
   if (changes.every((change) => change.readyAt !== null || change.approvedAt !== null)) return 'review';
   return 'editing';

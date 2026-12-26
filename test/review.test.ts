@@ -13,10 +13,11 @@ const THEME = 'src/config/theme.json';
 const roles = new Map<string, Role>([['ed', 'editor'], ['mo', 'moderator'], ['ana', 'admin'], ['roger', 'owner']]);
 
 describe('review', () => {
-  test('Admin and Owner review, only the Owner publishes', () => {
+  test('Admin and Owner review, and only the Owner publishes the site and the context', () => {
     const roles = [null, 'editor', 'moderator', 'admin', 'owner'] as (Role | null)[];
     expect(roles.map(canReview)).toEqual([false, false, false, true, true]);
-    expect(roles.map(canPublish)).toEqual([false, false, false, false, true]);
+    for (const card of ['game:destrua', 'context:some-id']) expect(roles.map((role) => canPublish(role, card))).toEqual([false, false, false, false, true]);
+    expect(roles.map((role) => canPublish(role, 'edit:some-cv'))).toEqual([false, false, false, true, true]);
   });
 
   test('a card sits in the column every change in it has reached', () => {
@@ -24,6 +25,7 @@ describe('review', () => {
     expect(columnOf([change(PAGE, 'ed', 'now', approved), change(COVER, 'ana', null, approved)])).toBe('approved');
     expect(columnOf([change(PAGE, 'ed', 'now', approved), change(COVER, 'ed', 'now')])).toBe('review');
     expect(columnOf([change(PAGE, 'ed', 'now', approved), change(COVER, 'ed')])).toBe('editing');
+    expect(columnOf([change(PAGE, 'ed', 'now', { ...approved, goingLiveAt: 'now' })])).toBe('live');
   });
 
   test("a card's send-back says who and what, with or without a note", () => {

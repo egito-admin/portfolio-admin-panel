@@ -1,6 +1,6 @@
 /**
  * Where on the board Claude's news goes: on the card of what it's about, or on a card of its own
- * when that has none, like something it created, renamed or deleted.
+ * when that has none, like an answer about something nobody changed.
  */
 import { isAnswered, isUndecided, needsYou, subjectOf, type Action, type ClaudeRequest, type Standing, type Subject } from './claude.ts';
 import { editCard } from './groups.ts';
@@ -14,13 +14,17 @@ export interface Shown {
 export interface ClaudeNews {
   /** Answers and leftovers nobody closed yet, the ones that need the person first, then the newest. */
   answers: Shown[];
-  /** What Claude did that no review covers, to keep or revert, oldest first. */
+  /** What Claude did besides edits to its text, which is reviewed with the card, oldest first. */
   undecided: Action[];
 }
 
 /** The card of a CV, a layout or a game, whether it's on the board or not. */
 export const cardOf = (subject: Subject) => (subject.documentId ? editCard(subject.documentId) : `game:${subject.game}`);
 const askedAbout = ({ documentId, game }: ClaudeRequest): Subject | null => (documentId ? { documentId } : game ? { game } : null);
+
+/** What Claude did to a card's document besides edits to its text, still to be published, oldest first. */
+export const undecidedOn = (requests: ClaudeRequest[], card: string): Action[] =>
+  requests.flatMap(({ done }) => done.filter((action) => isUndecided(action) && cardOf(subjectOf(action)) === card)).sort((a, b) => a.id - b.id);
 
 /** Whether Claude changed what the card is about, and not only talked about it. */
 export const isTouched = ({ done }: Pick<ClaudeRequest, 'done'>, card: string) => done.some((action) => action.revertedAt === null && cardOf(subjectOf(action)) === card);

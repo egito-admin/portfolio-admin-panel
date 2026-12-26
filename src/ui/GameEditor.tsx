@@ -457,7 +457,7 @@ export function GameEditor({ slug }: { slug: string }) {
   const sentBack = sendBackOf(gameChanges);
   const boardLabel = !gameChanges.length
     ? change ? 'Saved' : 'No changes'
-    : { editing: sentBack ? `Sent back${sentBack.note ? `: ${sentBack.note}` : ''}` : 'Saved', review: 'In review', approved: 'Approved' }[columnOf(gameChanges)];
+    : { editing: sentBack ? `Sent back${sentBack.note ? `: ${sentBack.note}` : ''}` : 'Saved', review: 'In review', approved: 'Approved', live: 'Going live' }[columnOf(gameChanges)];
   const saveLabel = saving === 'error' ? saveError : slow ? 'Still saving…' : boardLabel;
   const revertButton = (
     <button type="button" className="danger" disabled={!gameChanges.length || saving === 'saving' || isLocked} onClick={revertAll} title={isLocked ? "Claude is writing in this game. You can revert it once it's done." : 'Throws away every saved change to this game'}>

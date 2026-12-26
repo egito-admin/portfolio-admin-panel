@@ -1,11 +1,9 @@
 /**
  * What the board's cards and the comparison screen share: who the members are, running a
  * step with its refusal shown, and a card's buttons. The review ones follow review.ts: one
- * main step per column for whoever may take it, the rest as quiet links. Edit goes to where the
- * card's files are edited. Discard throws the
- * whole card away, once confirmed. The edits to a CV's code have the same steps, in the
- * library (cv/edits.ts), and approving them is the last one. So do the changes proposed to the
- * career context (contextApi.ts), where only the Owner approves, sends back and declines.
+ * main step per column for whoever may take it, the rest as quiet links, the same for every kind
+ * of card (useMoves.ts). Edit goes to where the card's files are edited. Discard throws the
+ * whole card away, once confirmed.
  */
 import { useMemo, useState } from 'react';
 import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
@@ -13,14 +11,16 @@ import { ApiError, type Member } from '../api.ts';
 import { usePeople } from '../people.ts';
 import { useAuth } from '../auth.tsx';
 import { editPath } from '../content/cardRoute.ts';
-import { askerOf } from '../content/claude.ts';
+import { askerOf, detailsOf } from '../content/claude.ts';
 import { gameOfCard, isDeletion, strandedBy } from '../content/discard.ts';
 import { editOfCard, proposalOfCard, type Group } from '../content/groups.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath, ORDER_PATH } from '../content/paths.ts';
-import { canMark, canReview, columnOf, reviewed } from '../content/review.ts';
+import { columnOf, reviewed } from '../content/review.ts';
 import * as context from '../contextApi.ts';
-import { approveEdits, sendEditsBack, setEditsReady, undoEdits, type CvEdit } from '../cv/edits.ts';
+import { undoEdits, type CvEdit } from '../cv/edits.ts';
+import { useMoves, type Seen } from '../useMoves.ts';
+import { useRevert } from '../useRevert.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { useClaudeLeft } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
@@ -91,8 +91,8 @@ interface Props {
   roles: Map<string, Member['role']>;
   busy: string | null;
   step: (id: string, run: () => Promise<unknown>) => Promise<void>;
-  /** The version of a CV's code, or the revision of a proposal, that's on the screen, when it can be older than the card's. */
-  seen?: number;
+  /** What's on the screen, when it can be older than the card's. */
+  seen?: Seen;
 }
 
 /** Leads to where a card's files are edited. Nothing when they can't be (editPath). */
@@ -117,71 +117,87 @@ const WRITING = "Claude is writing here. Wait until it's done, or press Stop in 
 /** A card's review buttons and Discard, and the note box Send back opens. */
 export function CardSteps({ group, roles, busy, step, seen }: Props) {
   const ws = useWorkspace();
-  const { role, session } = useAuth();
+  const { role } = useAuth();
   /** The note being written, and what it goes with. */
   const [noting, setNoting] = useState<{ to: 'send back' | 'decline'; note: string } | null>(null);
+  const [confirmDialog, confirm] = useConfirm();
+  const { dialog: revertDialog, error: revertError, revert, takeBack } = useRevert();
   const column = columnOf(group.changes);
-  const paths = group.changes.map((change) => change.path);
   const run = (action: () => Promise<unknown>) => step(group.id, action);
-  const proposal = ws.proposals.find((item) => item.id === proposalOfCard(group.id));
-  const isOwner = role === 'owner';
-  const mayMark = proposal ? isOwner || proposal.author === session?.user.id : canMark(group.changes, role);
-  const mayReview = proposal ? isOwner : canReview(role) && mayMark;
+  const { mayMark, mayReview, ...moves } = useMoves().movesOf(group);
   const mayApprove = mayReview && reviewed(group.changes, roles);
 
+  const proposal = ws.proposals.find((item) => item.id === proposalOfCard(group.id));
+  const isOwner = role === 'owner';
   const edit = ws.cvEdits.find((item) => item.id === editOfCard(group.id));
   const game = gameOfCard(group);
   const claude = useClaudeLeft(edit ? { documentId: edit.id } : game ? { game } : null);
   const isWriting = claude === 'working';
-  /** Reads the edits to CVs, or the proposals, again after a step, refused or not. */
-  const read = (action: Promise<unknown>) => action.finally(proposal ? ws.lookAtContext : ws.lookAtCvs);
-  /** The same for a step that takes the card off, so its comparison goes back to the board. */
-  const done = (action: Promise<unknown>) => read(action).then(() => void (window.location.hash = '/changes'));
-  const seenProposal = proposal && { id: proposal.id, revision: seen ?? proposal.revision };
-  const markReady = (ready: boolean) => (proposal ? read(context.markReady(proposal)) : edit ? read(setEditsReady(edit.id, ready)) : ws.markReady(paths, ready));
-  const approve = () => (seenProposal ? done(context.approve(seenProposal)) : edit ? done(approveEdits(edit.id, seen ?? edit.version)) : ws.approve(group.changes, true));
+  /** Its comparison has nothing left to show, so it goes back to the board. */
+  const leave = () => void (window.location.hash = '/changes');
+  const approve = () => moves.approve(seen);
 
   const main =
     column === 'editing' && mayMark
-      ? { label: 'Ready for review', act: () => markReady(true) }
+      ? { label: 'Ready for review', act: () => moves.markReady(true) }
       : column === 'review' && mayApprove
         ? { label: 'Approve', act: approve }
         : null;
   const quiet = [
     column === 'editing' && mayApprove && { label: 'Approve', act: approve },
     // A proposal arrives ready, and only a note takes it back.
-    column === 'review' && mayMark && !proposal && { label: 'Not ready', act: () => markReady(false) },
-    column === 'approved' && mayReview && { label: 'Unapprove', act: () => ws.approve(group.changes, false) },
+    column === 'review' && mayMark && !proposal && { label: 'Not ready', act: () => moves.markReady(false) },
+    column === 'approved' && mayReview && { label: 'Unapprove', act: moves.unapprove },
   ].filter((action): action is { label: string; act: () => Promise<unknown> } => Boolean(action));
-  const [confirmDialog, confirm] = useConfirm();
 
   // The order and the hero's games can hold nothing of their own, only a game another card adds or deletes.
   const list = ws.listAfterRevert(group);
   const saved = group.id === `file:${ORDER_PATH}` ? ws.order() : ws.hero();
   const nothingOwn = list !== null && list.join() === saved.join();
-  /** A CV's code goes back to what was approved, and the database takes the card off. */
-  const undoCode = async (of: CvEdit) => {
+  /** A document goes back to what was published last, with its name and everything else Claude changed. */
+  const undoEdit = async (of: CvEdit) => {
+    const did = group.claude ?? [];
+    // A job's texts are Claude's to take back too, around what people wrote.
+    if (did.some(({ isText }) => isText)) return void revert(did);
+    const isNew = did.some(({ action }) => action === 'create');
+    const isDeleted = did.some(({ action }) => action === 'delete');
+    const isTextBack = !isNew && (of.isCodeChanged || of.files.length > 0);
+    // Each one as it was before the first time it changed.
+    const details = new Map(did.flatMap(({ before }) => detailsOf(before)).reverse().map(({ label, value }) => [label, value]));
     const yes = await confirm({
-      title: `Undo the edits to ${of.name}?`,
+      title: isNew ? `Discard the new ${of.name}?` : isDeleted ? `Keep ${of.name}?` : `Discard the changes to ${of.name}?`,
       body: (
         <>
-          <p>It goes back to the code that was approved last. What it says now stays in its version history.</p>
-          {of.kind === 'layout' && <p className="warning">Everything that uses this layout changes with it.</p>}
+          {isDeleted && <p>It was going to be deleted. It goes back to where it was in the library.</p>}
+          {isNew && <p>It goes to the trash, where you can still restore it.</p>}
+          {isTextBack && <p>Its text goes back to what was published last. What it says now stays in its version history.</p>}
+          {!isNew && details.size > 0 && <ul>{[...details].map(([label, value]) => <li key={label}>{label}: back to "{value}"</li>)}</ul>}
+          {of.kind === 'layout' && isTextBack && <p className="warning">Everything that uses this layout changes with it.</p>}
         </>
       ),
-      action: 'Undo the edits',
+      action: isDeleted ? 'Keep it' : 'Discard',
     });
-    if (yes) await run(() => done(undoEdits(of.id)));
+    if (!yes) return;
+    await run(async () => {
+      try {
+        if (did.length && !(await takeBack(did))) return;
+        if (isTextBack) await undoEdits(of.id);
+        leave();
+      } finally {
+        await ws.lookAtCvs();
+      }
+    });
   };
+  const drop = (action: Promise<unknown>) => action.finally(ws.lookAtContext).then(leave);
   /** Its author takes a proposal back. The Owner declines it, and can say why. */
   const dropProposal = async (of: context.Proposal) => {
     if (isOwner) return setNoting({ to: 'decline', note: '' });
     const yes = await confirm({ title: `Take back the change to ${of.path}?`, body: <p>The file stays as it is, and the proposed text leaves the board.</p>, action: 'Take it back' });
-    if (yes) await run(() => done(context.withdraw(of)));
+    if (yes) await run(() => drop(context.withdraw(of)));
   };
   const discard = async () => {
     if (proposal) return dropProposal(proposal);
-    if (edit) return undoCode(edit);
+    if (edit) return undoEdit(edit);
     const isNew = gameOfCard(group) !== null && ws.branchText(pagePath(gameOfCard(group)!)) === undefined;
     const stranded = strandedBy(group, ws.changes, ws.textOf, ws.branchText).map((slug) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug);
     const yes = await confirm({
@@ -208,15 +224,18 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
     if (!yes) return;
     run(async () => {
       await ws.revertCard(group);
-      // The comparison screen has nothing left to show, so it goes back to the board.
-      window.location.hash = '/changes';
+      leave();
     });
   };
+  // In Going live only the board's Publish is left. An edit takes the card back from there.
+  if (column === 'live') return null;
   const canSendBack = column !== 'editing' && mayReview && noting === null;
 
   return (
     <>
       {confirmDialog}
+      {revertDialog}
+      {revertError && <p className="error">{revertError}</p>}
       {claude && (
         <p className="claude-left">
           <ClaudeIcon />
@@ -241,7 +260,7 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
             </button>
           )}
           {mayMark && (
-            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn || isWriting} title={isWriting ? WRITING : nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : proposal ? 'The file stays as it is, and the proposed text leaves the board' : edit ? 'Undoes the edits made since the code was approved' : 'Throws away every saved change on this card'} onClick={discard}>
+            <button type="button" className="ghost small danger board-discard" disabled={busy !== null || nothingOwn || isWriting} title={isWriting ? WRITING : nothingOwn ? 'It only follows a game being added or deleted. Discard that game instead.' : proposal ? 'The file stays as it is, and the proposed text leaves the board' : edit ? 'Goes back to what was published last' : 'Throws away every saved change on this card'} onClick={discard}>
               Discard
             </button>
           )}
@@ -255,8 +274,8 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
             event.preventDefault();
             run(async () => {
               const { to, note } = noting;
-              if (seenProposal && to === 'decline') return done(context.decline(seenProposal, note));
-              await (seenProposal ? read(context.sendBack(seenProposal, note)) : edit ? read(sendEditsBack(edit.id, note)) : ws.sendBack(paths, note));
+              if (proposal && to === 'decline') return drop(context.decline({ id: proposal.id, revision: seen?.version ?? proposal.revision }, note));
+              await moves.sendBack(note, seen);
               setNoting(null);
             });
           }}

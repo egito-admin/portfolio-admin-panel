@@ -109,7 +109,7 @@ export function PutOnSite(props: Props & { documents: CvDocument[]; rules: Rules
   const path = role && pathOf(role);
   const holder = path ? onSite(documents, path) : undefined;
   const waiting = path ? ws.changeOf(path) : undefined;
-  const edited = [cv, layout].filter((item) => item && ws.cvEdits.some((edit) => edit.id === item.id)).map((item) => item!.name);
+  const edited = [cv, layout].filter((item) => item && ws.cvEdits.some((edit) => edit.id === item.id && edit.approvedAt === null && (edit.isCodeChanged || edit.files.length > 0))).map((item) => item!.name);
 
   const submit = async () => {
     const version = await settle(props);

@@ -51,7 +51,7 @@ export interface ClaudeRequest {
   /** How many times it saved. */
   saves: number;
   stoppedAt: string | null;
-  /** When what it changed was approved, committed or thrown away. */
+  /** When what it changed was published, committed or thrown away. */
   settledAt: string | null;
   /** When this person last closed it. */
   dismissedAt: string | null;
@@ -73,7 +73,7 @@ export interface Action {
   /** The CVs that used the layout then. */
   affects: string[];
   madeAt: string;
-  /** Nobody has to decide about it anymore: approved, published, kept or reverted. */
+  /** It doesn't wait on the board anymore: published, or taken back. */
   settledAt: string | null;
   revertedAt: string | null;
   revertedBy: string | null;
@@ -104,8 +104,8 @@ const asWords = (value: unknown) => (Array.isArray(value) ? value.join(', ') : v
 export const detailsOf = (values: Record<string, unknown> | null | undefined) => Object.entries(values ?? {}).flatMap(([key, value]) => (key in DETAIL ? [{ label: DETAIL[key]!, value: asWords(value) }] : []));
 
 /**
- * Whether someone still has to say if it stays. Texts and games have their card on the Changes
- * page for that, and the rest is decided where Claude's actions are listed.
+ * Whether its card on the Changes page has to name it, since no text or file there shows it:
+ * something new, a name, the details, or a text made for a job.
  */
 export const isUndecided = ({ kind, isText, forJob, settledAt, revertedAt }: Action) => settledAt === null && revertedAt === null && kind !== 'post' && (!isText || forJob);
 export const countActions = (count: number) => (count === 0 ? 'Nothing was changed' : `${count} ${count === 1 ? 'change' : 'changes'}`);

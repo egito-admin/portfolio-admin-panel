@@ -14,12 +14,11 @@ import { useNews } from '../news.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { ChangeList, ChangeListButton, CodeDrawer, Comparison } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
-import { GameCompare, isSettingsView, needsDiff, SettingsCompare, useFileFocus } from './Compare.tsx';
+import { GameCompare, isSettingsView, LIVE_SIDES, needsDiff, SettingsCompare, useFileFocus } from './Compare.tsx';
 import { DiffLegend, FileDiffs } from './History.tsx';
 import type { PreviewMode } from './Preview.tsx';
 import { useNarrow } from './useNarrow.ts';
 
-const SIDES: [string, string] = ['Live now', 'After going live'];
 const GITHUB = `https://github.com/${REPO}/compare/main...draft`;
 
 export function LiveComparePage({ id, file }: { id: string; file: string | null }) {
@@ -78,16 +77,16 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
         before={sides[0]}
         after={sides[1]}
         replaced={version.files.filter((entry) => entry.before === null && entry.after === null).map((entry) => entry.path)}
-        labels={SIDES}
+        labels={LIVE_SIDES}
         missing={["This game is new, so the site doesn't have it yet.", 'Going live deletes the game.']}
       />
     );
-  } else if (settings) main = <SettingsCompare paths={version.files.map((entry) => entry.path)} before={sides[0]} after={sides[1]} labels={SIDES} />;
+  } else if (settings) main = <SettingsCompare paths={version.files.map((entry) => entry.path)} before={sides[0]} after={sides[1]} labels={LIVE_SIDES} />;
   else {
     main = (
       <div className="compare-files">
-        <DiffLegend labels={SIDES} />
-        <FileDiffs files={version.files} version={version} labels={SIDES} commitUrl={GITHUB} />
+        <DiffLegend labels={LIVE_SIDES} />
+        <FileDiffs files={version.files} version={version} labels={LIVE_SIDES} commitUrl={GITHUB} />
       </div>
     );
   }
@@ -125,8 +124,8 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
         <ChangeList />
         {code && drawn && version && (
           <CodeDrawer>
-            <DiffLegend labels={SIDES} />
-            <FileDiffs files={version.files} version={version} labels={SIDES} commitUrl={GITHUB} />
+            <DiffLegend labels={LIVE_SIDES} />
+            <FileDiffs files={version.files} version={version} labels={LIVE_SIDES} commitUrl={GITHUB} />
           </CodeDrawer>
         )}
         <div className="compare-main">{main}</div>

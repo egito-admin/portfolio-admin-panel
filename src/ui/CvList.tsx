@@ -108,8 +108,8 @@ export function CvList({ list, shown, foldersShown, documents, folders, categori
         </span>
       )),
       cvEdits.some((edit) => edit.id === cv.id) && (
-        <span key="edited" className="cv-badge behind" title="Its code was edited since it was approved last">
-          Edits in Changes
+        <span key="edited" className="cv-badge behind" title="It changed since it was published in Changes">
+          In Changes
         </span>
       ),
       cv.isTemplate && (

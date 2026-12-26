@@ -1,6 +1,6 @@
 /**
  * A card from the review board, compared the way a reviewer judges it: by how the page
- * looks. "On the site" is the draft branch's version (what goes live once the draft is
+ * looks. "Before" is the draft branch's version (what goes live once the draft is
  * published), and "With this change" is the saved one. Words only one side has are colored,
  * red before and green after, and so are pictures (compare.ts and compareMarks.ts). The code
  * diff of the same files opens in a drawer on the left, and the card's review buttons sit
@@ -44,10 +44,13 @@ import { Preview, type PreviewHandle, type PreviewMode } from './Preview.tsx';
 import { TagIcon } from './TagIcon.tsx';
 import { useNarrow } from './useNarrow.ts';
 
-const BOARD_SIDES: [string, string] = ['On the site', 'With this change'];
+const BOARD_SIDES: [string, string] = ['Before', 'With this change'];
+export const LIVE_SIDES: [string, string] = ['Live now', 'After going live'];
+/** What both sides of a comparison are called, for a card in this column. */
+export const sidesOf = (column: keyof typeof COLUMN_NAME) => (column === 'live' ? LIVE_SIDES : BOARD_SIDES);
 const GONE_COLOR = '#ff6b6b';
 const NEW_COLOR = '#42be65';
-export const COLUMN_NAME = { editing: 'Editing', review: 'In review', approved: 'Approved' } as const;
+export const COLUMN_NAME = { editing: 'Editing', review: 'In review', approved: 'Approved', live: 'Going live' } as const;
 
 /**
  * The draft branch with only one card's changes on top: the "after" side. Drawing from every

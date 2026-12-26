@@ -1,10 +1,12 @@
 /**
  * What Claude did for a request, one line per action, with what it touched along the way and the
- * buttons that take it back or let it stay. The history page has every request there was.
+ * buttons that take it back. The history page has every request there was.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { keep, loadHistory } from '../claude.ts';
-import { CLAUDE_HISTORY, claudeFor, claudePath, countActions, detailsOf, isAnswered, isRevertible, isUndecided, itemPath, kindName, namesInRow, verbOf, type Action, type ClaudeRequest } from '../content/claude.ts';
+import { loadHistory } from '../claude.ts';
+import { CLAUDE_HISTORY, claudeFor, claudePath, countActions, detailsOf, isAnswered, isRevertible, itemPath, kindName, namesInRow, subjectOf, verbOf, type Action, type ClaudeRequest } from '../content/claude.ts';
+import { cardPath } from '../content/cardRoute.ts';
+import { cardOf } from '../content/claudeCards.ts';
 import { atLeast } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
 import { useAuth } from '../auth.tsx';
@@ -15,16 +17,8 @@ import { useClaudeWorksOn } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { OutcomeTag } from './ClaudeAnswer.tsx';
 
-
-/** Letting things stay, one step at a time. */
-export function useKeep() {
-  const [keeping, setKeeping] = useState<{ busy: boolean; error?: string }>({ busy: false });
-  const stay = (actions: Action[]) => {
-    setKeeping({ busy: true });
-    void keep(actions).then(() => setKeeping({ busy: false }), (failure: Error) => setKeeping({ busy: false, error: failure.message }));
-  };
-  return { ...keeping, stay };
-}
+/** Whether it's still on the board. */
+const isWaiting = ({ settledAt, revertedAt, isGone }: Action) => settledAt === null && revertedAt === null && !isGone;
 
 /** What an action changed besides a text, and what else that reaches. */
 export const Details = ({ action }: { action: Action }) => (
@@ -53,7 +47,7 @@ function Changed({ action }: { action: Action }) {
   ));
 }
 
-function Line({ action, request, busy, revert, onKeep }: { action: Action; request: ClaudeRequest; busy: boolean; revert: () => void; onKeep: () => void }) {
+function Line({ action, request, busy, revert }: { action: Action; request: ClaudeRequest; busy: boolean; revert: () => void }) {
   const { me, nameOf } = useWho();
   const kind = kindName(action);
   const what = `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
@@ -62,11 +56,9 @@ function Line({ action, request, busy, revert, onKeep }: { action: Action; reque
     ? `Reverted${by(action.revertedBy)}, ${ago(action.revertedAt)}`
     : action.isGone
       ? 'Deleted for good since'
-      : isUndecided(action)
-        ? null
-        : action.settledAt
-          ? 'Kept'
-          : 'Waiting in its card';
+      : action.settledAt
+        ? 'Kept'
+        : null;
   return (
     <li className={action.revertedAt ? 'reverted' : undefined}>
       <span className={`claude-verb ${action.action}`}>{verbOf(action)}</span>
@@ -77,7 +69,7 @@ function Line({ action, request, busy, revert, onKeep }: { action: Action; reque
         <Details action={action} />
         <small title={new Date(action.madeAt).toLocaleString()}>
           {ago(action.madeAt)}
-          {state && `. ${state}`}
+          {state ? `. ${state}` : <>. <a href={`#${cardPath({ id: cardOf(subjectOf(action)) })}`}>Waiting in its card</a></>}
         </small>
       </span>
       <span className="claude-line-end">
@@ -85,11 +77,6 @@ function Line({ action, request, busy, revert, onKeep }: { action: Action; reque
           <a className="button small" href={`#${claudePath(request.id)}?${action.item}`} title="Only what Claude changed, before and after">
             See it
           </a>
-        )}
-        {isUndecided(action) && (
-          <button type="button" className="small" disabled={busy} title="It stays as Claude left it, and doesn't wait here anymore" onClick={onKeep}>
-            Keep
-          </button>
         )}
         {isRevertible(action) && (
           <button type="button" className="small" disabled={busy} onClick={revert}>
@@ -105,44 +92,35 @@ function Line({ action, request, busy, revert, onKeep }: { action: Action; reque
 export function ActionList({ request }: { request: ClaudeRequest }) {
   const { role } = useAuth();
   const { dialog, busy, error, revert } = useRevert();
-  const { stay, ...keeping } = useKeep();
   const isWorking = useClaudeWorksOn([request.game ? { game: request.game } : { documentId: request.documentId ?? '' }, ...request.done.map((action) => (action.kind === 'post' ? { game: action.item } : { documentId: action.item }))]);
   if (!request.done.length) return null;
-  const undecided = request.done.filter(isUndecided);
   const left = request.done.filter(isRevertible);
-  const isBusy = busy || keeping.busy || isWorking;
+  const isBusy = busy || isWorking;
   return (
     <div className="claude-done">
       {dialog}
       <ul>
         {request.done.map((action) => (
-          <Line key={action.id} action={action} request={request} busy={isBusy} revert={() => void revert([action])} onKeep={() => stay([action])} />
+          <Line key={action.id} action={action} request={request} busy={isBusy} revert={() => void revert([action])} />
         ))}
       </ul>
-      {(left.length > 1 || undecided.length > 1) && atLeast(role, 'editor') && (
+      {left.length > 1 && atLeast(role, 'editor') && (
         <div className="row claude-done-all">
-          {undecided.length > 1 && (
-            <button type="button" className="small" disabled={isBusy} title="Everything here without a card of its own stays as Claude left it" onClick={() => stay(undecided)}>
-              Keep all {undecided.length}
-            </button>
-          )}
-          {left.length > 1 && (
-            <button type="button" className="small" disabled={isBusy} title="Takes back everything Claude did for this request" onClick={() => void revert(left)}>
-              {busy ? 'Reverting…' : 'Revert everything'}
-            </button>
-          )}
+          <button type="button" className="small" disabled={isBusy} title="Takes back everything Claude did for this request" onClick={() => void revert(left)}>
+            {busy ? 'Reverting…' : 'Revert everything'}
+          </button>
         </div>
       )}
       {isWorking && <p className="hint">Claude is still working. You can revert once it's done, or after you press Stop.</p>}
-      {(error ?? keeping.error) && <p className="error">{error ?? keeping.error}</p>}
+      {error && <p className="error">{error}</p>}
     </div>
   );
 }
 
-/** A request with what was done for it, folded until it's opened unless something waits for a decision. */
+/** A request with what was done for it, folded until it's opened unless something of it still waits. */
 export function RequestCard({ request, isOpen }: { request: ClaudeRequest; isOpen: boolean }) {
   const { nameOf } = useWho();
-  const undecided = request.done.filter(isUndecided).length;
+  const waiting = request.done.filter(isWaiting).length;
   return (
     <details className="claude-request" open={isOpen}>
       <summary>
@@ -151,7 +129,7 @@ export function RequestCard({ request, isOpen }: { request: ClaudeRequest; isOpe
           <strong>{request.instructions}</strong>
           <small title={new Date(request.askedAt).toLocaleString()}>
             {nameOf(claudeFor(request.askedBy))}, {ago(request.askedAt)}. {countActions(request.done.length)}
-            {undecided > 0 && `, ${undecided} to decide`}
+            {waiting > 0 && `, ${waiting} waiting in Changes`}
           </small>
         </span>
         {isAnswered(request) && request.outcome && request.outcome !== 'done' && <OutcomeTag outcome={request.outcome} />}
@@ -202,7 +180,7 @@ export function ClaudeHistoryPage() {
       {error && <p className="error">{error}</p>}
       {!requests && !error && <p className="hint">Loading…</p>}
       {requests?.length === 0 && <p className="empty">Claude hasn't changed anything yet.</p>}
-      {requests?.map((request, index) => <RequestCard key={request.id} request={request} isOpen={index === 0 || request.done.some(isUndecided)} />)}
+      {requests?.map((request, index) => <RequestCard key={request.id} request={request} isOpen={index === 0 || request.done.some(isWaiting)} />)}
       {isMore && (
         <button type="button" onClick={() => void more()}>
           Show older ones

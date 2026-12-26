@@ -589,9 +589,10 @@ main { padding: 1.25rem; }
 .board-asking { margin: 0.5rem 0 0; padding: 0.5rem 0.6rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 16%, transparent); font-size: 0.9em; }
 .board-asking p { display: flex; gap: 0.45rem; align-items: center; margin: 0 0 0.35rem; }
 .board-asking .board-asking-words { display: -webkit-box; overflow: hidden; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
-.board-undecided { margin-top: 0.5rem; font-size: 0.9em; }
-.board-undecided ul { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
-.board-undecided li { display: flex; gap: 0.5rem; align-items: baseline; }
+.board-done { display: grid; gap: 0.35rem; margin: 0.5rem 0 0; padding: 0; font-size: 0.9em; list-style: none; }
+.board-done li { display: flex; gap: 0.5rem; align-items: baseline; border-radius: 6px; }
+.board-done li.focused { box-shadow: 0 0 0 6px rgb(120 169 255 / 0.12); }
+.compare-besides { flex: none; margin-bottom: 0.8rem; }
 .board-chip-end { margin-left: auto; }
 .board-label.claude { background: rgb(217 119 87 / 0.25); color: #f6d9cd; }
 

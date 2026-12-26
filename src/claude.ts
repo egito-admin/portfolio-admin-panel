@@ -38,6 +38,8 @@ const asRequest = (row: Row) =>
 // ── the requests ─────────────────────────────────────────────────────────────────────
 
 let requests: ClaudeRequest[] = [];
+/** Whether the list was read, or couldn't be. */
+let isRead = false;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -46,6 +48,7 @@ const subscribe = (listener: () => void) => {
 
 const show = (now: ClaudeRequest[]) => {
   requests = now;
+  isRead = true;
   for (const listener of listeners) listener();
 };
 
@@ -59,12 +62,13 @@ async function readRequests(): Promise<void> {
 /** Keeps the requests up to date. Once, for the whole panel. */
 export function useClaudeNews() {
   // Without them the panel only doesn't say that Claude is at work.
-  const read = () => void readRequests().catch(() => {});
+  const read = () => void readRequests().catch(() => show(requests));
   useNews('claude', read);
   useEffect(read, []);
 }
 
 export const useRequests = () => useSyncExternalStore(subscribe, () => requests);
+export const useIsRead = () => useSyncExternalStore(subscribe, () => isRead);
 
 /** A request with what Claude did for it, also once nothing of it is waiting anymore. */
 export async function loadRequest(id: string): Promise<ClaudeRequest | null> {

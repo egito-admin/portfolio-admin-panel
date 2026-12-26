@@ -178,7 +178,7 @@ describe('what it did', () => {
     expect([{ game: 'snake' }, { game: 'pong' }, { documentId: ID }, { documentId: 'pong' }, { game: ID }].map((subject) => isAbout(both, subject))).toEqual([true, true, true, false, false]);
   });
 
-  test('waits for a person when no card asks about it', () => {
+  test('is named on its card when no text there shows it', () => {
     expect(isUndecided(action())).toBe(true);
     expect(isUndecided(action({ isText: true }))).toBe(false);
     // Texts of a job's CV have no card on the Changes page.

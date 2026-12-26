@@ -181,6 +181,8 @@ export interface Change {
   /** When an Admin approved it for publishing, and who. Saving it again takes this off too. */
   approvedAt: string | null;
   approvedBy: string | null;
+  /** When it was moved to Going live. The site's files leave this list then, for the draft branch. */
+  goingLiveAt?: string | null;
   /** A send-back's note (null when it had none), who sent it back and when. It stays through edits until the change is marked ready again. */
   reviewNote: string | null;
   notedBy: string | null;

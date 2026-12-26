@@ -8,7 +8,7 @@ import { useWorkspace } from '../workspace.tsx';
 import { CommentCount } from './CommentCount.tsx';
 import { Sidebar, useSidebar } from './Sidebar.tsx';
 
-const STATE = { editing: 'Has changes', review: 'In review', approved: 'Approved, waiting to be published' } as const;
+const STATE = { editing: 'Has changes', review: 'In review', approved: 'Approved, waiting to be published', live: 'Going live' } as const;
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 

@@ -1,33 +1,33 @@
 /**
- * The review board, like Decap CMS's editorial workflow: every saved change as a card, one
- * per game, CV or setting (groups.ts), in the column of where it stands.
+ * The review board, like Decap CMS's editorial workflow: every saved change as a card, one per
+ * game, setting, CV, letter or context file (groups.ts), in the column of where it stands.
  *
  *   Editing     saved, being worked on. Its author marks it ready for review.
  *   In review   an Admin approves it, or sends it back with a note.
- *   Approved    the Owner publishes it.
- *   Going live  committed to the draft, waiting for its build check, then merged into main.
+ *   Approved    whoever publishes it moves it to Going live.
+ *   Going live  one Publish makes everything there live.
  *
- * Until it's published, a card is a saved change anyone allowed can still edit, and an edit
- * takes it back to Editing (review.ts). Publish commits the chosen approved cards to the
- * draft, and once the draft's build check passes, merges it into main: the draft branch is
- * where the build gets checked, not a step anyone manages.
+ * The steps are the same for every card, and only what's behind them differs (useMoves.ts). For
+ * the site, moving to Going live commits to the draft branch, where the build gets checked, and
+ * publishing merges that into main. The rest never leaves the database. An edit takes a card
+ * back (review.ts), except the site's files already on the draft, where it makes a new card.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { commitChanges, draftStatus, publishDraft, type Change, type Member, type Status } from '../api.ts';
-import { useAuth } from '../auth.tsx';
+import { draftStatus, type Change, type Member, type Status } from '../api.ts';
 import { cardPath } from '../content/cardRoute.ts';
 import { saverOf, type Subject } from '../content/claude.ts';
 import { isAsking, type ClaudeNews } from '../content/claudeCards.ts';
-import { contextCards, editCards, editOfCard, groupChanges, groupPaths, kindOf, listDifference, proposalOfCard, withRequired, type CardKind, type Group } from '../content/groups.ts';
+import { contextCards, editCards, editOfCard, filesOf, groupChanges, groupPaths, isSiteCard, kindOf, listDifference, proposalOfCard, withRequired, type CardFile, type CardKind, type Group } from '../content/groups.ts';
 import { isHeavy, sizeLabel } from '../content/media.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { newlyListed } from '../content/cvs.ts';
 import { coverPath, CVS_PATH, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, TAGS_PATH } from '../content/paths.ts';
-import { canPublish, columnOf, sendBackOf, type Column } from '../content/review.ts';
+import { columnOf, sendBackOf, type Column } from '../content/review.ts';
 import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../content/tags.ts';
 import { ago } from '../content/time.ts';
 import { companiesOf, type FoundWord } from '../content/avoid.ts';
 import { useNews } from '../news.ts';
+import { useMoves } from '../useMoves.ts';
 import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { HistoryLink } from './ClaudeActions.tsx';
@@ -39,20 +39,19 @@ import { useUploadSizes } from './useUploadSizes.ts';
 import { useWords } from './useWords.ts';
 import { WordsButton } from './WordsToAvoid.tsx';
 
-const KIND: Record<string, string> = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
 /** What the draft did to a file, as GitHub names it, with the color its label takes. */
-const LIVE_KIND: Record<string, { label: string; tone: string }> = {
+const LIVE_KIND: Record<string, { label: string; tone: CardFile['tone'] }> = {
   added: { label: 'Added', tone: 'file' },
   modified: { label: 'Edited', tone: 'text' },
   removed: { label: 'Deleted', tone: 'delete' },
   renamed: { label: 'Renamed', tone: 'text' },
 };
 
-const COLUMNS: { id: Column | 'live'; title: string; hint: string }[] = [
+const COLUMNS: { id: Column; title: string; hint: string }[] = [
   { id: 'editing', title: 'Editing', hint: 'Saved edits being worked on show up here.' },
   { id: 'review', title: 'In review', hint: 'Cards marked ready wait here for an Admin.' },
-  { id: 'approved', title: 'Approved', hint: 'Approved cards wait here for the Owner to publish.' },
-  { id: 'live', title: 'Going live', hint: 'Published cards wait here for the build check, then go live.' },
+  { id: 'approved', title: 'Approved', hint: 'Approved cards wait here to be moved to Going live.' },
+  { id: 'live', title: 'Going live', hint: 'Cards here are ready to be published.' },
 ];
 
 const when = (iso: string) => new Date(iso).toLocaleString();
@@ -60,18 +59,15 @@ const shortPath = (path: string) => (path.startsWith(`${GAMES_DIR}/`) ? path.sli
 
 export function ChangesPage() {
   const ws = useWorkspace();
-  const { role } = useAuth();
   const narrow = useNarrow();
-  const owner = canPublish(role);
+  const { mayPublish, goLive, publish } = useMoves();
   const { roles, who } = useMembers();
   const { busy, error, step } = useStep();
   const uploadSizes = useUploadSizes();
   const wordCheck = useWords(ws.changes.filter((change) => change.kind !== 'delete').map(({ path, content }) => ({ path, content })));
   const wordsIn = (group: Group) => wordCheck.found.filter((word) => group.changes.some((change) => change.path === word.path));
   const [status, setStatus] = useState<Status | null>(null);
-  /** The draft commit this tab published, merged into main by itself once its check passes. */
-  const [publishing, setPublishing] = useState<string | null>(null);
-  /** Approved cards the Owner unticked for the next publish. */
+  /** Approved cards that were unticked, so they stay when the others move to Going live. */
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [confirmDialog, confirm] = useConfirm();
   const { shown, news, own } = useBoardNews();
@@ -104,31 +100,38 @@ export function ChangesPage() {
   const titleOf = (slug: string) => pageTitle(ws.textOf(pagePath(slug)) ?? ws.branchText(pagePath(slug))) ?? slug;
 
   const groups = groupChanges(ws.changes, titleOf);
-  /** With the edits to CVs' code and the changes to the career context, which are reviewed here and never published. */
-  const allCards = [...groups, ...editCards(ws.cvEdits), ...contextCards(ws.proposals)];
+  /** With what changes in the library and in the career context. */
+  const allCards = [...groups, ...editCards(ws.cvEdits, (id) => news.get(id)?.undecided ?? []), ...contextCards(ws.proposals)];
   const inColumn = (column: Column) => {
     const cards = allCards.filter((group) => columnOf(group.changes) === column);
     // A card with a question from Claude comes first, so it isn't missed.
     return [...cards.filter(({ id }) => isAsking(news.get(id))), ...cards.filter(({ id }) => !isAsking(news.get(id)))];
   };
-  /** Claude's own cards. The ones to keep or revert wait for a decision, like what's in review. */
-  const claudesIn = (column: Column | 'live') => own.map((id) => ({ id, news: news.get(id)! })).filter((card) => column === (card.news.undecided.length ? 'review' : 'editing'));
-  const live = status?.draft ? groupPaths(status.files.map((file) => file.path), titleOf) : [];
+  /** Claude's own cards, which only have an answer to read. */
+  const claudesIn = (column: Column) => (column === 'editing' ? own.map((id) => ({ id, news: news.get(id)! })) : []);
+  /** What's on the draft branch. */
+  const onDraft = status?.draft ? groupPaths(status.files.map((file) => file.path), titleOf) : [];
   const liveKinds = new Map(status?.files.map((file) => [file.path, file.status]));
 
-  // What the next publish takes: the approved cards left ticked, plus any card they can't go
+  // What moves to Going live next: the approved cards left ticked, plus any card they can't go
   // without (a new or deleted game, the game order, the hero's games and the tags), which has to be approved too.
-  const approved = inColumn('approved');
+  const approved = inColumn('approved').filter(({ id }) => mayPublish(id));
   const siteTags = readTags(ws.branchText(TAGS_PATH));
   const listChanges = listDifference(ws.branchText(ORDER_PATH), ws.textOf(ORDER_PATH));
   const heroChanges = listDifference(ws.branchText(HERO_PATH), ws.textOf(HERO_PATH));
   const { ids, forced } = withRequired(new Set(approved.map((group) => group.id).filter((id) => !held.has(id))), groups, listChanges, heroChanges, ws.changeOf(TAGS_PATH) && siteTags && ws.tags ? { before: siteTags, after: ws.tags, branchText: ws.branchText } : undefined, newlyListed(ws.branchText(CVS_PATH), ws.textOf(CVS_PATH)));
-  const publishingGroups = groups.filter((group) => ids.has(group.id));
-  const notApproved = publishingGroups.filter((group) => columnOf(group.changes) !== 'approved');
-  const outgoing = publishingGroups.flatMap((group) => group.changes);
-  const publishLabel = publishingGroups.length === 1 ? publishingGroups[0].label : `${publishingGroups.length} cards`;
+  const moving = allCards.filter((group) => ids.has(group.id));
+  const notApproved = moving.filter((group) => columnOf(group.changes) !== 'approved');
+  const outgoing = moving.filter(({ id }) => isSiteCard(id)).flatMap((group) => group.changes);
+  const say = (names: string[]) => (names.length === 1 ? names[0] : `${names.length} cards`);
 
-  // The site as this publish leaves it: the pages it takes as saved, the others as they are on the branch.
+  // What Publish takes: everything in Going live, the site's part once its build passed.
+  const waitingLive = inColumn('live').filter(({ id }) => mayPublish(id));
+  const draftCards = onDraft.filter(({ id }) => mayPublish(id));
+  const isBuilt = status?.checks === 'success';
+  const publishable = [...waitingLive, ...(isBuilt ? draftCards : [])].map(({ label }) => label);
+
+  // The site as this leaves it: the pages it takes as saved, the others as they are on the branch.
   const outgoingPaths = new Map(outgoing.map((change) => [change.path, change]));
   const nextTags = outgoingPaths.has(TAGS_PATH) ? ws.tags : siteTags;
   const branchPages = (ws.content?.files ?? []).filter((file) => GAME_PAGE.test(file.path)).map((file) => file.path);
@@ -140,9 +143,9 @@ export function ChangesPage() {
     }),
   );
 
-  // Pages that would stop the site from building. Publishing waits until they're fixed,
-  // rather than sending a draft that's sure to fail its checks. A page that isn't going out
-  // can still break: one left with a tag this publish deletes.
+  // Pages that would stop the site from building. Their cards wait until they're fixed,
+  // rather than making a draft that's sure to fail its checks. A page that isn't going out
+  // can still break: one left with a tag that's deleted here.
   const broken = [...nextPages].flatMap(([path, text]) => {
     const slug = gameOf(path)!;
     const reasons: string[] = [];
@@ -164,46 +167,27 @@ export function ChangesPage() {
   const emptied = outgoing.length && ws.schema ? emptyRolePages([...nextPages.values()], ws.schema) : [];
 
   /** Cards with a private name in them, which the commit would refuse. */
-  const exposed = publishingGroups.filter((group) => wordsIn(group).some((word) => word.company === null));
+  const exposed = moving.filter((group) => wordsIn(group).some((word) => word.company === null));
 
-  const goLive = () =>
-    step('live', async () => {
+  const moveOn = () =>
+    step('move', async () => {
       try {
-        await publishDraft();
+        await goLive(moving);
+        setHeld(new Set());
       } finally {
-        setPublishing(null);
         refreshStatus();
       }
     });
 
-  const publish = async () => {
+  const release = async () => {
     const yes = await confirm({
-      title: `Publish ${publishLabel}?`,
-      body: (
-        <p>
-          It goes to the draft, where the site gets built and checked, which takes about a minute. If the build passes, it goes live by itself while this page stays open.
-          If it fails, nothing goes live. Anything else already on the draft goes live with it.
-        </p>
-      ),
+      title: `Publish ${say(publishable)}?`,
+      body: publishable.length > 1 ? <ul>{publishable.map((label) => <li key={label}>{label}</li>)}</ul> : <p>It goes live now.</p>,
       action: 'Publish',
     });
     if (!yes) return;
-    await step('publish', async () => {
-      const result = await commitChanges(outgoing.map((change) => change.path));
-      setHeld(new Set());
-      setPublishing(result.commit);
-      await ws.reload();
-      refreshStatus();
-    });
+    await step('publish', () => publish(waitingLive, isBuilt && draftCards.length > 0).finally(refreshStatus));
   };
-
-  // Once the commit this tab published passes its check, it goes live.
-  useEffect(() => {
-    if (!publishing || status?.draft !== publishing) return;
-    if (status.checks === 'success') goLive();
-    else if (status.checks === 'failure') setPublishing(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publishing, status]);
 
   const discard = async (change: Change) => {
     const yes = await confirm({ title: 'Discard this change?', body: <p>The saved change to <code>{change.path}</code> is thrown away, and the file goes back to how the draft branch has it. This can't be undone.</p>, action: 'Discard' });
@@ -215,7 +199,7 @@ export function ChangesPage() {
       {confirmDialog}
       <div className="page-head">
         <h1>Changes</h1>
-        <p>One card per game, CV, letter, setting or context file. Anyone allowed can still edit a card until it's published. A CV's code, a letter and the context are done once they're approved.</p>
+        <p>One card per game, CV, letter, setting or context file. Anyone allowed can still edit a card until it's published.</p>
         <WordsButton onSaved={wordCheck.again} />
         <HistoryLink />
       </div>
@@ -225,9 +209,9 @@ export function ChangesPage() {
 
       <div className="board">
         {COLUMNS.map((column) => {
-          const cards = column.id === 'live' ? [] : inColumn(column.id);
+          const cards = inColumn(column.id);
           const claudes = claudesIn(column.id);
-          const count = (column.id === 'live' ? live.length : cards.length) + claudes.length;
+          const count = cards.length + claudes.length + (column.id === 'live' ? onDraft.length : 0);
           const claudeCards = (asking: boolean) => claudes.filter((card) => isAsking(card.news) === asking).map((card) => <ClaudeCard key={card.id} news={card.news} onRead={setReading} />);
           return (
             <details key={column.id} className={`board-column ${column.id}`} open={!narrow || count > 0}>
@@ -237,17 +221,29 @@ export function ChangesPage() {
                 <span className="count">{count}</span>
               </summary>
 
-              {column.id === 'live' && <LiveStatus status={status} publishing={publishing !== null} empty={count === 0} />}
+              {column.id === 'live' && <LiveStatus status={status} waiting={onDraft.map(({ label }) => label)} />}
               {count === 0 && <p className="board-empty">{column.hint}</p>}
 
               {claudeCards(true)}
-              {cards.map((group) => (
-                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} news={news.get(group.id)} onRead={setReading} />
+              {column.id !== 'live' && cards.map((group) => (
+                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} canPick={mayPublish(group.id)} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} news={news.get(group.id)} onRead={setReading} />
               ))}
               {claudeCards(false)}
-              {column.id === 'live' && live.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} paths={group.paths} kinds={liveKinds} />)}
+              {column.id === 'live' && cards.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} what={group.what} files={filesOf(group)} />)}
+              {column.id === 'live' &&
+                onDraft.map(({ id, label, paths }) => (
+                  <LiveCard
+                    key={id}
+                    id={id}
+                    label={label}
+                    files={paths.map((path) => {
+                      const { label: what, tone } = LIVE_KIND[liveKinds.get(path) ?? ''] ?? LIVE_KIND.modified!;
+                      return { file: path, name: path, what, tone };
+                    })}
+                  />
+                ))}
 
-              {column.id === 'approved' && owner && cards.length > 0 && (
+              {column.id === 'approved' && approved.length > 0 && (
                 <div className="board-publish">
                   {notApproved.length > 0 && (
                     <p className="board-callout warn">
@@ -255,7 +251,7 @@ export function ChangesPage() {
                     </p>
                   )}
                   {exposed.length > 0 && <p className="board-callout bad">Take the private names out of {exposed.map((group) => group.label).join(', ')} first. The draft is public too.</p>}
-                  {!wordCheck.listed && <p className="board-callout warn">No private names are listed, so nothing looks for them.</p>}
+                  {outgoing.length > 0 && !wordCheck.listed && <p className="board-callout warn">No private names are listed, so nothing looks for them.</p>}
                   {emptied.length > 0 && <p className="board-callout bad">No game would be left on {emptied.map((role) => `/${role}/`).join(' or ')}, which stops the site from building. Give one of its tags back to a game.</p>}
                   {broken.length > 0 && (
                     <div className="board-callout bad">
@@ -269,15 +265,15 @@ export function ChangesPage() {
                       </ul>
                     </div>
                   )}
-                  <button type="button" className="primary board-wide" disabled={busy !== null || publishing !== null || outgoing.length === 0 || notApproved.length > 0 || exposed.length > 0 || broken.length > 0 || emptied.length > 0} onClick={publish}>
-                    {busy === 'publish' ? 'Publishing…' : `Publish ${publishLabel}`}
+                  <button type="button" className="primary board-wide" disabled={busy !== null || moving.length === 0 || notApproved.length > 0 || exposed.length > 0 || broken.length > 0 || emptied.length > 0} onClick={moveOn}>
+                    {busy === 'move' ? 'Moving…' : `Move ${say(moving.map(({ label }) => label))} to Going live`}
                   </button>
                 </div>
               )}
 
-              {column.id === 'live' && owner && status?.checks === 'success' && count > 0 && publishing === null && (
-                <button type="button" className="primary board-wide" disabled={busy !== null} onClick={goLive}>
-                  {busy === 'live' ? 'Going live…' : 'Go live'}
+              {column.id === 'live' && publishable.length > 0 && (
+                <button type="button" className="primary board-wide" disabled={busy !== null} onClick={release}>
+                  {busy === 'publish' ? 'Publishing…' : `Publish ${say(publishable)}`}
                 </button>
               )}
             </details>
@@ -288,7 +284,7 @@ export function ChangesPage() {
   );
 }
 
-export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'Settings', cv: 'CV PDF', edit: 'CV code', context: 'Context', code: 'Code' };
+export const KIND_LABEL: Record<CardKind, string> = { game: 'Game', settings: 'Settings', cv: 'CV PDF', edit: 'CV', context: 'Context', code: 'Code' };
 
 /** A card's colored label, left out where it would only repeat the title (Code). */
 export const Label = ({ kind, title, what = KIND_LABEL[kind] }: { kind: CardKind; title: string; what?: string }) => (what === title ? null : <span className={`board-label ${kind}`}>{what}</span>);
@@ -301,6 +297,8 @@ interface CardProps {
   who: (id: string | null) => string;
   busy: string | null;
   roles: Map<string, Member['role']>;
+  /** Whether this person moves it to Going live, so can leave it out. */
+  canPick: boolean;
   held: Set<string>;
   setHeld: (next: Set<string>) => void;
   forced: string | undefined;
@@ -319,15 +317,15 @@ interface CardProps {
  * a footer of who and when. The column already says where it stands, so the card shows the
  * people as avatars (hover for names) and offers one main step, with the rest as quiet links.
  */
-function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, uploadSizes, words, news, onRead }: CardProps) {
-  const { role } = useAuth();
+function Card({ group, who, busy, roles, canPick, held, setHeld, forced, step, discard, uploadSizes, words, news, onRead }: CardProps) {
   const [filesOpen, setFilesOpen] = useState(false);
   const column = columnOf(group.changes);
   const kind = kindOf(group.id);
   const latest = [...group.changes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const sent = sendBackOf(group.changes);
   const slug = kind === 'game' ? group.id.slice(5) : null;
-  const picking = canPublish(role) && column === 'approved';
+  const picking = canPick && column === 'approved';
+  const files = filesOf(group);
   const readyBy = group.changes.find((change) => change.readyBy)?.readyBy ?? null;
   const approvedBy = group.changes.find((change) => change.approvedBy)?.approvedBy ?? null;
   const saver = who(saverOf(latest));
@@ -343,7 +341,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
         <div className="board-card-top">
           <Label kind={kind} title={group.label} what={group.what} />
           {picking && (
-            <label className="board-pick" title={forced ?? 'Goes in the next publish'}>
+            <label className="board-pick" title={forced ?? 'Moves to Going live with the others'}>
               <input
                 type="checkbox"
                 checked={!held.has(group.id) || forced !== undefined}
@@ -355,7 +353,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
                   setHeld(next);
                 }}
               />
-              Publish
+              Move
             </label>
           )}
         </div>
@@ -393,14 +391,10 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
             {column === 'approved' && approvedBy && <Person user={approvedBy} note={`Approved by ${who(approvedBy)}`} tone="approved" />}
           </span>
           <span title={when(latest.updatedAt)}>{ago(latest.updatedAt)}</span>
-          {kind !== 'edit' && kind !== 'context' && (
-            <button type="button" className="board-chip" aria-expanded={filesOpen} onClick={() => setFilesOpen(!filesOpen)}>
-              {group.changes.length} file{group.changes.length === 1 ? '' : 's'} {filesOpen ? '▴' : '▾'}
-            </button>
-          )}
+          <FilesChip count={files.length} open={filesOpen} setOpen={setFilesOpen} />
         </footer>
 
-        {filesOpen && <FileList id={group.id} changes={group.changes} busy={busy} discard={discard} />}
+        {filesOpen && <FileList id={group.id} files={files} changes={group.changes} busy={busy} discard={discard} />}
 
         <CardSteps group={group} roles={roles} busy={busy} step={step} />
       </div>
@@ -408,32 +402,41 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
   );
 }
 
-/** A file on a card, opening the comparison screen on it. */
-function FileLink({ href, path, label, tone }: { href: string; path: string; label: string; tone: string }) {
+const FilesChip = ({ count, open, setOpen }: { count: number; open: boolean; setOpen: (open: boolean) => void }) => (
+  <button type="button" className="board-chip" aria-expanded={open} onClick={() => setOpen(!open)}>
+    {count} change{count === 1 ? '' : 's'} {open ? '▴' : '▾'}
+  </button>
+);
+
+/** Something a card changes, opening the comparison screen on it. */
+function FileLink({ id, live, file: { file, name, what, tone } }: { id: string; live?: boolean; file: CardFile }) {
   return (
-    <a className="board-file-open" href={href} title={`Compare ${path}`}>
-      <span className={`board-kind ${tone}`}>{label}</span>
-      <code>{shortPath(path)}</code>
+    <a className="board-file-open" href={`#${cardPath({ id, live, file })}`} title={`Compare ${name}`}>
+      <span className={`board-kind ${tone}`}>{what}</span>
+      <code>{shortPath(name)}</code>
     </a>
   );
 }
 
-/** A card's files, each opening its comparison. With more than one, each can be discarded on its own. */
-function FileList({ id, changes, busy, discard }: { id: string; changes: Change[]; busy: string | null; discard: (change: Change) => Promise<void> }) {
+/** What a card changes, each opening its comparison. With more than one of the site's files, each can be discarded on its own. */
+function FileList({ id, files, changes, busy, discard }: { id: string; files: CardFile[]; changes: Change[]; busy: string | null; discard: (change: Change) => Promise<void> }) {
   return (
     <ul className="board-files">
-      {changes.map((change) => (
-        <li key={change.path}>
-          <div className="board-file">
-            <FileLink href={`#${cardPath({ id, file: change.path })}`} path={change.path} label={KIND[change.kind]} tone={change.kind} />
-            {changes.length > 1 && (
-              <button type="button" className="ghost small danger" disabled={busy !== null} onClick={() => discard(change)}>
-                Discard file
-              </button>
-            )}
-          </div>
-        </li>
-      ))}
+      {files.map((file) => {
+        const change = changes.length > 1 && changes.find(({ path }) => path === file.file);
+        return (
+          <li key={file.file}>
+            <div className="board-file">
+              <FileLink id={id} file={file} />
+              {change && (
+                <button type="button" className="ghost small danger" disabled={busy !== null} onClick={() => discard(change)}>
+                  Discard file
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -454,20 +457,19 @@ function Cover({ slug }: { slug: string }) {
   return url ? <img className="board-cover" src={url} alt="" /> : null;
 }
 
-/** Where the draft's build check stands, at the top of Going live. */
-function LiveStatus({ status, publishing, empty }: { status: Status | null; publishing: boolean; empty: boolean }) {
-  if (!status) return <p className="board-empty">Loading…</p>;
-  if (empty) return null;
+/** Where the draft's build check stands, at the top of Going live. `waiting` are the cards that need it. */
+function LiveStatus({ status, waiting }: { status: Status | null; waiting: string[] }) {
+  if (!status || !waiting.length) return null;
   const log = status.checksUrl && (
     <a href={status.checksUrl} target="_blank" rel="noreferrer">
       Log
     </a>
   );
   const text = {
-    pending: 'Checking the build…',
-    failure: 'The build failed. Nothing went live.',
-    missing: "The build check hasn't started.",
-    success: publishing ? 'The build passed. Going live…' : 'The build passed.',
+    pending: `Checking ${waiting.join(', ')} before publishing. It takes about a minute.`,
+    failure: `The check failed, so this can't be published: ${waiting.join(', ')}.`,
+    missing: `The check of ${waiting.join(', ')} hasn't started yet.`,
+    success: 'The check passed.',
   }[status.checks];
   return (
     <p className={`board-status ${status.checks}`}>
@@ -477,37 +479,32 @@ function LiveStatus({ status, publishing, empty }: { status: Status | null; publ
   );
 }
 
-/** Something on the draft and not live yet: a game, a setting or code. It and its files open the comparison with the live site. */
-function LiveCard({ id, label, paths, kinds }: { id: string; label: string; paths: string[]; kinds: Map<string, string> }) {
+/** A card in Going live. It and what it changes open the comparison with what's live. */
+function LiveCard({ id, label, what, files }: { id: string; label: string; what?: string; files: CardFile[] }) {
   const [open, setOpen] = useState(false);
   const kind = kindOf(id);
+  const live = isSiteCard(id);
   return (
     <article className="board-card live">
+      {kind === 'game' && <Cover slug={id.slice(5)} />}
       <div className="board-card-body">
-        {KIND_LABEL[kind] !== label && (
-          <div className="board-card-top">
-            <Label kind={kind} title={label} />
-          </div>
-        )}
+        <div className="board-card-top">
+          <Label kind={kind} title={label} what={what} />
+        </div>
         <h3 className="board-title">
-          <a href={`#${cardPath({ id, live: true })}`}>{label}</a>
+          <a href={`#${cardPath({ id, live })}`}>{label}</a>
         </h3>
         <footer className="board-card-foot">
           <span />
-          <button type="button" className="board-chip" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {paths.length} file{paths.length === 1 ? '' : 's'} {open ? '▴' : '▾'}
-          </button>
+          <FilesChip count={files.length} open={open} setOpen={setOpen} />
         </footer>
         {open && (
           <ul className="board-files">
-            {paths.map((path) => {
-              const kind = LIVE_KIND[kinds.get(path) ?? ''] ?? LIVE_KIND.modified;
-              return (
-                <li key={path} className="board-file">
-                  <FileLink href={`#${cardPath({ id, live: true, file: path })}`} path={path} label={kind.label} tone={kind.tone} />
-                </li>
-              );
-            })}
+            {files.map((file) => (
+              <li key={file.file} className="board-file">
+                <FileLink id={id} live={live} file={file} />
+              </li>
+            ))}
           </ul>
         )}
       </div>

@@ -1,6 +1,6 @@
 /**
- * The board's card of a change proposed to the career context: the approved file against the
- * proposed one, and why. It stays as it was opened while someone edits on, and only that can
+ * The board's card of a change proposed to the career context: the file as it is against
+ * the proposed one, and why. It stays as it was opened while someone edits on, and only that can
  * be approved, since the database compares the revisions.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -13,25 +13,25 @@ import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { ChangeList, ChangeListButton, Comparison } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
-import { COLUMN_NAME } from './Compare.tsx';
+import { COLUMN_NAME, sidesOf, useFileFocus } from './Compare.tsx';
 import { TextDiff } from './DiffView.tsx';
 import { DiffLegend } from './History.tsx';
 
-export function ProposalPage({ id }: { id: string }) {
+export function ProposalPage({ id, file }: { id: string; file: string | null }) {
   const { proposals, loading } = useWorkspace();
   const proposal = proposals.find((item) => item.id === id);
-  if (proposal) return <Reading newest={proposal} />;
+  if (proposal) return <Reading newest={proposal} file={file} />;
   if (loading) return <p className="hint compare-loading">Loading…</p>;
   return (
     <div className="page">
       <p className="empty">
-        This change isn't on the board anymore. It was approved or discarded. <a href="#/changes">Back to the board</a>
+        This change isn't on the board anymore. It was published or discarded. <a href="#/changes">Back to the board</a>
       </p>
     </div>
   );
 }
 
-function Reading({ newest }: { newest: Proposal }) {
+function Reading({ newest, file }: { newest: Proposal; file: string | null }) {
   const { roles, who } = useMembers();
   const { busy, error, step } = useStep();
   const [read, setRead] = useState<{ proposal: Proposal; before: string | null } | null>(null);
@@ -50,6 +50,8 @@ function Reading({ newest }: { newest: Proposal }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
+  const body = useFileFocus(file, read !== null);
+
   const [group] = contextCards([newest]);
   const column = columnOf(group.changes);
   const sent = sendBackOf(group.changes);
@@ -67,7 +69,7 @@ function Reading({ newest }: { newest: Proposal }) {
         <span className="compare-spacer" />
         <ChangeListButton />
         <EditButton group={group} />
-        <div className="compare-steps">{read && <CardSteps group={group} roles={roles} busy={busy} step={step} seen={read.proposal.revision} />}</div>
+        <div className="compare-steps">{read && <CardSteps group={group} roles={roles} busy={busy} step={step} seen={{ version: read.proposal.revision }} />}</div>
       </header>
       <RefusalBox error={error} />
       {read && newest.revision > read.proposal.revision && (
@@ -84,7 +86,7 @@ function Reading({ newest }: { newest: Proposal }) {
           <span>{sent.note ? `: ${sent.note}` : '.'}</span>
         </p>
       )}
-      <div className="compare-body">
+      <div className="compare-body" ref={body}>
         <ChangeList />
         <div className="compare-main">
           {failure ? (
@@ -97,8 +99,13 @@ function Reading({ newest }: { newest: Proposal }) {
               <p className="hint">
                 Proposed by {saver}, {ago(read.proposal.updated_at)}.{read.proposal.content === null ? ' This deletes the file.' : read.before === null ? ' This is a new file.' : ''}
               </p>
-              <DiffLegend labels={['Approved before', 'With this change']} />
-              <TextDiff before={read.before ?? ''} after={read.proposal.content ?? ''} isNew={read.before === null} />
+              <DiffLegend labels={sidesOf(column)} />
+              <section data-file={read.proposal.path}>
+                <h3>
+                  <code>{read.proposal.path}</code>
+                </h3>
+                <TextDiff before={read.before ?? ''} after={read.proposal.content ?? ''} isNew={read.before === null} />
+              </section>
             </div>
           )}
         </div>

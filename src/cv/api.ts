@@ -47,7 +47,7 @@ export interface CvDocument {
   isTemplate: boolean;
   content: string;
   version: number;
-  /** The version whose code was approved last. */
+  /** The version that was published last, on the Changes page. */
   approvedVersion: number;
   layoutId: string | null;
   copiedFrom: string | null;

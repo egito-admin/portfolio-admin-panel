@@ -37,7 +37,7 @@ function sayConflict(conflict: Conflict, { before, after }: Action): string {
   return changed.map(({ label, value }) => `${label} of "${conflict.name}": it was "${old.get(label)}", Claude made it "${claudes.get(label)}", and now it's "${value}".`).join(' ');
 }
 
-export function useRevert(): { dialog: ReactNode; busy: boolean; error: string | null; revert: (actions: Action[]) => Promise<void> } {
+export function useRevert(): { dialog: ReactNode; busy: boolean; error: string | null; revert: (actions: Action[]) => Promise<void>; takeBack: (actions: Action[]) => Promise<boolean> } {
   const [dialog, confirm] = useConfirm();
   const ws = useWorkspace();
   const latest = useRef(ws);
@@ -90,6 +90,24 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
     await markReverted(actions);
   };
 
+  /** Takes back whole things, asking only about what someone changed since. False when they'd rather not. */
+  const takeBack = async (whole: Action[]) => {
+    const conflicts = await revertWhole(whole);
+    if (!conflicts.length) return true;
+    const anyway = await confirm({
+      title: 'Someone changed this after Claude',
+      body: (
+        <>
+          <ul>{conflicts.map((conflict) => <li key={conflict.action}>{sayConflict(conflict, whole.find(({ id }) => id === conflict.action)!)}</li>)}</ul>
+          <p>Nothing was reverted yet. Going ahead replaces what's there now with how it was before Claude.</p>
+        </>
+      ),
+      action: 'Revert anyway',
+    });
+    if (anyway) await revertWhole(whole, true);
+    return anyway;
+  };
+
   const work = async (chosen: Action[]) => {
     const actions = chosen.filter(isRevertible);
     const whole = actions.filter((action) => !action.isText);
@@ -137,21 +155,7 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
     if (!yes) return;
     setBusy(true);
     if (isOver) return keep(doable.flatMap((one) => one.actions));
-    const conflicts = await revertWhole(whole);
-    if (conflicts.length) {
-      const anyway = await confirm({
-        title: 'Someone changed this after Claude',
-        body: (
-          <>
-            <ul>{conflicts.map((conflict) => <li key={conflict.action}>{sayConflict(conflict, whole.find(({ id }) => id === conflict.action)!)}</li>)}</ul>
-            <p>Nothing was reverted yet. Going ahead replaces what's there now with how it was before Claude.</p>
-          </>
-        ),
-        action: 'Revert anyway',
-      });
-      if (!anyway) return;
-      await revertWhole(whole, true);
-    }
+    if (!(await takeBack(whole))) return;
     for (const one of doable) await putBack(one);
   };
 
@@ -162,5 +166,5 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
     // Also when it stopped halfway, since part of it can be done.
     await readClaude();
   };
-  return { dialog, busy, error, revert };
+  return { dialog, busy, error, revert, takeBack: (actions) => takeBack(actions).finally(readClaude) };
 }

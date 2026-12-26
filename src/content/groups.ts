@@ -20,6 +20,7 @@
 import type { Change } from '../api.ts';
 import type { Proposal } from '../contextApi.ts';
 import type { CvEdit } from '../cv/edits.ts';
+import { detailsOf, kindName, verbOf, type Action } from './claude.ts';
 import { cvTitle } from './cvs.ts';
 import { named } from './media.ts';
 import { BANNER_PATH, CVS_PATH, GAME_PAGE, gameOf, HERO_PATH, isPanelPath, isShared, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from './paths.ts';
@@ -31,7 +32,24 @@ export interface Group {
   /** What its colored label says, when its kind alone doesn't tell enough. */
   what?: string;
   changes: Change[];
+  /** What the card lists as changed, when that isn't `changes`. */
+  files?: CardFile[];
+  /** What Claude did to it besides edits to its text, which goes along with it. */
+  claude?: Action[];
 }
+
+/** One thing a card changes, which opens in its comparison. */
+export interface CardFile {
+  /** How its address says which one. */
+  file: string;
+  name: string;
+  what: string;
+  tone: 'text' | 'file' | 'delete';
+}
+
+const KIND = { text: 'Edited', file: 'Uploaded', delete: 'Deleted' };
+/** Everything a card changes. */
+export const filesOf = ({ files, changes }: Group): CardFile[] => files ?? changes.map(({ path, kind }) => ({ file: path, name: path, what: KIND[kind], tone: kind }));
 
 const SITE_LABELS: Record<string, string> = {
   [THEME_PATH]: 'Colors',
@@ -81,17 +99,40 @@ export function groupChanges(changes: Change[], titleOf: (slug: string) => strin
 export const editCard = (id: string) => `edit:${id}`;
 export const editOfCard = (card: string) => (card.startsWith('edit:') ? card.slice(5) : null);
 
+/** How a card's address says that it opens on a CV's code, or on something Claude did. */
+export const CODE = 'code';
+export const actionFile = ({ id }: Pick<Action, 'id'>) => `claude/${id}`;
+
+/** What a card of the library lists: its code, its files, and what Claude did besides. */
+const editFiles = ({ kind, isText, isCodeChanged, files }: CvEdit, claude: Action[]): CardFile[] => [
+  ...(isCodeChanged ? [{ file: CODE, name: isText ? 'Text' : kind === 'layout' ? 'layout.typ' : 'main.typ', what: 'Edited', tone: 'text' as const }] : []),
+  ...files.map(({ path, what }) => ({ file: path, name: path, what, tone: what === 'Removed' ? ('delete' as const) : ('file' as const) })),
+  ...claude.map((action) => ({
+    file: actionFile(action),
+    name: detailsOf(action.after).map(({ label }) => label).join(', ') || `The ${kindName(action)}`,
+    what: verbOf(action),
+    tone: action.action === 'create' ? ('file' as const) : action.action === 'delete' ? ('delete' as const) : ('text' as const),
+  })),
+];
+
 /**
- * The edits to CVs as cards of the board. They only look like saved changes: each has a path
- * that no file has, and they're never among what gets committed.
+ * What's being changed in the library as cards of the board. They only look like saved changes:
+ * each has a path that no file has, and they're never among what gets committed. `claudeOn`
+ * gives what Claude did to a card's document besides edits to its text.
  */
-export const editCards = (edits: CvEdit[]): Group[] =>
-  edits.map(({ id, name, kind, purpose, updatedBy, updatedAt, throughClaude, readyAt, readyBy, reviewNote, notedBy, notedAt }) => ({
-    id: editCard(id),
-    label: name,
-    what: kind === 'layout' ? 'Layout code' : purpose === 'letter' ? 'Cover letter' : 'CV code',
-    changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, throughClaude, readyAt, readyBy, approvedAt: null, approvedBy: null, reviewNote, notedBy, notedAt }],
-  }));
+export const editCards = (edits: CvEdit[], claudeOn: (card: string) => Action[] = () => []): Group[] =>
+  edits.map((edit) => {
+    const { id, name, kind, purpose, updatedBy, updatedAt, throughClaude, readyAt, readyBy, approvedAt, approvedBy, goingLiveAt, reviewNote, notedBy, notedAt } = edit;
+    const claude = claudeOn(editCard(id));
+    return {
+      id: editCard(id),
+      label: name,
+      what: kind === 'layout' ? 'Layout' : purpose === 'letter' ? 'Cover letter' : 'CV',
+      changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, throughClaude, readyAt, readyBy, approvedAt, approvedBy, goingLiveAt, reviewNote, notedBy, notedAt }],
+      files: editFiles(edit, claude),
+      claude,
+    };
+  });
 
 /** The card of a change proposed to the career context, and which one a card is about. */
 export const contextCard = (id: string) => `context:${id}`;
@@ -102,11 +143,15 @@ export const proposalOfCard = (card: string) => (card.startsWith('context:') ? c
  * One arrives in review, and it's only in Editing while it's sent back.
  */
 export const contextCards = (proposals: Proposal[]): Group[] =>
-  proposals.map(({ id, path, author, through_app, updated_at, returned_at, returned_by, return_note }) => ({
+  proposals.map(({ id, path, content, base_version, author, through_app, updated_at, returned_at, returned_by, return_note, approved_at, approved_by, going_live_at }) => ({
     id: contextCard(id),
     label: path,
-    changes: [{ path: `context/${id}`, kind: 'text', content: null, baseSha: null, updatedBy: author, updatedAt: updated_at, throughClaude: through_app, readyAt: returned_at === null ? updated_at : null, readyBy: null, approvedAt: null, approvedBy: null, reviewNote: return_note, notedBy: returned_by, notedAt: returned_at }],
+    files: [{ file: path, name: path, ...(content === null ? { what: 'Deleted', tone: 'delete' } : base_version === 0 ? { what: 'Added', tone: 'file' } : { what: 'Edited', tone: 'text' }) }],
+    changes: [{ path: `context/${id}`, kind: 'text', content: null, baseSha: null, updatedBy: author, updatedAt: updated_at, throughClaude: through_app, readyAt: returned_at === null ? updated_at : null, readyBy: null, approvedAt: approved_at, approvedBy: approved_by, goingLiveAt: going_live_at, reviewNote: return_note, notedBy: returned_by, notedAt: returned_at }],
   }));
+
+/** Whether a card is about the site, whose files go through the draft branch. */
+export const isSiteCard = (id: string) => editOfCard(id) === null && proposalOfCard(id) === null;
 
 /** What a card is about, for its colored label. */
 export type CardKind = 'game' | 'settings' | 'cv' | 'edit' | 'context' | 'code';

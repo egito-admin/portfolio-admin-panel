@@ -1,7 +1,6 @@
 /**
- * The career context (contextApi.ts): every file, to read or edit. An Admin's edit becomes a
- * proposal, which waits on the Changes page (ProposalCard.tsx). The Owner's edit is proposed
- * and approved in one go, since nobody else would approve it.
+ * The career context (contextApi.ts): every file, to read or edit. An edit, the
+ * Owner's too, waits on the Changes page (ProposalCard.tsx) until it's published there.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth.tsx';
@@ -10,7 +9,7 @@ import { contextCard } from '../content/groups.ts';
 import { mergeText } from '../content/merge.ts';
 import { ago } from '../content/time.ts';
 import { useNews } from '../news.ts';
-import { approve, loadContext, propose, type ContextFile, type Proposal } from '../contextApi.ts';
+import { loadContext, propose, type ContextFile, type Proposal } from '../contextApi.ts';
 import { useConfirm } from './Confirm.tsx';
 
 /** `file` is the one to open first. */
@@ -60,14 +59,14 @@ export function ContextPage({ file: first }: { file: string | null }) {
       {confirmDialog}
       <header className="page-head">
         <h1>Context</h1>
-        <p>What Claude reads before it writes about my work. Changes to it wait on the Changes page until the Owner approves them.</p>
+        <p>What Claude reads before it writes about my work. Changes to it wait on the Changes page until the Owner publishes them.</p>
       </header>
       {error && <p className="error">{error}</p>}
 
       {proposals.length > 0 && (
         <p className="notice-bar">
           <span>
-            {proposals.length} {proposals.length === 1 ? 'change is' : 'changes are'} waiting for approval.
+            {proposals.length} {proposals.length === 1 ? 'change is' : 'changes are'} waiting to be published.
           </span>
           <a className="button small" href="#/changes">
             See {proposals.length === 1 ? 'it' : 'them'} in Changes
@@ -148,8 +147,7 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
 
   const send = async (content: string | null) => {
     const done = await act(async () => {
-      const proposed = await propose({ path, version: file?.version ?? 0, content, note: note.trim() || (content === null ? 'Deleted in the panel' : 'Edited in the panel'), seen: waiting });
-      if (owner) await approve(proposed);
+      await propose({ path, version: file?.version ?? 0, content, note: note.trim() || (content === null ? 'Deleted in the panel' : 'Edited in the panel'), seen: waiting });
     });
     if (done) close();
   };
@@ -157,7 +155,7 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
   return (
     <div className="change-group">
       {!file && <p className="hint">{path} is a new file.</p>}
-      {waiting && <p className="warning">This is the text waiting for approval. {owner ? 'Saving approves it with your edits.' : 'Your edits are added to it.'}</p>}
+      {waiting && <p className="warning">This is the text waiting in Changes. Your edits are added to it.</p>}
       {waiting?.returned_at && <p className="board-note">Sent back{waiting.return_note ? `: ${waiting.return_note}` : ' to be changed.'}</p>}
       {isMixed && <p className="warning">Someone else changed this while you were writing. Your text has their changes in it now, so read it again before you save.</p>}
       <textarea rows={24} aria-label={path} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
@@ -167,7 +165,7 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
       </label>
       <div className="row">
         <button type="button" className="primary" disabled={busy || text === start || !text.trim() || (!owner && !note.trim())} onClick={() => send(text)}>
-          {owner ? 'Save' : 'Propose'}
+          Save
         </button>
         <button type="button" onClick={close}>
           Close
@@ -178,7 +176,7 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
             className="danger"
             disabled={busy || (!owner && !note.trim())}
             onClick={async () => {
-              const yes = await confirm({ title: `Delete ${path}?`, body: <p>{owner ? 'Claude stops seeing it right away. Its old versions stay in the database.' : 'The Owner has to approve it first.'}</p>, action: owner ? 'Delete' : 'Propose deleting' });
+              const yes = await confirm({ title: `Delete ${path}?`, body: <p>This waits in Changes too. Claude keeps seeing the file until it's published, and its old versions stay in the database.</p>, action: 'Delete' });
               if (yes) send(null);
             }}
           >
@@ -190,7 +188,7 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
   );
 }
 
-/** Every approved file with its exact text, as one JSON file. */
+/** Every published file with its exact text, as one JSON file. */
 function download(files: ContextFile[]) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(files, null, 2)], { type: 'application/json' }));
   const link = Object.assign(document.createElement('a'), { href: url, download: `context-${new Date().toISOString().slice(0, 10)}.json` });

@@ -183,8 +183,8 @@ function Shell() {
   else if (hash === '/analytics' && atLeast(role, 'admin')) page = <AnalyticsPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
-  else if (edits) page = <CvEditPage key={edits} id={edits} />;
-  else if (proposal) page = <ProposalPage key={proposal} id={proposal} />;
+  else if (edits) page = <CvEditPage key={hash} id={edits} file={card.file} />;
+  else if (proposal) page = <ProposalPage key={hash} id={proposal} file={card.file} />;
   else if (card) page = card.live ? <LiveComparePage key={hash} id={card.id} file={card.file} /> : <ComparePage key={hash} id={card.id} file={card.file} />;
   else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;
   else if (hash === '/games' || gamesFocus) page = <GamesPage key={hash} focus={gamesFocus} open={(slug) => go(`/games/${slug}`)} />;

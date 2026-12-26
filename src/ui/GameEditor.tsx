@@ -51,12 +51,13 @@ import { Popover } from './Popover.tsx';
 import { Preview, type PreviewHandle } from './Preview.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
 import { Notes } from './Notes.tsx';
-import { SidebarButton, useSidebar } from './Sidebar.tsx';
+import { Icon, SidebarButton, useSidebar } from './Sidebar.tsx';
 import { LOOK, LookFields } from './textLook.tsx';
 import { AccountMenu } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { usePostComments } from './usePostComments.ts';
 import { usePostLive } from './usePostLive.ts';
+import { useSignOut } from './useSignOut.tsx';
 import { useStored } from './useStored.ts';
 import { useWords } from './useWords.ts';
 import type { VisualHandle } from './VisualEditor.tsx';
@@ -94,7 +95,8 @@ function lineRange(text: string, line: number) {
 export function GameEditor({ slug }: { slug: string }) {
   const { textOf, branchText, branchFile, saveText, schema, changes, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
   const waitingChanges = useWaiting();
-  const { role, session, signOut } = useAuth();
+  const { role, session } = useAuth();
+  const [signOutDialog, signOut] = useSignOut();
   const path = pagePath(slug);
   const original = textOf(path);
 
@@ -726,6 +728,7 @@ export function GameEditor({ slug }: { slug: string }) {
           </div>
         </Popover>
       )}
+      {signOutDialog}
       {narrow && menuOpen && (
         <Popover title={plainTitle} anchor={null} sheet onClose={() => setMenuOpen(false)}>
           <p className={`save-state ${saving}`}>{saveLabel}</p>
@@ -749,6 +752,7 @@ export function GameEditor({ slug }: { slug: string }) {
           <nav className="menu-list">
             {navTabs(role, waitingChanges).map((item) => (
               <a key={item.path} href={`#${item.path}`}>
+                <Icon of={item.icon} />
                 {item.label}
               </a>
             ))}
@@ -756,7 +760,7 @@ export function GameEditor({ slug }: { slug: string }) {
           <p className="hint">
             {session?.user.email} · {role} · on {content?.branch}
           </p>
-          <button type="button" onClick={signOut}>
+          <button type="button" className="danger" onClick={() => (setMenuOpen(false), void signOut())}>
             Sign out
           </button>
         </Popover>

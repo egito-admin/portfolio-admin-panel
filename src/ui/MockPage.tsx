@@ -152,9 +152,6 @@ export function MockPage({ openGame, openGames }: { openGame: (slug: string) => 
             Site settings
           </button>
         )}
-        <button type="button" className="help-button" aria-label="How the mock works" title="Drag a game to move it (on a touch screen, hold it first). ✎ edits, ✕ deletes, + adds a game. Changes save like any other edit, and reach the site when someone commits.">
-          ?
-        </button>
       </BarActions>
       {silent && (
         <p className="banner-warning">

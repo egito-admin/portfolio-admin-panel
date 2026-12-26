@@ -3,20 +3,17 @@
  * request is written, and the steps that connect Claude the first time. The request is saved here and Claude opens on
  * this device with it typed in, for the person to send from their own account.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { MAX_FILES, mediaReference, readAttachment } from '../attachments.ts';
+import { useEffect, useState, type FormEvent } from 'react';
+import { dropClips, MAX_FILES } from '../attachments.ts';
 import { ask, stop, useClaudeApp, useConnection, useRequests } from '../claude.ts';
 import { CLAUDE_CLIENT_ID, CONNECTOR_NAME } from '../config.ts';
-import { chatLink, CONNECT_LINK, isInPortfolio, requestText, type SentFile, type Subject } from '../content/claude.ts';
-import { inGames } from '../content/paths.ts';
+import { chatLink, CONNECT_LINK, requestText, type SentFile, type Subject } from '../content/claude.ts';
+import { useAttachments } from './Attachments.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { APP_LABEL, onComputer, sendToClaude, type SendBy } from './ClaudeSend.tsx';
-import { MediaChooser } from './MediaChooser.tsx';
 import { Menu, pointOf, type Point } from './Menu.tsx';
 import { Modal } from './Modal.tsx';
-import { Popover } from './Popover.tsx';
 import { useFloating } from './useFloating.tsx';
-import { useFindUrl } from './useMediaUrl.ts';
 import { useNarrow } from './useNarrow.ts';
 
 interface Props {
@@ -58,9 +55,9 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
   const narrow = useNarrow();
   const [words, setWords] = useState('');
   const [files, setFiles] = useState<SentFile[]>([]);
-  /** Files on their way in, or the request on its way out. */
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** The request on its way out. */
+  const [isSending, setIsSending] = useState(false);
+  const [failure, setError] = useState<string | null>(null);
   /** The saved request, and whether it was copied rather than opened. */
   const [sent, setSent] = useState<{ id: string; copied: boolean } | null>(null);
   const [picked, pick] = useClaudeApp();
@@ -69,13 +66,19 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
   const [folded, setFolded] = useState(false);
   const floating = useFloating({ key: 'claude-box', initial: { side: 'right', x: 16, end: 'bottom', y: 16, width: 368, height: null }, least: { width: 352, height: 220 }, isShort: folded || sent !== null });
   const other = floating.place.side === 'right' ? 'left' : 'right';
-  const [over, setOver] = useState(false);
-  const chooser = useRef<HTMLInputElement>(null);
-  /** What's open next to the attach button, which is at `by`: where a file can come from, or the portfolio's media. */
-  const [attaching, setAttaching] = useState<{ step: 'where' | 'portfolio'; by: DOMRect } | null>(null);
-  const closeAttaching = useCallback(() => setAttaching(null), []);
-  const attachAt = useMemo(() => attaching && { x: attaching.by.left, y: attaching.by.bottom + 4 }, [attaching]);
-  const findUrl = useFindUrl();
+  const attached = useAttachments({
+    files,
+    most: MAX_FILES,
+    game: subject.game,
+    add: (file) => setFiles((now) => [...now, file]),
+    takeOut: (file) => {
+      setFiles((now) => now.filter((other) => other !== file));
+      if (file.object) void dropClips([file.object]);
+    },
+    isOff: isSending || sent !== null,
+  });
+  const busy = isSending || attached.busy;
+  const error = failure ?? attached.error;
   const canSwitch = onComputer();
   const app = canSwitch ? picked : 'web';
   const canSend = !busy && (words.trim() !== '' || comments > 0);
@@ -97,46 +100,9 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStarted, isCanceled]);
 
-  const add = async (chosen: File[], pasted = false) => {
-    if (!chosen.length || busy) return;
-    setBusy(true);
-    setError(null);
-    const failed: string[] = [];
-    let all = files;
-    for (const file of chosen) {
-      if (all.length === MAX_FILES) {
-        failed.push(`Only ${MAX_FILES} files fit in a request.`);
-        break;
-      }
-      try {
-        all = [...all, await readAttachment(file, pasted ? 'Pasted image' : file.name)];
-      } catch (failure) {
-        failed.push((failure as Error).message);
-      }
-    }
-    setFiles(all);
-    setError(failed.join(' ') || null);
-    setBusy(false);
-  };
-
-  /** Adds a reference to one of the portfolio's own files, or takes it out. */
-  const toggleMedia = async (path: string) => {
-    if (busy) return;
-    const there = files.find((file) => isInPortfolio(file) && file.name === inGames(path));
-    if (there) return setFiles(files.filter((file) => file !== there));
-    setBusy(true);
-    setError(null);
-    try {
-      setFiles([...files, await mediaReference(path, await findUrl(path))]);
-    } catch (failure) {
-      setError((failure as Error).message);
-    }
-    setBusy(false);
-  };
-
   const send = async (how: SendBy) => {
     if (!canSend) return;
-    setBusy(true);
+    setIsSending(true);
     setError(null);
     try {
       await sendToClaude(how, app, async () => {
@@ -149,7 +115,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
     } catch (failure) {
       setError((failure as Error).message);
     }
-    setBusy(false);
+    setIsSending(false);
   };
 
   if (step === 'connect') return <ConnectDialog onClose={() => onStep(words || files.length ? 'ask' : null)} />;
@@ -172,42 +138,13 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
         maxLength={4000}
         value={words}
         onChange={(event) => setWords(event.target.value)}
-        onPaste={(event) => {
-          const images = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
-          // Words copied from Word or a page can come with a picture of themselves.
-          if (!images.length || event.clipboardData.types.includes('text/plain')) return;
-          event.preventDefault();
-          void add(images, true);
-        }}
+        onPaste={attached.onPaste}
         placeholder={comments ? `What should Claude change? Leave it empty for: ${FROM_COMMENTS}` : 'What should Claude change? Like: make the summary shorter, and say which games are out'}
       />
-      {files.length > 0 && (
-        <ul className="claude-files" aria-label="Attachments">
-          {files.map((file, index) => (
-            <li key={index}>
-              <span title={file.name}>{file.name}</span>
-              <button type="button" className="ghost small" aria-label={`Take out ${file.name}`} title="Take it out" onClick={() => setFiles(files.filter((other) => other !== file))}>
-                ✕
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {attached.list}
       <div className="row claude-along">
-        <button type="button" className="small" disabled={busy || files.length === MAX_FILES} aria-haspopup="menu" title="Files for Claude to look at. You can also paste an image here, or drop files on this box." onClick={(event) => setAttaching({ step: 'where', by: event.currentTarget.getBoundingClientRect() })}>
-          + Attach a file
-        </button>
+        {attached.button}
         {comments > 0 && <small>{comments === 1 ? 'The open comment goes along.' : `The ${comments} open comments go along.`}</small>}
-        <input
-          ref={chooser}
-          type="file"
-          multiple
-          hidden
-          onChange={(event) => {
-            void add([...event.target.files!]);
-            event.target.value = '';
-          }}
-        />
       </div>
       <p className="hint">It goes to your own Claude account. You pick the model and the effort there, beside the message box, before you send.</p>
       {error && <p className="error">{error}</p>}
@@ -258,22 +195,11 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
     <section
       data-floating=""
       style={narrow ? undefined : floating.style}
-      className={`claude-box${narrow ? ' sheet' : floating.isInCorner ? ` at-${floating.place.side}` : ''}${folded ? ' folded' : ''}${over ? ' over' : ''}`}
+      className={`claude-box${narrow ? ' sheet' : floating.isInCorner ? ` at-${floating.place.side}` : ''}${folded ? ' folded' : ''}${attached.isOver ? ' over' : ''}`}
       aria-label={`Edit ${name} with Claude`}
       // Keys pressed in what opens from it come through here too, and are for that.
       onKeyDown={(event) => event.key === 'Escape' && event.currentTarget.contains(event.target as Node) && onStep(null)}
-      onDragOver={(event) => {
-        if (sent || !event.dataTransfer.types.includes('Files')) return;
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(false)}
-      onDrop={(event) => {
-        setOver(false);
-        if (sent || !event.dataTransfer.files.length) return;
-        event.preventDefault();
-        void add([...event.dataTransfer.files]);
-      }}
+      {...attached.drop}
     >
       <header {...(narrow ? {} : floating.header)}>
         <ClaudeIcon />
@@ -293,23 +219,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
       {/* Hidden and not gone, so the cursor and the scrolling stay where they were. */}
       <div hidden={folded}>{sending ?? asking}</div>
       {!narrow && floating.grips}
-      {attaching?.step === 'where' && (
-        <Menu
-          label="Where the file is"
-          at={attachAt!}
-          items={[
-            { label: onComputer() ? 'From your PC' : 'From your phone', run: () => chooser.current!.click() },
-            { label: 'From the portfolio', run: () => setAttaching({ ...attaching, step: 'portfolio' }) },
-          ]}
-          onClose={closeAttaching}
-        />
-      )}
-      {attaching?.step === 'portfolio' && !sent && (
-        <Popover title="From the portfolio" anchor={attaching.by} sheet={narrow} onClose={closeAttaching}>
-          <MediaChooser game={subject.game} chosen={files.filter(isInPortfolio).map((file) => file.name)} isFull={files.length === MAX_FILES} onToggle={(path) => void toggleMedia(path)} />
-          {error ? <p className="error">{error}</p> : <p className="hint">{files.length === MAX_FILES ? `Only ${MAX_FILES} files fit in a request.` : 'Claude gets the path of each one you press, and sees the pictures. It can\'t watch clips.'}</p>}
-        </Popover>
-      )}
+      {attached.popups}
       {switching && (
         <Menu
           label="Where you work with Claude"
@@ -386,26 +296,50 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Whether Claude is connected, with a button for each way, in the account menu. */
-export function ClaudeConnection({ onConnect }: { onConnect: () => void }) {
+export function ClaudeConnection({ onConnect, onDisconnect }: { onConnect: () => void; onDisconnect: () => void }) {
+  const { connected, error } = useConnection();
+  return (
+    <section className="claude-connection" aria-label="Claude">
+      <header>
+        <ClaudeIcon />
+        <strong>Claude</strong>
+        {connected !== null && <span className={`claude-status${connected ? ' on' : ''}`}>{connected ? 'Connected' : 'Not connected'}</span>}
+      </header>
+      <small>{connected ? 'It edits a CV or a game when you ask it to there.' : 'Connect your own account, to ask it for edits to a CV or a game.'}</small>
+      {connected ? (
+        <button type="button" onClick={onDisconnect}>
+          Disconnect
+        </button>
+      ) : (
+        <button type="button" onClick={onConnect}>
+          Connect
+        </button>
+      )}
+      {error && <small className="error">{error}</small>}
+    </section>
+  );
+}
+
+/** Asks before ending the connection, and stays open to say so if that fails. */
+export function DisconnectDialog({ onClose }: { onClose: () => void }) {
   const { connected, error, disconnect } = useConnection();
   const [busy, setBusy] = useState(false);
+  const isDone = connected === false;
+  useEffect(() => {
+    if (isDone) onClose();
+  }, [isDone, onClose]);
   return (
-    <div className="field">
-      <span>Claude</span>
-      <small>{connected ? "Connected. It edits a CV or a game when you ask it to there." : 'Connect your own account, to ask it for edits to a CV or a game.'}</small>
-      <div className="row">
-        {connected ? (
-          <button type="button" disabled={busy} onClick={() => (setBusy(true), void disconnect().finally(() => setBusy(false)))}>
-            Disconnect
-          </button>
-        ) : (
-          <button type="button" className="claude-button" onClick={onConnect}>
-            <ClaudeIcon />
-            Connect Claude
-          </button>
-        )}
+    <Modal title="Disconnect Claude?" onClose={onClose}>
+      <p>Claude can't read or edit anything here until you connect it again. What it already changed stays.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="row modal-actions">
+        <button type="button" autoFocus onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="danger-solid" disabled={busy} onClick={() => (setBusy(true), void disconnect().finally(() => setBusy(false)))}>
+          Disconnect
+        </button>
       </div>
-      {error && <small className="error">{error}</small>}
-    </div>
+    </Modal>
   );
 }

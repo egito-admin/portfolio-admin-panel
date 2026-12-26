@@ -5,10 +5,12 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
+import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useCloseOutside } from './outside.ts';
+import { Icon } from './Sidebar.tsx';
 
-/** Null is a line between two groups of actions. */
-export type MenuItem = { label: string; run: () => void; danger?: boolean } | null;
+/** Something to do, or a page to go to. Null is a line between two groups of them. */
+export type MenuItem = { label: string; run: () => void; danger?: boolean } | { label: string; href: string; icon: IconDefinition; isCurrent: boolean } | null;
 export interface Point {
   x: number;
   y: number;
@@ -47,12 +49,12 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
   }, [onClose]);
 
   const onKey = (event: KeyboardEvent) => {
-    const buttons = [...list.current!.querySelectorAll('button')];
-    const now = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const entries = [...list.current!.querySelectorAll<HTMLElement>('[role=menuitem]')];
+    const now = entries.indexOf(document.activeElement as HTMLElement);
     const next = { ArrowDown: now + 1, ArrowUp: now < 0 ? -1 : now - 1, Home: 0, End: -1 }[event.key];
     if (next !== undefined) {
       event.preventDefault();
-      buttons.at(next % buttons.length)!.focus();
+      entries.at(next % entries.length)!.focus();
     } else if (event.key === 'Escape' || event.key === 'Tab') {
       event.preventDefault();
       onClose();
@@ -62,7 +64,12 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
   return createPortal(
     <div ref={list} className="context-menu" role="menu" aria-label={label} tabIndex={-1} style={{ left: place.x, top: place.y }} onKeyDown={onKey} onContextMenu={(event) => event.preventDefault()}>
       {items.map((item, index) =>
-        item ? (
+        item && 'href' in item ? (
+          <a key={item.label} href={item.href} role="menuitem" aria-current={item.isCurrent ? 'page' : undefined} onClick={onClose}>
+            <Icon of={item.icon} />
+            {item.label}
+          </a>
+        ) : item ? (
           <button key={item.label} type="button" role="menuitem" className={item.danger ? 'danger' : ''} onClick={() => (onClose(), item.run())}>
             {item.label}
           </button>

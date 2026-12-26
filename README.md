@@ -83,14 +83,15 @@ Nothing here touches `main` or the live site until Publish.
 
 ## What each role sees
 
-| Role | Games | Site (colors, info, CVs, background) | CV library | Context | People |
-| --- | --- | --- | --- | --- | --- |
-| Owner | Yes | Yes | Yes | Edits, approves and publishes | Manages admins, moderators, editors |
-| Admin | Yes | Yes | Yes | Reads and proposes | Manages moderators, editors |
-| Moderator | Yes | No | No | No | Manages editors |
-| Editor | Yes | No | No | No | No |
+| Role | Games | Site (colors, info, CVs, background) | CV library | Jobs | Context | People |
+| --- | --- | --- | --- | --- | --- | --- |
+| Owner | Yes | Yes | Yes | Yes | Edits, approves and publishes | Manages admins, moderators, editors |
+| Admin | Yes | Yes | Yes | Yes | Reads and proposes | Manages moderators, editors |
+| Moderator | Yes | No | No | No | No | Manages editors |
+| Editor | Yes | No | No | No | No | No |
 
-The database enforces all of it. The panel only hides what would be refused.
+The database enforces all of it. The panel only hides what would be refused. Only the Owner sees people's
+email addresses.
 
 Everyone picks their own icon and color in the account menu (`src/ui/IconDialog.tsx`,
 `src/ui/Avatar.tsx`). Hovering someone's picture shows who they are and whether they're online, or when
@@ -107,6 +108,25 @@ channel is also what makes someone online (`src/people.ts`). While the channel i
 for news themselves every 10 to 30 seconds.
 
 A new page that shows shared data needs a `useNews` for it, and its table a trigger in egito-backend.
+
+## The job search
+
+The Jobs page (`src/ui/JobsPage.tsx`) has the jobs that were found, in piles: new, applied, rejected, and
+the ones that didn't match (`src/ui/JobPiles.tsx`). Rejecting one asks why, and it can come back.
+
+Its other views are the settings: the studios whose job boards are read every 10 minutes, and the filter
+their new jobs go through. The reading is the `discover` function in egito-backend. A studio
+is added by the address of its job board, or of one of its jobs (`src/jobs/search.ts`). What's on
+these lists is private, so it's only in the database.
+
+The matches worth a look go out by email. The Alerts view, which only the Owner sees, has who gets them
+and the Google account that sends them. The Services view, also only for the Owner, has the keys and the
+limits of the services that sell job posts. egito-backend's README says how to set both up.
+
+The Analytics page has a tab for each report, and each one reads only its own data: the site's visits
+(`#/analytics`) and the job search (`#/analytics/jobs`, `src/jobs/report.ts`). The job one counts what
+was found, matched, applied to and rejected, by whom, and puts the sources side by side. The counting is
+in `src/jobs/stats.ts`. The two share their charts and menus (`src/analytics`), and nothing else.
 
 ## The career context
 
@@ -132,6 +152,12 @@ keeps where it was left (`src/ui/useFloating.tsx`). It saves the request in the 
 person sends Claude, in their own account, a message that only has the request's id. The panel
 never runs Claude by itself: nothing starts until that person sends the message.
 
+A change can also be asked for in any chat with Claude, with nothing pressed here first. It says
+"asked in a chat", and the rest is the same.
+
+- **Asking for an OK:** deleting something or changing a layout that CVs use waits for someone to press
+  Allow when it's asked for in a chat. So does everything asked for right after Claude worked on a job.
+  It's a card at the top of Editing, and it's on the request's page too (`src/ui/ClaudeHolds.tsx`).
 - **Connecting:** someone who hasn't connected yet gets "Connect Claude" there instead, which
   opens Claude's own form filled in. It needs `CLAUDE_CLIENT_ID` in `src/config.ts`. The account
   menu connects and disconnects it too.
@@ -139,9 +165,11 @@ never runs Claude by itself: nothing starts until that person sends the message.
   Which of the two is a choice kept with the person's account (`portfolio_members.claude_app`).
   Phones get claude.ai, since no link opens a chat in the phone app.
 - **Attachments:** images and text files go in the request itself, and Claude opens each through the
-  connector. An image is made smaller to fit in one answer (`src/attachments.ts`). A file the
+  connector. An image is made smaller to fit in one answer (`src/attachments.ts`). The full one goes
+  along too, at the size the site uses, so Claude can add it to the portfolio's media. A file the
   portfolio already has goes as a reference: its path as a `<Media>` tag takes it, and a small copy
-  to look at if it's a picture (`src/ui/MediaChooser.tsx`). A link can only
+  to look at if it's a picture (`src/ui/MediaChooser.tsx`). MP4 clips go along whole, and Claude can add them
+  too, without watching them. A request that started in a chat gets its files on its own page. A link can only
   fill in Claude's message, so a PDF, the model and the effort are picked in Claude, before sending.
 - **While it works:** the text is locked for everyone, from when Claude opens the request until it
   finishes, someone presses Stop, or it's silent for 5 minutes. It can still be read and copied.
@@ -165,7 +193,11 @@ never runs Claude by itself: nothing starts until that person sends the message.
 - **`#/claude/<id>`** compares each text with and without what Claude changed (`undoClaude` in
   `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).
 - **Checks:** an open panel draws each CV Claude saves and tells it the page count and the errors
-  (`src/useClaudeChecks.ts`).
+  (`src/useClaudeChecks.ts`). It also makes the CV PDFs Claude asks for and puts them in review, and the
+  smaller copies of big pictures (`src/useClaudeErrands.ts`).
+- **Jobs:** what Claude wants to change about a job is a card in review (`src/ui/JobProposals.tsx`). The
+  Jobs page shows it as if it was done, marked as waiting (`src/jobs/proposals.ts`), and it's only final
+  once it's approved.
 
 Commits name the person Claude worked for. Claude is never an author of one, or named in it.
 
@@ -178,7 +210,10 @@ imports as `layout.typ`. The CVs page lists, copies, tags, archives, uploads and
 them. CVs go in folders, which can hold other folders, and deleting a folder moves what's in
 it to the folder it was in. CVs and folders move by dragging, and a right-click on one opens
 its menu (`src/ui/Menu.tsx`). A CV's category is the kind of job it's for, with an icon that
-stands for it in the list (`src/ui/CvList.tsx`, `src/ui/CvCategories.tsx`). Layouts have
+stands for it in the list (`src/ui/CvList.tsx`, `src/ui/CvCategories.tsx`), and the role page
+of the site that its CVs link to. The layout gets that role as `sys.inputs.role` and writes the
+links with it. To build a downloaded CV with the same links, pass the role in its first line,
+like `typst compile --input role=developer cv.typ`. Layouts have
 their own list. A CV opens in an editor with the finished page beside its text, and everyone
 who has it open types in the same text at once. The button beside the back arrow opens the CVs
 in their folders, to go to another one, compare it with the open one, or add one

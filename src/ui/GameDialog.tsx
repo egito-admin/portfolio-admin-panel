@@ -60,7 +60,7 @@ export function GameDialog({ slug, onClose, onEdit }: { slug: string; onClose: (
             initialMode={narrow ? 'phone' : 'desktop'}
             around={(width) => {
               const model = headerModel(drawn.fields, ws.schema, drawn.background);
-              return { above: <GameHeader model={model} slug={slug} phone={width === 'phone'} css={shadow} />, below: <GameFooter model={model} css={shadow} /> };
+              return { above: <GameHeader model={model} phone={width === 'phone'} css={shadow} />, below: <GameFooter model={model} css={shadow} /> };
             }}
           />
         ) : (

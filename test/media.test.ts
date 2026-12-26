@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canPutBack, isHeavy, isUnused, mediaLibrary, sizeLabel } from '../src/content/media.ts';
+import { canPutBack, isHeavy, isUnused, mediaLibrary, sizeLabel, usedByOthers } from '../src/content/media.ts';
 import { freeName, GAMES_DIR } from '../src/content/paths.ts';
 
 const at = (path: string) => `${GAMES_DIR}/${path}`;
@@ -40,6 +40,13 @@ describe('mediaLibrary', () => {
     expect(isUnused(files['a/one.webp'])).toBe(true);
     expect(files['a/two.webp']).toMatchObject({ usedBy: ['a'], waiting: 'added', size: undefined });
     expect(files['a.webp']).toMatchObject({ waiting: 'replaced', size: undefined });
+  });
+
+  it('knows which of a game\'s files others use, as a cover or in a write-up', () => {
+    const cobra = { path: at('cobra.mdx'), sha: 'a', content: '---\ntitle: Cobra\nimg: ./snake/win.webp\n---\n\nText\n' };
+    const content = { files: [page('snake', '<Media image="snake/own.webp" alt="">\n\n</Media>'), cobra, page('pong', '<Media image="snake/map.webp" alt="">\n\n</Media>')], media: media('snake.webp', 'snake/win.webp', 'snake/own.webp', 'snake/map.webp', 'pong.webp') };
+    expect(usedByOthers(mediaLibrary(content, []), 'snake')).toEqual([{ path: at('snake/map.webp'), user: 'pong' }, { path: at('snake/win.webp'), user: 'cobra' }]);
+    expect(usedByOthers(mediaLibrary(content, []), 'pong')).toEqual([]);
   });
 
   it("keeps a file another game's committed page still names", () => {

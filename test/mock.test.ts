@@ -35,14 +35,16 @@ describe('order from the mock', () => {
 });
 
 describe('covers the page in the frame has old or none of', () => {
-  it('takes a replaced cover, one only on the draft, and a new game, and leaves the rest built', () => {
-    const order = ['hotel-77', 'destrua', 'cursed-blight', 'new-one', 'covid-35'];
+  it('takes a replaced cover, another picture, one only on the draft, a page only there and a new game, and leaves the rest built', () => {
+    const own = (slug: string) => `src/content/games/${slug}.webp`;
+    const order = ['hotel-77', 'destrua', 'cursed-blight', 'new-one', 'covid-35', 'prison-break', 'no-cover', 'same'];
     expect(
       staleCovers(order, {
-        replaced: (slug) => slug === 'hotel-77',
-        unpublished: ['src/content/games/destrua.webp', 'src/content/games/covid-35/shot.webp', 'src/content/games/covid-35.mdx'],
-        built: (slug) => slug !== 'new-one',
+        now: (slug) => (slug === 'no-cover' ? null : slug === 'prison-break' ? 'src/content/games/prison-break/cell.webp' : own(slug)),
+        built: (slug) => (slug === 'new-one' ? null : own(slug)),
+        replaced: (path) => path === own('hotel-77'),
+        unpublished: [own('destrua'), 'src/content/games/covid-35.mdx', 'src/content/games/same/shot.webp'],
       }),
-    ).toEqual(['hotel-77', 'destrua', 'new-one']);
+    ).toEqual(['hotel-77', 'destrua', 'new-one', 'covid-35', 'prison-break']);
   });
 });

@@ -17,11 +17,12 @@ import { draftStatus, type Change, type Member, type Status } from '../api.ts';
 import { cardPath } from '../content/cardRoute.ts';
 import { saverOf, type Subject } from '../content/claude.ts';
 import { isAsking, type ClaudeNews } from '../content/claudeCards.ts';
+import { coverFrom, coverOf } from '../content/cover.ts';
 import { contextCards, editCards, editOfCard, filesOf, groupChanges, groupPaths, isSiteCard, kindOf, listDifference, proposalOfCard, withRequired, type CardFile, type CardKind, type Group } from '../content/groups.ts';
 import { isHeavy, sizeLabel } from '../content/media.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { newlyListed } from '../content/cvs.ts';
-import { coverPath, CVS_PATH, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, TAGS_PATH } from '../content/paths.ts';
+import { CVS_PATH, gameOf, GAME_PAGE, GAMES_DIR, HERO_PATH, ORDER_PATH, pagePath, TAGS_PATH } from '../content/paths.ts';
 import { columnOf, sendBackOf, type Column } from '../content/review.ts';
 import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../content/tags.ts';
 import { ago } from '../content/time.ts';
@@ -34,6 +35,7 @@ import { HistoryLink } from './ClaudeActions.tsx';
 import { AnswerDialog, CardNews, ClaudeCard, useBoardNews } from './ClaudeCards.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { useCoverUrl } from './useCoverUrl.ts';
 import { useNarrow } from './useNarrow.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
 import { useWords } from './useWords.ts';
@@ -159,6 +161,8 @@ export function ChangesPage() {
       const errors = ws.checkWriteUp(splitBody(page.body).text).filter((problem) => problem.severity === 'error').length;
       const fields = readFields(page.frontmatter);
       if (errors) reasons.push(`${errors} problem${errors === 1 ? '' : 's'} in its write-up`);
+      const cover = coverFrom(fields.img);
+      if (cover === null || !ws.exists(cover)) reasons.push("its cover (the img field) isn't a picture in the media");
       if (LINE_BREAK_FIELDS.some((field) => hasOtherMarkup(fields[field]))) reasons.push('HTML in its title or descriptions');
       for (const { role, section } of ws.schema ? pageMissingSections(text, ws.schema) : []) reasons.push(`its tags put it on /${role}/, and it has no "${section}" section`);
     }
@@ -443,17 +447,9 @@ function FileList({ id, files, changes, busy, discard }: { id: string; files: Ca
 
 /** A game's cover, saved or committed, across the top of its card. */
 function Cover({ slug }: { slug: string }) {
-  const { urlOf, exists } = useWorkspace();
-  const [url, setUrl] = useState<string | null>(null);
-  const path = coverPath(slug);
-  const there = exists(path);
-  useEffect(() => {
-    let current = true;
-    if (there) urlOf(path).then((next) => current && setUrl(next));
-    return () => {
-      current = false;
-    };
-  }, [path, there, urlOf]);
+  const { textOf, urlOf, exists } = useWorkspace();
+  const cover = coverOf(textOf(pagePath(slug)));
+  const url = useCoverUrl(cover !== null && exists(cover) ? cover : null, urlOf);
   return url ? <img className="board-cover" src={url} alt="" /> : null;
 }
 

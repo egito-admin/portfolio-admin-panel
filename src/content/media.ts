@@ -65,6 +65,10 @@ export function mediaLibrary(content: Pick<Content, 'files' | 'media'>, changes:
     });
 }
 
+/** The pictures and clips of a game that others use too, which would lose them if it was deleted. */
+export const usedByOthers = (library: MediaFile[], slug: string) =>
+  library.filter((file) => file.folder === slug && file.waiting !== 'deleted').flatMap(({ path, usedBy }) => usedBy.filter((user) => user !== slug).map((user) => ({ path, user })));
+
 /** True for a file no game uses, so deleting it breaks nothing. */
 export const isUnused = (file: MediaFile) => file.usedBy.length === 0 && file.waiting !== 'deleted';
 

@@ -30,7 +30,8 @@ const GAME_MEDIA = /^src\/content\/games\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[a-z0-9]+(
 /** A game's page, the .mdx file that holds its details and write-up. */
 export const GAME_PAGE = /^src\/content\/games\/[a-z0-9]+(?:-[a-z0-9]+)*\.mdx$/;
 export const pagePath = (slug: string) => `${GAMES_DIR}/${slug}.mdx`;
-export const coverPath = (slug: string) => `${GAMES_DIR}/${slug}.webp`;
+/** Where a cover uploaded for a game goes. The one it has is what its page says (coverOf in cover.ts). */
+export const ownCoverPath = (slug: string) => `${GAMES_DIR}/${slug}.webp`;
 export const hoverClipPath = (slug: string) => `${GAMES_DIR}/${slug}.mp4`;
 export const mediaPath = (slug: string, file: string) => `${GAMES_DIR}/${slug}/${file}`;
 

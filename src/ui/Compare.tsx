@@ -21,12 +21,13 @@ import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
 import { saverOf } from '../content/claude.ts';
 import { changedMedia, orderChanges, outlineCss, settingsChanges, unshownChanges, type SettingChange } from '../content/compare.ts';
+import { coverFrom, coverOf } from '../content/cover.ts';
 import { wordDiff, type Segment } from '../content/diff.ts';
 import { headerModel } from '../content/gameHeader.ts';
 import { groupChanges, kindOf, listDifference, type Group } from '../content/groups.ts';
 import { pageTitle, parseBody, readFields, splitBody, splitMdx } from '../content/mdx.ts';
 import { mockState, type MockState } from '../content/mockState.ts';
-import { BANNER_PATH, coverPath, GAME_PAGE, GAMES_DIR, HERO_PATH, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from '../content/paths.ts';
+import { BANNER_PATH, GAME_PAGE, GAMES_DIR, HERO_PATH, isTagPath, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from '../content/paths.ts';
 import { mediaPaths, themeVariableMap, themeVariables } from '../content/preview.ts';
 import { canReview, columnOf, sendBackOf } from '../content/review.ts';
 import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange, type Tags } from '../content/tags.ts';
@@ -43,6 +44,7 @@ import { DiffView, MediaPair } from './DiffView.tsx';
 import { GameFooter, GameHeader, useShadowCss } from './GameHeader.tsx';
 import { Preview, type PreviewHandle, type PreviewMode } from './Preview.tsx';
 import { TagIcon } from './TagIcon.tsx';
+import { useCoverUrl } from './useCoverUrl.ts';
 import { useNarrow } from './useNarrow.ts';
 
 const BOARD_SIDES: [string, string] = ['Before', 'With this change'];
@@ -258,12 +260,13 @@ export function drawnFrom(source: Source, slug: string): Drawn | null {
   const file = splitMdx(text);
   const blocks = parseBody(splitBody(file.body).text);
   const themeJson = source.textOf(THEME_PATH);
+  const fields = readFields(file.frontmatter);
   return {
     blocks,
-    fields: readFields(file.frontmatter),
+    fields,
     theme: themeVariables(themeJson),
     background: themeVariableMap(themeJson)['--color-bg'],
-    media: [coverPath(slug), ...mediaPaths(blocks).map((path) => `${GAMES_DIR}/${path}`)],
+    media: [coverFrom(fields.img), ...mediaPaths(blocks).map((path) => `${GAMES_DIR}/${path}`)].filter((path) => path !== null),
   };
 }
 
@@ -347,7 +350,7 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
         onDrawn={() => setDrawn((counts) => ({ ...counts, [which]: counts[which] + 1 }))}
         around={(width) => {
           const model = headerModel(version.fields, which === 'left' ? beforeSchema : afterSchema, version.background);
-          return { above: <GameHeader model={model} slug={slug} phone={width === 'phone'} css={shadow} source={source} />, below: <GameFooter model={model} css={shadow} /> };
+          return { above: <GameHeader model={model} phone={width === 'phone'} css={shadow} source={source} />, below: <GameFooter model={model} css={shadow} /> };
         }}
       />
     ) : (
@@ -559,18 +562,12 @@ function TagChanges({ paths, before, after, first, second }: Pick<SettingsCompar
 }
 
 function HeroCover({ slug, source, changed }: { slug: string; source: Source; changed: boolean }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    source.urlOf(coverPath(slug)).then((next) => current && setUrl(next));
-    return () => {
-      current = false;
-    };
-  }, [slug, source]);
+  const page = source.textOf(pagePath(slug));
+  const url = useCoverUrl(coverOf(page), source.urlOf);
   return (
     <li className={changed ? 'changed' : ''} data-change={slug}>
       {url && <img src={url} alt="" />}
-      <span>{pageTitle(source.textOf(pagePath(slug))) ?? slug}</span>
+      <span>{pageTitle(page) ?? slug}</span>
     </li>
   );
 }

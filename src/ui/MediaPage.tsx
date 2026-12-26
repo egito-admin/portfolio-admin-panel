@@ -20,8 +20,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth.tsx';
 import { HEAVY_CLIP_BYTES, HEAVY_PICTURE_BYTES } from '../config.ts';
+import { coverOf } from '../content/cover.ts';
 import { canPutBack, isClip, isHeavy, isUnused, mediaLibrary, sizeLabel, type MediaFile } from '../content/media.ts';
-import { atLeast, BANNER_PATH, coverPath, hoverClipPath, inGames, pagePath, SHARED } from '../content/paths.ts';
+import { atLeast, BANNER_PATH, hoverClipPath, inGames, pagePath, SHARED } from '../content/paths.ts';
 import type { SiteFile, SiteIcon } from '../content/schema.ts';
 import { SITE_FOLDERS, siteFolder } from '../content/storage.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -313,8 +314,8 @@ function Card({ path, size, about = [], uses, state, children }: CardProps) {
   );
 }
 
-/** What a game's file is for, when its name says so. */
-const roleOf = (file: MediaFile) => (file.path === coverPath(file.folder) ? 'Cover' : file.path === hoverClipPath(file.folder) ? 'Hover clip' : null);
+/** What a game's file is for, when it's more than a picture or clip in a write-up. */
+const roleOf = (file: MediaFile, textOf: (path: string) => string | undefined) => (file.usedBy.some((slug) => coverOf(textOf(pagePath(slug))) === file.path) ? 'Cover' : file.path === hoverClipPath(file.folder) ? 'Hover clip' : null);
 
 interface FileCardProps {
   file: MediaFile;
@@ -326,6 +327,7 @@ interface FileCardProps {
 
 /** A post's or shared file. */
 function FileCard({ file, titleOf, remove, putBack }: FileCardProps) {
+  const { textOf } = useWorkspace();
   const { busy, errors, replace } = useMediaUpload(file.folder);
   const unused = isUnused(file);
   const uses =
@@ -343,7 +345,7 @@ function FileCard({ file, titleOf, remove, putBack }: FileCardProps) {
     <Card
       path={file.path}
       size={file.size}
-      about={[roleOf(file), file.waiting && WAITING[file.waiting]]}
+      about={[roleOf(file, textOf), file.waiting && WAITING[file.waiting]]}
       uses={uses}
       state={unused ? 'unused' : file.waiting === 'deleted' ? 'deleted' : undefined}
     >

@@ -18,8 +18,8 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { firstTab, type Fact, type HeaderModel, type Tab } from '../content/gameHeader.ts';
-import { coverPath } from '../content/paths.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
+import { useCoverUrl } from './useCoverUrl.ts';
 import { useKeptCaret } from './useKeptCaret.ts';
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Montserrat:wght@700&display=swap';
@@ -164,20 +164,14 @@ const lines = (text: string[]) =>
 const TAB_LABEL: Record<Tab, string> = { game: 'Game', video: 'Video', cover: 'Cover' };
 
 /** The title, the media tabs, the facts and the description: everything above the write-up. */
-export function GameHeader({ model, slug, phone, css, source, edit }: { model: HeaderModel; slug: string; phone: boolean; css: string; source?: Source; edit?: HeaderEdit }) {
+export function GameHeader({ model, phone, css, source, edit }: { model: HeaderModel; phone: boolean; css: string; source?: Source; edit?: HeaderEdit }) {
   const ws = useWorkspace();
-  const { changes } = ws;
-  const urlOf = source?.urlOf ?? ws.urlOf;
-  const [cover, setCover] = useState<string | null>(null);
+  const cover = useCoverUrl(model.cover, source?.urlOf ?? ws.urlOf);
   // A phone never gets the build: the site hides the Game tab below its tablet width.
   const tabs = phone ? model.tabs.filter((tab) => tab !== 'game') : model.tabs;
   const [shown, setShown] = useState<Tab>(() => firstTab(model.tabs, phone));
   const [playing, setPlaying] = useState(false);
   const gamePanel = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    urlOf(coverPath(slug)).then(setCover);
-  }, [slug, urlOf, changes]);
 
   // Back to the opening tab whenever what's there changes, or the preview's width does.
   const tabKey = `${model.tabs.join()}|${phone}`;
@@ -261,7 +255,7 @@ export function GameHeader({ model, slug, phone, css, source, edit }: { model: H
               <div ref={gamePanel} className="media game-panel" role="tabpanel" style={{ ['--game-w' as string]: model.game.width, ['--game-h' as string]: model.game.height }}>
                 {/* Like the site, nothing loads until Play is pressed. */}
                 <button type="button" className="game-start" aria-label="Play it right here" onClick={() => setPlaying(true)}>
-                  {cover && <img src={cover} alt="" data-path={coverPath(slug)} />}
+                  {cover && <img src={cover} alt="" data-path={model.cover} />}
                   <span className="play">▶ Play it right here</span>
                   {model.gameNote && <span className="play-note">{lines(model.gameNote)}</span>}
                 </button>
@@ -292,7 +286,7 @@ export function GameHeader({ model, slug, phone, css, source, edit }: { model: H
             )}
 
             <div className="media cover-panel" role={tabs.length > 1 ? 'tabpanel' : undefined}>
-              {cover ? <img src={cover} alt="" data-path={coverPath(slug)} /> : null}
+              {cover ? <img src={cover} alt="" data-path={model.cover} /> : null}
             </div>
           </div>
 
@@ -300,7 +294,7 @@ export function GameHeader({ model, slug, phone, css, source, edit }: { model: H
             <div className="edit-row">
               <PartButton part="game" has={Boolean(model.game)} change="Change playable build" add="Playable build" onPick={pickMedia} />
               <PartButton part="video" has={Boolean(model.video)} change="Change trailer" add="Trailer" onPick={pickMedia} />
-              <PartButton part="cover" has={ws.exists(coverPath(slug))} change="Change cover" add="Cover" onPick={pickMedia} />
+              <PartButton part="cover" has={model.cover !== null && ws.exists(model.cover)} change="Change cover" add="Cover" onPick={pickMedia} />
             </div>
           )}
 

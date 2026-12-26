@@ -626,7 +626,7 @@ export function GameEditor({ slug }: { slug: string }) {
                 spelling={look.spelling}
                 sections={sections}
                 css={`${shadowCss}${validHighlight(fields.highlight) ? `\n.long-form { --color-highlight: ${validHighlight(fields.highlight)}; }` : ''}`}
-                above={<GameHeader model={pageModel} slug={slug} phone={narrow} css={shadowCss} edit={isLocked ? undefined : { title, description, spelling: look.spelling, onPick: pickHeaderPart }} />}
+                above={<GameHeader model={pageModel} phone={narrow} css={shadowCss} edit={isLocked ? undefined : { title, description, spelling: look.spelling, onPick: pickHeaderPart }} />}
                 below={<GameFooter model={pageModel} css={shadowCss} onPick={isLocked ? undefined : pickHeaderPart} />}
                 onOpenCode={() => setView('write')}
                 isLocked={isLocked}
@@ -678,7 +678,7 @@ export function GameEditor({ slug }: { slug: string }) {
           onPickMedia={(line) => pickTag('media', line)}
           onPickSection={(line) => pickTag('work', line)}
           onViewChange={placePopover}
-          around={(mode) => ({ above: <GameHeader model={pageModel} slug={slug} phone={mode === 'phone'} css={shadowCss} />, below: <GameFooter model={pageModel} css={shadowCss} /> })}
+          around={(mode) => ({ above: <GameHeader model={pageModel} phone={mode === 'phone'} css={shadowCss} />, below: <GameFooter model={pageModel} css={shadowCss} /> })}
         />
         </>
         )}

@@ -9,6 +9,7 @@
  * and an embed is only kept when its address is on a known player's host (EMBED_HOSTS):
  * a pasted snippet is reduced to its src, width and height, never used as markup.
  */
+import { coverFrom } from './cover.ts';
 import { titleLines } from './mdx.ts';
 import type { Schema } from './schema.ts';
 
@@ -30,6 +31,8 @@ export interface Fact {
 export interface HeaderModel {
   title: string[];
   tabs: Tab[];
+  /** The cover's path in the repo. */
+  cover: string | null;
   game?: Embed;
   /** The note under the Play button, as lines. */
   gameNote?: string[];
@@ -159,6 +162,7 @@ export function headerModel(fields: Record<string, unknown>, schema: Schema | nu
   return {
     title: titleLines(typeof fields.title === 'string' ? fields.title : ''),
     tabs: [game && 'game', video && 'video', 'cover'].filter(Boolean) as Tab[],
+    cover: coverFrom(fields.img),
     game,
     gameNote: typeof fields.gameDescription === 'string' && fields.gameDescription ? titleLines(fields.gameDescription) : undefined,
     video,

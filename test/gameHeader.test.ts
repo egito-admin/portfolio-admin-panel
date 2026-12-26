@@ -48,6 +48,15 @@ describe('game page header', () => {
     expect(model.rows).toEqual([{ id: 'genre', label: 'Genres', value: 'Horror · Narrative' }]);
   });
 
+  it('takes the cover from the img field, whatever the game is called', () => {
+    const coverFor = (img?: unknown) => headerModel({ title: 'Snake', img }, null).cover;
+    expect(coverFor('./snake.webp')).toBe('src/content/games/snake.webp');
+    expect(coverFor('./pong/ball.webp')).toBe('src/content/games/pong/ball.webp');
+    expect(coverFor('./shared/logo.webp')).toBe('src/content/games/shared/logo.webp');
+    // The site's own pictures, clips and addresses aren't the panel's to show.
+    for (const img of [undefined, '', 3, 'snake.webp', './snake.mp4', '../../assets/banner.webp', './../../assets/banner.webp', 'https://x.com/a.webp']) expect(coverFor(img)).toBeNull();
+  });
+
   it('keeps text as plain lines and paragraphs', () => {
     expect(model.title).toEqual(['BLINC:', 'Requiem']);
     expect(model.description).toEqual([['First & second.'], ['Next paragraph.']]);

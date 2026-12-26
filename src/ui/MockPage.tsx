@@ -12,10 +12,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth.tsx';
 import { SITE_ORIGIN } from '../config.ts';
+import { coverOf } from '../content/cover.ts';
 import { mergeOrder, mockState, staleCovers } from '../content/mockState.ts';
 import { draftStatus } from '../api.ts';
 import { useNews } from '../news.ts';
-import { atLeast, coverPath, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
+import { atLeast, pagePath, SITE_PATH, THEME_PATH } from '../content/paths.ts';
 import type { GamesFocus } from './GamesPage.tsx';
 import { useWorkspace } from '../workspace.tsx';
 import { SiteSettings } from './SitePage.tsx';
@@ -60,12 +61,14 @@ export function MockPage({ openGame, openGames }: { openGame: (slug: string) => 
   // Pictures for the covers the page in the frame has old or none of.
   useEffect(() => {
     let cancelled = false;
+    const now = (slug: string) => coverOf(ws.textOf(pagePath(slug)));
     const wanted = staleCovers(order, {
-      replaced: (slug) => ws.changeOf(coverPath(slug))?.kind === 'file',
+      now,
+      built: (slug) => coverOf(ws.branchText(pagePath(slug))),
+      replaced: (path) => ws.changeOf(path)?.kind === 'file',
       unpublished,
-      built: (slug) => ws.branchText(pagePath(slug)) !== undefined,
     });
-    Promise.all(wanted.map(async (slug) => [slug, await ws.urlOf(coverPath(slug))] as const)).then((pairs) => {
+    Promise.all(wanted.map(async (slug) => [slug, await ws.urlOf(now(slug)!)] as const)).then((pairs) => {
       if (!cancelled) setCovers(Object.fromEntries(pairs.filter((pair): pair is readonly [string, string] => Boolean(pair[1]))));
     });
     return () => {

@@ -7,13 +7,15 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { loadDeletions, restoreGame, type Deletion } from '../api.ts';
+import { coverOf } from '../content/cover.ts';
 import { duplicatePage } from '../content/duplicate.ts';
 import { toWebp } from '../content/images.ts';
 import { pageTitle } from '../content/mdx.ts';
-import { GAMES_DIR, HERO_PATH, ORDER_PATH, SHARED, SLUG, coverPath, gameOf, hoverClipPath, pagePath, slugFrom } from '../content/paths.ts';
+import { GAMES_DIR, HERO_PATH, ORDER_PATH, SHARED, SLUG, gameOf, hoverClipPath, ownCoverPath, pagePath, slugFrom } from '../content/paths.ts';
 import { useNoteCounts } from '../postNotes.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CommentCount } from './CommentCount.tsx';
+import { useCoverUrl } from './useCoverUrl.ts';
 import { useDeleteGame } from './useDeleteGame.tsx';
 
 /** Where the page opens, from the mock's pencils: the New game form, or the Hero toggles. */
@@ -162,11 +164,8 @@ function DeletedGames() {
 }
 
 function Thumb({ slug }: { slug: string }) {
-  const { urlOf, changes } = useWorkspace();
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    urlOf(coverPath(slug)).then(setUrl);
-  }, [slug, urlOf, changes]);
+  const { textOf, urlOf } = useWorkspace();
+  const url = useCoverUrl(coverOf(textOf(pagePath(slug))), urlOf);
   return url ? <img className="thumb" src={url} alt="" loading="lazy" /> : <span className="thumb" />;
 }
 
@@ -202,7 +201,8 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
   const taken = finalSlug && (finalSlug === SHARED || ws.exists(pagePath(finalSlug)));
 
   /** A copy keeps the source's cover unless a new one is picked. A new game needs one. */
-  const needsCover = !source && !cover;
+  const sourceCover = coverOf(source);
+  const needsCover = !sourceCover && !cover;
 
   /** One of the source game's files, downloaded to be saved under a new path. */
   const download = async (path: string) => {
@@ -221,7 +221,7 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
       if (from?.slug && source) {
         const copy = duplicatePage(source, title.trim(), from.slug, finalSlug);
         const files: [string, string][] = copy.media.map(([before, after]) => [`${GAMES_DIR}/${before}`, `${GAMES_DIR}/${after}`]);
-        if (!cover) files.push([coverPath(from.slug), coverPath(finalSlug)]);
+        if (!cover) files.push([sourceCover!, ownCoverPath(finalSlug)]);
         if (ws.exists(hoverClipPath(from.slug))) files.push([hoverClipPath(from.slug), hoverClipPath(finalSlug)]);
         // Everything is downloaded before anything is saved, so a failed download leaves no half-copied game behind.
         const blobs = await Promise.all(files.map(([before]) => download(before)));
@@ -229,7 +229,7 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
         for (const [index, [, after]] of files.entries()) await ws.upload(after, blobs[index], after.endsWith('.mp4') ? 'video/mp4' : 'image/webp');
         page = copy.page;
       }
-      if (cover) await ws.upload(coverPath(finalSlug), await toWebp(cover), 'image/webp');
+      if (cover) await ws.upload(ownCoverPath(finalSlug), await toWebp(cover), 'image/webp');
       await ws.saveText(pagePath(finalSlug), page);
       await saveOrder([finalSlug, ...order]);
       open(finalSlug);
@@ -267,7 +267,7 @@ function NewGame({ order, saveOrder, open, from, startBlank }: NewGameProps) {
       <label className="field">
         <span>Cover picture</span>
         <input type="file" accept="image/*" onChange={(event) => setCover(event.target.files?.[0] ?? null)} />
-        <small>{source ? `Leave it empty to copy ${sourceTitle}'s cover.` : 'Every game needs one.'} It's converted to WebP, up to 1920px wide.</small>
+        <small>{sourceCover ? `Leave it empty to copy ${sourceTitle}'s cover.` : 'Every game needs one.'} It's converted to WebP, up to 1920px wide.</small>
       </label>
       {error && <p className="error">{error}</p>}
       <button type="button" className="primary" disabled={busy || !title.trim() || needsCover || !SLUG.test(finalSlug) || Boolean(taken)} onClick={create}>

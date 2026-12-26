@@ -5,9 +5,10 @@
 import { useEffect, useState, type ComponentProps } from 'react';
 import { useAuth } from '../auth.tsx';
 import { MAX_CLIP_BYTES } from '../config.ts';
+import { coverFrom, imgOf } from '../content/cover.ts';
 import { toWebp } from '../content/images.ts';
 import { fromLines, hasOtherMarkup, shownLines, toLines } from '../content/mdx.ts';
-import { atLeast, coverPath, hoverClipPath } from '../content/paths.ts';
+import { atLeast, hoverClipPath, ownCoverPath } from '../content/paths.ts';
 import type { Schema } from '../content/schema.ts';
 import { missingSections, newTagProblem, putTag, tagIdFrom, tagNamed } from '../content/tags.ts';
 import { useWorkspace } from '../workspace.tsx';
@@ -15,6 +16,7 @@ import type { HeaderPart } from './GameHeader.tsx';
 import { HighlightField } from './HighlightField.tsx';
 import { Popover } from './Popover.tsx';
 import { CategorySelect, missingText } from './TagSettings.tsx';
+import { useCoverUrl } from './useCoverUrl.ts';
 import { useKeptCaret } from './useKeptCaret.ts';
 
 const str = (value: unknown) => (value === undefined || value === null ? '' : String(value));
@@ -116,7 +118,7 @@ function FactsFields({ only, fields, set, schema, body }: FieldsProps & { only?:
 function CoverFields({ slug, fields, set }: FieldsProps & { slug: string }) {
   return (
     <>
-      <Cover slug={slug} />
+      <Cover slug={slug} fields={fields} set={set} />
       <Text field="alt" value={str(fields.alt)} onChange={(value) => set('alt', value)} help='Optional. Left empty, it reads "<title> key art".' />
     </>
   );
@@ -276,14 +278,12 @@ function CreateTag({ name, category: only, schema, onCreated }: { name: string; 
   );
 }
 
-function Cover({ slug }: { slug: string }) {
-  const { urlOf, upload, changes } = useWorkspace();
-  const [url, setUrl] = useState<string | null>(null);
+function Cover({ slug, fields, set }: FieldsProps & { slug: string }) {
+  const { urlOf, upload } = useWorkspace();
+  const cover = coverFrom(fields.img);
+  const url = useCoverUrl(cover, urlOf);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    urlOf(coverPath(slug)).then(setUrl);
-  }, [slug, urlOf, changes]);
   return (
     <div className="field">
       <span>Cover</span>
@@ -300,7 +300,10 @@ function Cover({ slug }: { slug: string }) {
               setBusy(true);
               setError(null);
               try {
-                await upload(coverPath(slug), await toWebp(file), 'image/webp');
+                // Under the game's own name, so a picture that's in use somewhere else too stays as it is there.
+                const own = ownCoverPath(slug);
+                await upload(own, await toWebp(file), 'image/webp');
+                if (cover !== own) set('img', imgOf(own));
               } catch (failure) {
                 setError((failure as Error).message);
               } finally {

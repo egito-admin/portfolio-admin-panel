@@ -4,6 +4,7 @@
  * shows them in. The bridge only ever puts these in as text.
  */
 import { readFields, splitMdx, titleLines } from './mdx.ts';
+import { pagePath } from './paths.ts';
 import { themeVariableMap } from './preview.ts';
 
 export interface MockState {
@@ -65,11 +66,15 @@ export function mockState(input: Input): MockState {
 }
 
 /**
- * The games whose built cover on the page in the frame is old or missing: replaced but
- * not committed, committed to the draft but not published, or new, with no card built.
+ * The games whose built cover on the page in the frame is old or missing: another picture or
+ * a replaced one that isn't committed, one that's on the draft but not published, or a new
+ * game's, with no card built. A page that isn't published counts, since it can name another cover.
  */
-export function staleCovers(order: string[], stale: { replaced: (slug: string) => boolean; unpublished: string[]; built: (slug: string) => boolean }): string[] {
-  return order.filter((slug) => stale.replaced(slug) || stale.unpublished.includes(`src/content/games/${slug}.webp`) || !stale.built(slug));
+export function staleCovers(order: string[], covers: { now: (slug: string) => string | null; built: (slug: string) => string | null; replaced: (path: string) => boolean; unpublished: string[] }): string[] {
+  return order.filter((slug) => {
+    const cover = covers.now(slug);
+    return cover !== null && (cover !== covers.built(slug) || covers.replaced(cover) || covers.unpublished.includes(cover) || covers.unpublished.includes(pagePath(slug)));
+  });
 }
 
 /**

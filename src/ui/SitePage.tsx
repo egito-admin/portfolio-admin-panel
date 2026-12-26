@@ -121,8 +121,18 @@ function Theme({ open = true }: { open?: boolean }) {
   );
 }
 
+interface RoleText {
+  label: string;
+  title: string;
+  description: string;
+}
+
 interface SiteFile {
   [key: string]: unknown;
+  /** One text per column of the About page. */
+  about?: Record<string, string>;
+  /** What each role page says, by its address. */
+  roles?: Record<string, RoleText>;
   specialties?: string[];
   location?: { region: string; country: string; countryCode: string };
   social?: { icon: string; label: string; url: string; tip?: string }[];
@@ -149,6 +159,46 @@ function SiteInfo() {
             {help[key]?.help && <small>{help[key].help}</small>}
           </label>
         ))}
+      {site.about && (
+        <div className="field" data-field="about">
+          <span>{help.about?.label ?? 'About'}</span>
+          {help.about?.help && <small>{help.about.help}</small>}
+          {Object.entries(site.about).map(([column, text]) => (
+            <label key={column} className="field" data-field={`about.${column}`}>
+              <span>{column.charAt(0).toUpperCase() + column.slice(1)} column</span>
+              <textarea rows={8} value={text} onChange={(event) => set('about', { ...site.about, [column]: event.target.value })} />
+            </label>
+          ))}
+        </div>
+      )}
+      {site.roles && (
+        <div className="field" data-field="roles">
+          <span>{help.roles?.label ?? 'Role pages'}</span>
+          {help.roles?.help && <small>{help.roles.help}</small>}
+          {Object.entries(site.roles).map(([role, text]) => {
+            const setText = (part: keyof RoleText, value: string) => set('roles', { ...site.roles, [role]: { ...text, [part]: value } });
+            return (
+              <fieldset key={role} className="site-role">
+                <legend>/{role}/</legend>
+                <div className="row">
+                  <label className="field">
+                    <span>Filter name</span>
+                    <input value={text.label} onChange={(event) => setText('label', event.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Page title</span>
+                    <input value={text.title} onChange={(event) => setText('title', event.target.value)} />
+                  </label>
+                </div>
+                <label className="field">
+                  <span>Description</span>
+                  <textarea rows={3} value={text.description} onChange={(event) => setText('description', event.target.value)} />
+                </label>
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
       {site.location && (
         <div className="row" data-field="location">
           {(['region', 'country', 'countryCode'] as const).map((part) => (

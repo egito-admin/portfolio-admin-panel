@@ -72,6 +72,14 @@ describe('settings and the game order', () => {
     ]);
   });
 
+  it('names each text of the About and role pages on its own', () => {
+    const site = (first: string, title: string) => JSON.stringify({ about: { first, second: 'Same.' }, roles: { writer: { label: 'Writer', title } } });
+    expect(settingsChanges([undefined, undefined], [site('One.', 'Old'), site('One.\n\nTwo.', 'New')])).toEqual([
+      { label: 'About first', before: 'One.', after: 'One.\n\nTwo.' },
+      { label: 'Roles writer title', before: 'Old', after: 'New' },
+    ]);
+  });
+
   it('reads a missing or broken file as empty', () => {
     expect(settingsChanges([undefined, '{'], [undefined, undefined])).toEqual([]);
   });

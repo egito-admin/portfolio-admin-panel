@@ -6,7 +6,7 @@ const page = (frontmatter: string) => `---\n${frontmatter}\n---\n\nBody.\n`;
 describe('mock state', () => {
   const state = mockState({
     themeJson: JSON.stringify({ colors: { bg: { value: '#101010' } } }),
-    siteJson: JSON.stringify({ title: 'Roger Egito', skills: 'Game Designer', email: 'a@b.c', location: { region: 'RJ', country: 'Brazil' }, timezone: 'UTC-03:00', bio: 'not shown' }),
+    siteJson: JSON.stringify({ title: 'Roger Egito', skills: 'Game Designer', email: 'a@b.c', location: { region: 'RJ', country: 'Brazil' }, timezone: 'UTC-03:00', bio: 'not shown', about: { first: 'One.\n\nTwo.', second: 'Three.' } }),
     pages: {
       'blinc-requiem': page('title: "BLINC:<br>Requiem"\nblurb: A visual novel.'),
       destrua: page('title: DESTRUA\ndescription: "First paragraph &amp; more.<br><br>Second."'),
@@ -22,7 +22,7 @@ describe('mock state', () => {
   });
 
   it('writes the site text the way the hero shows it, and only the fields it shows', () => {
-    expect(state.site).toEqual({ title: 'Roger Egito', skills: 'Game Designer', email: 'a@b.c', location: 'RJ, Brazil | UTC-03:00' });
+    expect(state.site).toEqual({ title: 'Roger Egito', skills: 'Game Designer', email: 'a@b.c', location: 'RJ, Brazil | UTC-03:00', 'about.first': 'One.\n\nTwo.', 'about.second': 'Three.' });
     expect(state.theme).toEqual({ '--color-bg': '#101010' });
   });
 });

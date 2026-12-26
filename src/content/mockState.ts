@@ -37,13 +37,14 @@ function blurbOf(fields: Record<string, unknown>): string | undefined {
   return plain(fields.description.split(/<br\s*\/?>\s*<br\s*\/?>/i)[0]);
 }
 
-/** The site.json fields the page shows, as the page shows them (Header.astro and Footer.astro). */
+/** The site.json fields the page shows, as the page shows them (Header.astro, Footer.astro and AboutCopy.astro). */
 function siteText(siteJson: string | undefined): Record<string, string> {
   try {
-    const site = JSON.parse(siteJson ?? '{}') as Record<string, unknown> & { location?: { region?: string; country?: string } };
+    const site = JSON.parse(siteJson ?? '{}') as Record<string, unknown> & { location?: { region?: string; country?: string }; about?: Record<string, string> };
     const text: Record<string, string> = {};
     for (const field of ['title', 'skills', 'email', 'footerNote'] as const) if (typeof site[field] === 'string') text[field] = site[field] as string;
     if (site.location?.region && site.location.country) text.location = `${site.location.region}, ${site.location.country}${typeof site.timezone === 'string' ? ` | ${site.timezone}` : ''}`;
+    for (const [column, words] of Object.entries(site.about ?? {})) text[`about.${column}`] = words;
     return text;
   } catch {
     return {};

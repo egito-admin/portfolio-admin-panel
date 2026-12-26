@@ -104,6 +104,16 @@ describe('two versions of the settings', () => {
     expect(mergeFile('x/order.json', json(['a', 'b', 'c']), json(['b', 'a', 'c']), json(['c', 'b', 'a']))).toEqual({ text: json(['b', 'a', 'c']), both: ['the order'] });
   });
 
+  it('puts a saved change on top of texts the site moved into the same file since', () => {
+    const json = (site: object) => `${JSON.stringify(site, null, 2)}\n`;
+    const base = json({ title: 'Roger', skills: 'Designer' });
+    const moved = { title: 'Roger', about: { first: 'One.\n\nTwo.', second: 'Three.' }, skills: 'Designer' };
+    expect(mergeFile('site.json', base, json({ title: 'Roger', skills: 'Developer' }), json(moved)).text).toBe(json({ ...moved, skills: 'Developer' }));
+    const mine = { ...moved, about: { ...moved.about, first: 'One.\n\nTwo and a half.' } };
+    const theirs = { ...moved, about: { first: 'The one.\n\nTwo.', second: 'Four.' } };
+    expect(mergeFile('site.json', json(moved), json(mine), json(theirs))).toEqual({ text: json({ ...moved, about: { first: 'The one.\n\nTwo and a half.', second: 'Four.' } }), both: [] });
+  });
+
   it('merges tags and colors setting by setting', () => {
     const tags = { a: { category: 'role', label: 'A' }, b: { category: 'role', label: 'B' } };
     const merged = mergeFile(TAGS_PATH, writeTags(tags), writeTags({ ...tags, a: { category: 'role', label: 'A2' } }), writeTags({ ...tags, c: { category: 'role', label: 'C' } }));

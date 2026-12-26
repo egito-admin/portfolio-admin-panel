@@ -87,8 +87,6 @@ interface Workspace {
   /** The changes proposed to the career context, for who can read it. */
   proposals: Proposal[];
   lookAtContext: () => Promise<void>;
-  /** How many cards' worth of changes the Changes page has. */
-  onBoard: number;
   /** Approves saved changes for the Owner to publish, as they're given here, or takes the approval back. Refused when someone changed one since. */
   approve: (changes: Change[], approved: boolean) => Promise<void>;
   /** Gives saved changes back to their author, with an optional note. */
@@ -483,7 +481,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, proposals, lookAtContext, onBoard: changes.length + cvEdits.length + proposals.length, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
+    () => ({ loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, proposals, lookAtContext, approve, sendBack: sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp }),
     [loading, error, content, changes, schema, tags, saveTags, pages, schemaError, articleCss, buildingSince, reload, textOf, branchText, branchFile, exists, changeOf, sharedOf, readAgain, saveText, upload, remove, discard, markReady, putPdfOnSite, cvEdits, lookAtCvs, proposals, lookAtContext, approve, sendBackChanges, revertGame, revertCard, listAfterRevert, deleteGame, saveOrder, order, hero, saveHero, heroReady, mediaIn, urlOf, branch, checkWriteUp],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

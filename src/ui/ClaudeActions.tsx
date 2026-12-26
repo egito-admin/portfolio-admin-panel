@@ -3,7 +3,7 @@
  * buttons that take it back or let it stay. The history page has every request there was.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { keep, loadHistory, useRequests } from '../claude.ts';
+import { keep, loadHistory } from '../claude.ts';
 import { CLAUDE_HISTORY, claudeFor, claudePath, countActions, detailsOf, isAnswered, isRevertible, isUndecided, itemPath, kindName, namesInRow, verbOf, type Action, type ClaudeRequest } from '../content/claude.ts';
 import { atLeast } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
@@ -11,13 +11,35 @@ import { useAuth } from '../auth.tsx';
 import { useNews } from '../news.ts';
 import { useRevert } from '../useRevert.tsx';
 import { useWho } from '../useWho.ts';
-import { useClaudeWorksOn, useShown } from './ClaudeBar.tsx';
+import { useClaudeWorksOn } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { OutcomeTag } from './ClaudeAnswer.tsx';
 
 
+/** Letting things stay, one step at a time. */
+export function useKeep() {
+  const [keeping, setKeeping] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const stay = (actions: Action[]) => {
+    setKeeping({ busy: true });
+    void keep(actions).then(() => setKeeping({ busy: false }), (failure: Error) => setKeeping({ busy: false, error: failure.message }));
+  };
+  return { ...keeping, stay };
+}
+
+/** What an action changed besides a text, and what else that reaches. */
+export const Details = ({ action }: { action: Action }) => (
+  <>
+    <Changed action={action} />
+    {action.affects.length > 0 && (
+      <small>
+        Used by {action.affects.length}: {namesInRow(action.affects)}
+      </small>
+    )}
+  </>
+);
+
 /** What a detail was and is, for the actions that change one. */
-function Details({ action }: { action: Action }) {
+function Changed({ action }: { action: Action }) {
   if (action.isText) return null;
   const [before, after] = [detailsOf(action.before), detailsOf(action.after)];
   if (action.action === 'create') {
@@ -53,11 +75,6 @@ function Line({ action, request, busy, revert, onKeep }: { action: Action; reque
           {what} {action.isGone ? <strong>{action.name}</strong> : <a href={`#${itemPath(action)}`}>{action.name}</a>}
         </span>
         <Details action={action} />
-        {action.affects.length > 0 && (
-          <small>
-            Used by {action.affects.length}: {namesInRow(action.affects)}
-          </small>
-        )}
         <small title={new Date(action.madeAt).toLocaleString()}>
           {ago(action.madeAt)}
           {state && `. ${state}`}
@@ -88,16 +105,12 @@ function Line({ action, request, busy, revert, onKeep }: { action: Action; reque
 export function ActionList({ request }: { request: ClaudeRequest }) {
   const { role } = useAuth();
   const { dialog, busy, error, revert } = useRevert();
-  const [keeping, setKeeping] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const { stay, ...keeping } = useKeep();
   const isWorking = useClaudeWorksOn([request.game ? { game: request.game } : { documentId: request.documentId ?? '' }, ...request.done.map((action) => (action.kind === 'post' ? { game: action.item } : { documentId: action.item }))]);
   if (!request.done.length) return null;
   const undecided = request.done.filter(isUndecided);
   const left = request.done.filter(isRevertible);
   const isBusy = busy || keeping.busy || isWorking;
-  const stay = (actions: Action[]) => {
-    setKeeping({ busy: true });
-    void keep(actions).then(() => setKeeping({ busy: false }), (failure: Error) => setKeeping({ busy: false, error: failure.message }));
-  };
   return (
     <div className="claude-done">
       {dialog}
@@ -146,23 +159,6 @@ export function RequestCard({ request, isOpen }: { request: ClaudeRequest; isOpe
       {isAnswered(request) && request.summary && <p className="claude-words">{request.summary}</p>}
       <ActionList request={request} />
     </details>
-  );
-}
-
-/** On the Changes page: what has no card there and nobody decided about, unless an answer above has it already. */
-export function ClaudeUndecided() {
-  const requests = useRequests();
-  const { shown } = useShown(null);
-  const answered = new Set(shown.filter(({ request, standing }) => standing !== 'working' && (standing !== 'waiting' || isAnswered(request))).map(({ request }) => request.id));
-  const left = requests.filter((request) => !answered.has(request.id) && request.done.some(isUndecided));
-  if (!left.length) return null;
-  return (
-    <section className="claude-undecided" aria-label="Done by Claude, to decide">
-      <h2>Done by Claude, for you to keep or revert</h2>
-      {left.map((request) => (
-        <RequestCard key={request.id} request={request} isOpen />
-      ))}
-    </section>
   );
 }
 

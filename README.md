@@ -149,13 +149,14 @@ never runs Claude by itself: nothing starts until that person sends the message.
   "Interrupted", with what Claude wrote was left to do and a Continue button. Each save is whole, so
   what's there stays. Continuing uses the same request, in any chat. A request that Claude never
   opened says so after 15 minutes, for a day.
-- **Its answer** is at the top of what it's about and on the Changes page, until the person closes
-  it (`src/ui/ClaudeAnswer.tsx`). It's done, partly done, blocked or a question, and the last two
+- **Its answer** is at the top of what it's about, until the person closes it
+  (`src/ui/ClaudeAnswer.tsx`). On the Changes page it's a few lines on the card of what it's about,
+  and opens whole from there (`src/content/claudeCards.ts`, `src/ui/ClaudeCards.tsx`). It's done, partly done, blocked or a question, and the last two
   have a reply box right there.
 - **What it did:** every action is listed with its answer, and in "Claude's history" on the Changes
   page (`src/ui/ClaudeActions.tsx`). Each one, or the whole request, can be reverted
   (`src/useRevert.tsx`). Texts and games also have their usual card on the board. The rest, like a
-  new name, waits there for Keep or Revert. If someone changed the item since, that's shown first
+  new name, waits there for Keep or Revert, on that card or on one of its own. If someone changed the item since, that's shown first
   and never written over without a yes.
 - **`#/claude/<id>`** compares each text with and without what Claude changed (`undoClaude` in
   `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).

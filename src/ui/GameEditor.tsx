@@ -36,6 +36,7 @@ import { CatchUpNotice } from './CatchUpNotice.tsx';
 import { UpdateNotice } from './UpdateNotice.tsx';
 import { ChangesButton } from './ChangesButton.tsx';
 import { ClaudeAnswers } from './ClaudeAnswer.tsx';
+import { useWaiting } from './ClaudeCards.tsx';
 import { ClaudeBar, useClaudeOn } from './ClaudeBar.tsx';
 import { ClaudeBox, ClaudeButton, type ClaudeStep } from './ClaudeButton.tsx';
 import { Details, HeaderSettings, useLines } from './GameFields.tsx';
@@ -91,7 +92,8 @@ function lineRange(text: string, line: number) {
 }
 
 export function GameEditor({ slug }: { slug: string }) {
-  const { textOf, branchText, branchFile, saveText, schema, changes, onBoard, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
+  const { textOf, branchText, branchFile, saveText, schema, changes, changeOf, checkWriteUp, revertGame, content } = useWorkspace();
+  const waitingChanges = useWaiting();
   const { role, session, signOut } = useAuth();
   const path = pagePath(slug);
   const original = textOf(path);
@@ -745,7 +747,7 @@ export function GameEditor({ slug }: { slug: string }) {
             {revertButton}
           </div>
           <nav className="menu-list">
-            {navTabs(role, onBoard).map((item) => (
+            {navTabs(role, waitingChanges).map((item) => (
               <a key={item.path} href={`#${item.path}`}>
                 {item.label}
               </a>

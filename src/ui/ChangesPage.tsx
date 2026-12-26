@@ -16,8 +16,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { commitChanges, draftStatus, publishDraft, type Change, type Member, type Status } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { cardPath } from '../content/cardRoute.ts';
-import { useRequests } from '../claude.ts';
-import { claudePath, isAbout, saverOf } from '../content/claude.ts';
+import { saverOf, type Subject } from '../content/claude.ts';
+import { isAsking, type ClaudeNews } from '../content/claudeCards.ts';
 import { contextCards, editCards, editOfCard, groupChanges, groupPaths, kindOf, listDifference, proposalOfCard, withRequired, type CardKind, type Group } from '../content/groups.ts';
 import { isHeavy, sizeLabel } from '../content/media.ts';
 import { hasOtherMarkup, LINE_BREAK_FIELDS, pageTitle, readFields, splitBody, splitMdx } from '../content/mdx.ts';
@@ -30,9 +30,8 @@ import { companiesOf, type FoundWord } from '../content/avoid.ts';
 import { useNews } from '../news.ts';
 import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
-import { ClaudeUndecided, HistoryLink } from './ClaudeActions.tsx';
-import { ClaudeAnswers, OutcomeTag } from './ClaudeAnswer.tsx';
-import { ClaudeIcon } from './ClaudeIcon.tsx';
+import { HistoryLink } from './ClaudeActions.tsx';
+import { AnswerDialog, CardNews, ClaudeCard, useBoardNews } from './ClaudeCards.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { useNarrow } from './useNarrow.ts';
@@ -75,6 +74,9 @@ export function ChangesPage() {
   /** Approved cards the Owner unticked for the next publish. */
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [confirmDialog, confirm] = useConfirm();
+  const { shown, news, own } = useBoardNews();
+  /** The request whose answer is open over the board. */
+  const [reading, setReading] = useState<string | null>(null);
 
   const refreshStatus = useCallback(() => {
     draftStatus().then(setStatus, () => setStatus(null));
@@ -104,7 +106,13 @@ export function ChangesPage() {
   const groups = groupChanges(ws.changes, titleOf);
   /** With the edits to CVs' code and the changes to the career context, which are reviewed here and never published. */
   const allCards = [...groups, ...editCards(ws.cvEdits), ...contextCards(ws.proposals)];
-  const inColumn = (column: Column) => allCards.filter((group) => columnOf(group.changes) === column);
+  const inColumn = (column: Column) => {
+    const cards = allCards.filter((group) => columnOf(group.changes) === column);
+    // A card with a question from Claude comes first, so it isn't missed.
+    return [...cards.filter(({ id }) => isAsking(news.get(id))), ...cards.filter(({ id }) => !isAsking(news.get(id)))];
+  };
+  /** Claude's own cards. The ones to keep or revert wait for a decision, like what's in review. */
+  const claudesIn = (column: Column | 'live') => own.map((id) => ({ id, news: news.get(id)! })).filter((card) => column === (card.news.undecided.length ? 'review' : 'editing'));
   const live = status?.draft ? groupPaths(status.files.map((file) => file.path), titleOf) : [];
   const liveKinds = new Map(status?.files.map((file) => [file.path, file.status]));
 
@@ -212,14 +220,15 @@ export function ChangesPage() {
         <HistoryLink />
       </div>
       <RefusalBox error={error} />
-      <ClaudeAnswers />
-      <ClaudeUndecided />
+      <AnswerDialog one={shown.find(({ request }) => request.id === reading)} onClose={() => setReading(null)} />
       {wordCheck.error && <p className="hint">The words to avoid couldn't be looked for: {wordCheck.error}</p>}
 
       <div className="board">
         {COLUMNS.map((column) => {
           const cards = column.id === 'live' ? [] : inColumn(column.id);
-          const count = column.id === 'live' ? live.length : cards.length;
+          const claudes = claudesIn(column.id);
+          const count = (column.id === 'live' ? live.length : cards.length) + claudes.length;
+          const claudeCards = (asking: boolean) => claudes.filter((card) => isAsking(card.news) === asking).map((card) => <ClaudeCard key={card.id} news={card.news} onRead={setReading} />);
           return (
             <details key={column.id} className={`board-column ${column.id}`} open={!narrow || count > 0}>
               <summary title={column.hint}>
@@ -231,9 +240,11 @@ export function ChangesPage() {
               {column.id === 'live' && <LiveStatus status={status} publishing={publishing !== null} empty={count === 0} />}
               {count === 0 && <p className="board-empty">{column.hint}</p>}
 
+              {claudeCards(true)}
               {cards.map((group) => (
-                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} />
+                <Card key={group.id} group={group} who={who} busy={busy} roles={roles} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} news={news.get(group.id)} onRead={setReading} />
               ))}
+              {claudeCards(false)}
               {column.id === 'live' && live.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} paths={group.paths} kinds={liveKinds} />)}
 
               {column.id === 'approved' && owner && cards.length > 0 && (
@@ -298,6 +309,9 @@ interface CardProps {
   uploadSizes: ReadonlyMap<string, number>;
   /** The words to avoid found in its files. */
   words: FoundWord[];
+  /** What Claude has to say on it, and opening an answer whole. */
+  news: ClaudeNews | undefined;
+  onRead: (request: string) => void;
 }
 
 /**
@@ -305,7 +319,7 @@ interface CardProps {
  * a footer of who and when. The column already says where it stands, so the card shows the
  * people as avatars (hover for names) and offers one main step, with the rest as quiet links.
  */
-function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, uploadSizes, words }: CardProps) {
+function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, uploadSizes, words, news, onRead }: CardProps) {
   const { role } = useAuth();
   const [filesOpen, setFilesOpen] = useState(false);
   const column = columnOf(group.changes);
@@ -319,11 +333,11 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
   const saver = who(saverOf(latest));
   const cv = editOfCard(group.id);
   const why = useWorkspace().proposals.find(({ id }) => id === proposalOfCard(group.id))?.note;
-  const claudes = useRequests().find((request) => request.saves > 0 && (cv ? isAbout(request, { documentId: cv }) : slug !== null && isAbout(request, { game: slug })));
+  const subject: Subject | null = cv ? { documentId: cv } : slug ? { game: slug } : null;
   const heavy = group.changes.map(({ path }) => ({ path, size: uploadSizes.get(path) })).filter(isHeavy);
 
   return (
-    <article className={`board-card ${column}${picking && held.has(group.id) && !forced ? ' held' : ''}`}>
+    <article className={`board-card ${column}${picking && held.has(group.id) && !forced ? ' held' : ''}${isAsking(news) ? ' asking' : ''}`}>
       {slug && <Cover slug={slug} />}
       <div className="board-card-body">
         <div className="board-card-top">
@@ -362,17 +376,7 @@ function Card({ group, who, busy, roles, held, setHeld, forced, step, discard, u
           </p>
         )}
 
-        {claudes && (
-          <p className="board-claude">
-            <ClaudeIcon />
-            <span>
-              Claude edited this, for {who(claudes.askedBy)}. {claudes.finishedAt && claudes.outcome && claudes.outcome !== 'done' && <OutcomeTag outcome={claudes.outcome} />}
-            </span>
-            <a className="button small" href={`#${claudePath(claudes.id)}?${cv ?? slug}`}>
-              See what changed
-            </a>
-          </p>
-        )}
+        {subject && <CardNews card={group.id} subject={subject} news={news} onRead={onRead} />}
 
         {namesOf(words, null) && <p className="board-callout bad">Private: {namesOf(words, null)}. It can't be published until that's taken out.</p>}
         {companiesOf(words).map((company) => (

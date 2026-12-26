@@ -173,6 +173,9 @@ export const silence = ({ startedAt, heardAt }: Pick<ClaudeRequest, 'startedAt' 
 /** Whether there's an answer to read, which stays there after the person wrote back. */
 export const isAnswered = ({ finishedAt, stoppedAt }: Pick<ClaudeRequest, 'finishedAt' | 'stoppedAt'>) => finishedAt !== null && stoppedAt === null;
 
+/** Whether Claude can't go on without the person. */
+export const needsYou = ({ outcome, repliedAt }: Pick<ClaudeRequest, 'outcome' | 'repliedAt'>) => (outcome === 'blocked' || outcome === 'question') && repliedAt === null;
+
 /** Whether the person closed it, with nothing new from Claude since. */
 export const isClosed = ({ dismissedAt, heardAt, finishedAt }: Pick<ClaudeRequest, 'dismissedAt' | 'heardAt' | 'finishedAt'>) => dismissedAt !== null && time(dismissedAt) >= Math.max(time(heardAt), time(finishedAt));
 

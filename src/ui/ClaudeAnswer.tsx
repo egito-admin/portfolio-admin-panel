@@ -1,11 +1,11 @@
 /**
  * What Claude left for the person: its whole answer, a question to answer right there, or the
- * news that it stopped halfway. It has a place of its own at the top of what it's about, and on
- * the Changes page for everything at once, and stays until the person closes it.
+ * news that it stopped halfway. It has a place of its own at the top of what it's about, and opens
+ * from its card on the Changes page (ClaudeCards.tsx). It stays until the person closes it.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { answerBack, dismiss, reopen, stop } from '../claude.ts';
-import { claudePath, countActions, isAnswered, type ClaudeRequest, type Outcome, type Standing, type Subject } from '../content/claude.ts';
+import { claudePath, countActions, isAnswered, needsYou, type ClaudeRequest, type Outcome, type Standing, type Subject } from '../content/claude.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, pagePath } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
@@ -21,19 +21,11 @@ import { SendButtons } from './ClaudeSend.tsx';
 export const OUTCOME: Record<Outcome, string> = { done: 'Done', partly: 'Partly done', blocked: 'Blocked', question: 'Question' };
 export const OutcomeTag = ({ outcome }: { outcome: Outcome }) => <span className={`claude-outcome ${outcome}`}>{OUTCOME[outcome]}</span>;
 
-/** Whether Claude can't go on without the person. */
-export const needsYou = ({ outcome, repliedAt }: Pick<ClaudeRequest, 'outcome' | 'repliedAt'>) => (outcome === 'blocked' || outcome === 'question') && repliedAt === null;
-
-const TITLE: Record<Outcome, string> = { done: 'Claude finished', partly: 'Claude did part of it', blocked: "Claude couldn't go on", question: 'Claude has a question' };
-
-interface Props {
-  /** What's open. Without it, the answers about everything show, each saying what it's about. */
-  subject?: Subject;
-}
+export const TITLE: Record<Outcome, string> = { done: 'Claude finished', partly: 'Claude did part of it', blocked: "Claude couldn't go on", question: 'Claude has a question' };
 
 /** The answers and leftovers to read, newest first, with a way back to them from further down the page. */
-export function ClaudeAnswers({ subject }: Props) {
-  const { shown } = useShown(subject ?? null);
+export function ClaudeAnswers({ subject }: { subject: Subject }) {
+  const { shown } = useShown(subject);
   const box = useRef<HTMLDivElement>(null);
   const [isAway, setIsAway] = useState(false);
   const left = shown.filter(({ request, standing }) => standing !== 'working' && (standing !== 'waiting' || isAnswered(request)));
@@ -49,7 +41,7 @@ export function ClaudeAnswers({ subject }: Props) {
   return (
     <div ref={box} className="claude-answers">
       {left.map(({ request, standing }) => (
-        <Answer key={request.id} request={request} standing={standing} isAll={!subject} isNamed={!subject || !(subject.documentId ? request.documentId === subject.documentId : request.game === subject.game)} />
+        <Answer key={request.id} request={request} standing={standing} isNamed={!(subject.documentId ? request.documentId === subject.documentId : request.game === subject.game)} />
       ))}
       {isAway && (
         <button type="button" className={`claude-jump${unread ? ' needs-you' : ''}`} onClick={() => box.current!.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
@@ -61,7 +53,23 @@ export function ClaudeAnswers({ subject }: Props) {
   );
 }
 
-function Answer({ request, standing, isAll, isNamed }: { request: ClaudeRequest; standing: Standing; /** With all that was done, and not only for what's open. */ isAll: boolean; /** Whether to say what it was asked about. */ isNamed: boolean }) {
+/** Closes an answer or a notice for the person. One that Claude left halfway is closed for everyone. */
+export function CloseAnswer({ request, standing, isOnBoard = false, onError }: { request: ClaudeRequest; standing: Standing; /** From a card, where "Close" would sound like closing the window. */ isOnBoard?: boolean; onError: (message: string | null) => void }) {
+  const { role } = useAuth();
+  const run = (work: () => Promise<unknown>) => work().then(() => onError(null), (failure: Error) => onError(failure.message));
+  return (standing === 'quiet' || standing === 'unopened') && !isAnswered(request) && atLeast(role, 'admin') ? (
+    // The card doesn't warn about it anymore then, and an old chat can't go on by surprise.
+    <button type="button" className="small ghost" title="Closes the request. What Claude saved stays." onClick={() => run(async () => (await stop(request.id), await dismiss(request.id)))}>
+      {request.saves ? 'Keep it as it is' : 'Forget it'}
+    </button>
+  ) : (
+    <button type="button" className="small ghost" title="It stays in the history of what Claude did" onClick={() => run(() => dismiss(request.id))}>
+      {isOnBoard ? 'Take off the board' : 'Close'}
+    </button>
+  );
+}
+
+export function Answer({ request, standing, isAll = false, isNamed }: { request: ClaudeRequest; standing: Standing; /** With all that was done, and not only for what's open. */ isAll?: boolean; /** Whether to say what it was asked about. */ isNamed: boolean }) {
   const { role } = useAuth();
   const { me, nameOf } = useWho();
   const { textOf } = useWorkspace();
@@ -73,7 +81,6 @@ function Answer({ request, standing, isAll, isNamed }: { request: ClaudeRequest;
   const canSend = isMine && atLeast(role, 'admin');
   const outcome = isAnswered(request) ? (request.outcome ?? 'done') : null;
   const isAsking = outcome !== null && needsYou(request);
-  const run = (work: () => Promise<unknown>) => work().then(() => setError(null), (failure: Error) => setError(failure.message));
 
   const about = request.game ? (pageTitle(textOf(pagePath(request.game)) ?? '') ?? request.game) : request.name;
   const title = outcome ? TITLE[outcome] : { quiet: 'Interrupted', stopped: 'Claude was stopped', unopened: 'Claude never opened the request' }[standing as 'quiet' | 'stopped' | 'unopened'];
@@ -115,16 +122,7 @@ function Answer({ request, standing, isAll, isNamed }: { request: ClaudeRequest;
               Continue
             </button>
           )}
-          {(standing === 'quiet' || standing === 'unopened') && !outcome && atLeast(role, 'admin') ? (
-            // Closed for everyone, so the card doesn't warn about it anymore and an old chat can't go on by surprise.
-            <button type="button" className="small ghost" title="Closes the request. What Claude saved stays." onClick={() => run(async () => (await stop(request.id), await dismiss(request.id)))}>
-              {request.saves ? 'Keep it as it is' : 'Forget it'}
-            </button>
-          ) : (
-            <button type="button" className="small ghost" title="It stays in the history of what Claude did" onClick={() => run(() => dismiss(request.id))}>
-              Close
-            </button>
-          )}
+          <CloseAnswer request={request} standing={standing} isOnBoard={isAll} onError={setError} />
         </span>
       </header>
       <div className="claude-answer-body">

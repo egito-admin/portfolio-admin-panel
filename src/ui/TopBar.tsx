@@ -13,6 +13,7 @@ import { SITE_ORIGIN } from '../config.ts';
 import { atLeast } from '../content/paths.ts';
 import { usePeople } from '../people.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { useWaiting } from './ClaudeCards.tsx';
 import { Avatar } from './Avatar.tsx';
 import { ClaudeConnection, ConnectDialog } from './ClaudeButton.tsx';
 import { HistoryButton } from './History.tsx';
@@ -30,7 +31,7 @@ export function TopBar({ hash, children }: { hash: string; children: ReactNode }
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const pages = navTabs(role, 0).filter((tab) => tab.path !== '/changes');
-  const waiting = ws.onBoard;
+  const waiting = useWaiting();
   return (
     <SlotContext.Provider value={slot}>
       <header className="topbar">

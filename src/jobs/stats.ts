@@ -35,6 +35,8 @@ export interface Job {
   field: string | null;
   finds: Find[];
   rejected_by: string | null;
+  /** Who posted it, when the source says so. */
+  people: { name: string; role: string; url: string }[];
 }
 export type Reason = 'title' | 'place' | 'closed';
 export interface Miss {
@@ -56,7 +58,7 @@ export interface MissCount {
   jobs: number;
 }
 
-const SOURCES: Record<string, string> = { studios: "Studios' own boards", linkedin: 'LinkedIn emails', theirstack: 'TheirStack', fantastic: 'Fantastic Jobs', hand: 'Added by hand', import: 'Imported' };
+const SOURCES: Record<string, string> = { studios: "Studios' own boards", linkedin: 'LinkedIn emails', theirstack: 'TheirStack', fantastic: 'Fantastic Jobs', bebity: 'LinkedIn Jobs Scraper', hand: 'Added by hand', import: 'Imported' };
 export const sourceName = (via: string) => SOURCES[via] ?? via;
 export const REASONS: Record<Reason, string> = { title: 'Its title', place: "Doesn't say I can take it", closed: "Says I can't take it" };
 export const REACH: Record<string, string> = { open: 'Possible from home', helps: 'Helps with moving', ask: "Doesn't say" };

@@ -92,6 +92,7 @@ export function JobPiles() {
                     {job.status === 'skipped' && ` · Rejected ${ago(job.status_at)}${by(names, job.rejected_by)}: ${job.status_note}`}
                     {job.status === 'ready' && ` · ${STATUS.ready}`}
                   </small>
+                  {(pile === 'New' || pile === 'Applied') && <People {...job} />}
                   {job.waiting && (
                     <small className="warning">
                       {job.status === 'ready' && job.waiting === 'status' ? 'Claude says its drafts are ready.' : { add: 'Claude wants to add this job.', status: 'Claude wants to move it here.', fit: 'Claude looked at how well it fits.' }[job.waiting]} It's not final until you approve it in <a href="#/changes">Changes</a>.
@@ -148,6 +149,29 @@ function Title({ title, company, url }: Pick<Job, 'title' | 'company' | 'url'>) 
       </strong>{' '}
       at {company}
     </>
+  );
+}
+
+/** LinkedIn's own search, which opens signed in as whoever clicks. */
+const recruitersAt = (company: string) => `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${company} recruiter`)}`;
+
+/** Who to write to about a job. */
+function People({ people, company }: Pick<Job, 'people' | 'company'>) {
+  return (
+    <small className="hint">
+      {people.map(({ name, role, url }) => (
+        <span key={url}>
+          Posted by{' '}
+          <a href={url} target="_blank" rel="noreferrer">
+            {name}
+          </a>
+          {role && `, ${role}`} ·{' '}
+        </span>
+      ))}
+      <a href={recruitersAt(company)} target="_blank" rel="noreferrer" aria-label={`Find recruiters at ${company}`}>
+        Find recruiters there ↗
+      </a>
+    </small>
   );
 }
 

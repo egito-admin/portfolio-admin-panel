@@ -113,6 +113,7 @@ A new page that shows shared data needs a `useNews` for it, and its table a trig
 
 The Jobs page (`src/ui/JobsPage.tsx`) has the jobs that were found, in piles: new, applied, rejected, and
 the ones that didn't match (`src/ui/JobPiles.tsx`). Rejecting one asks why, and it can come back.
+Each one shows who posted it, when the source says so, and a link to find recruiters there on LinkedIn.
 
 Its other views are the settings: the studios whose job boards are read every 10 minutes, and the filter
 their new jobs go through. The reading is the `discover` function in egito-backend. A studio

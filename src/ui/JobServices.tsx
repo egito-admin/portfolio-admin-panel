@@ -9,7 +9,8 @@ import { keys } from './WordList.tsx';
 
 const ABOUT: Record<string, { what: string; site: string; keys: string; label: string }> = {
   theirstack: { what: 'Jobs from many sites, Indeed and LinkedIn among them. Read every 3 hours. Without a card, it gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key' },
-  fantastic: { what: 'Jobs from LinkedIn, through a tool on Apify. Read once a day. Without a card, Apify gives 5 dollars a month for free, which is about 750 jobs.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', keys: 'https://console.apify.com/settings/integrations', label: 'API token' },
+  bebity: { what: 'Every new job at games companies on LinkedIn, through a tool on Apify. Read once a day. A job costs $0.0015.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', keys: 'https://console.apify.com/settings/integrations', label: 'API token' },
+  fantastic: { what: "The filter's titles at other companies on LinkedIn, through a tool on Apify. Read once a day. A job costs $0.005, and each search $0.01.", site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', keys: 'https://console.apify.com/settings/integrations', label: 'API token' },
 };
 
 /** What it gave this month. The database starts the count again when it's next read. */
@@ -29,7 +30,7 @@ export function JobServices({ services, onChange, onConnected }: { services: Ser
   const [connecting, setConnecting] = useState<string | null>(null);
   return (
     <>
-      <p className="hint">Both search with the words of the filter, spread over the month, and stop at the limit. <a href="#/analytics/jobs">The analytics</a> say which one is worth keeping.</p>
+      <p className="hint">They search for what the filter wants, spread over the month, and stop at the limit. The two on Apify use the same token and share its free $5 a month, which the limits of 1800 and 300 stay under. <a href="#/analytics/jobs">The analytics</a> say which one is worth keeping.</p>
       {services.map((service) => (
         <section key={service.via} className="panel words">
           <h2>{sourceName(service.via)}</h2>

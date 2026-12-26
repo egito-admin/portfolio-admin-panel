@@ -340,7 +340,6 @@ export async function loadDeletions(): Promise<Deletion[]> {
 export interface Member {
   userId: string;
   role: Role;
-  email: string | null;
   displayName: string;
   /** Like #ff9f5a. */
   color: string;
@@ -350,7 +349,6 @@ export interface Member {
 
 export interface AccessRequest {
   userId: string;
-  email: string | null;
   displayName: string;
   requestedAt: string;
 }
@@ -362,9 +360,9 @@ export async function myRole(): Promise<Role | null> {
 }
 
 export async function loadMembers(): Promise<Member[]> {
-  const { data, error } = await supabase.from('portfolio_members').select('user_id, role, email, display_name, color, icon').order('role');
+  const { data, error } = await supabase.from('portfolio_members').select('user_id, role, display_name, color, icon').order('role');
   fail('Reading members', error);
-  return (data ?? []).map((row) => ({ userId: row.user_id, role: row.role, email: row.email, displayName: row.display_name ?? '', color: row.color, icon: row.icon }));
+  return (data ?? []).map((row) => ({ userId: row.user_id, role: row.role, displayName: row.display_name ?? '', color: row.color, icon: row.icon }));
 }
 
 /** Changes a member's color: your own, or that of someone with a role below yours. */
@@ -398,9 +396,16 @@ export async function presenceOf(userId: string): Promise<Presence> {
 }
 
 export async function loadRequests(): Promise<AccessRequest[]> {
-  const { data, error } = await supabase.from('portfolio_requests').select('user_id, email, display_name, requested_at').order('requested_at');
+  const { data, error } = await supabase.from('portfolio_requests').select('user_id, display_name, requested_at').order('requested_at');
   fail('Reading access requests', error);
-  return (data ?? []).map((row) => ({ userId: row.user_id, email: row.email, displayName: row.display_name ?? '', requestedAt: row.requested_at }));
+  return (data ?? []).map((row) => ({ userId: row.user_id, displayName: row.display_name ?? '', requestedAt: row.requested_at }));
+}
+
+/** The email addresses of members and of people asking for access, by their id. Only the Owner can ask. */
+export async function loadEmails(): Promise<Map<string, string>> {
+  const { data, error } = await supabase.rpc('portfolio_emails');
+  fail('Reading the email addresses', error);
+  return new Map((data as { user_id: string; email: string }[]).map((row) => [row.user_id, row.email]));
 }
 
 export async function requestAccess(displayName: string): Promise<void> {

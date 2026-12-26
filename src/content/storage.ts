@@ -79,6 +79,6 @@ export function inSupabase(stored: Stored, people: Member[], cvFiles: { object: 
   return grouped([
     ...files,
     ...stored.cvs.map((cv) => ({ name: cv.name, size: cv.size, href: `#/cvs/${cv.id}`, label: "The CVs' text, history and comments" })),
-    ...people.flatMap((person) => (person.icon ? [{ name: person.displayName || person.email || 'Someone', size: person.icon.length, label: "People's icons" }] : [])),
+    ...people.flatMap((person) => (person.icon ? [{ name: person.displayName || 'Someone', size: person.icon.length, label: "People's icons" }] : [])),
   ]);
 }

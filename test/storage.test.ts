@@ -30,7 +30,7 @@ describe('onGitHub', () => {
 });
 
 describe('inSupabase', () => {
-  const person = { userId: 'u', role: 'owner', email: null, displayName: 'Ana', color: '#ffffff', icon: 'x'.repeat(10) } satisfies Member;
+  const person = { userId: 'u', role: 'owner', displayName: 'Ana', color: '#ffffff', icon: 'x'.repeat(10) } satisfies Member;
   const stored = {
     files: [
       { bucket: 'portfolio-media', name: 'src/content/games/a/new.webp', size: 5 },

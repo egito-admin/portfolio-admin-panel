@@ -15,7 +15,7 @@ interface Props {
 export function Avatar({ user, label, tone }: Props) {
   const member = usePeople().find((person) => person.userId === user);
   const isClaude = askerOf(user) !== undefined;
-  const name = member?.displayName.trim() || member?.email || '?';
+  const name = member?.displayName.trim() || '?';
   return (
     <span className={`avatar ${tone ?? ''}`} style={{ borderColor: tone ? undefined : isClaude ? CLAUDE_COLOR : (member?.color ?? NOBODY_COLOR) }} role={label ? 'img' : undefined} aria-label={label} aria-hidden={!label}>
       {isClaude ? <ClaudeIcon /> : member?.icon ? <img src={member.icon} alt="" /> : [...name][0]!.toUpperCase()}

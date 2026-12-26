@@ -26,8 +26,7 @@ import { useClaudeLeft } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
 
-/** The name a member goes by: their display name, else their email's local part. */
-const nameOf = (member: Member | undefined) => member?.displayName.trim() || member?.email?.split('@')[0] || 'someone';
+const nameOf = (member: Member | undefined) => member?.displayName.trim() || 'someone';
 
 /** The members' roles by id, and their names. */
 export function useMembers() {

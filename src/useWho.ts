@@ -7,8 +7,7 @@ import { CLAUDE_COLOR, NOBODY_COLOR } from './content/colors.ts';
 import { usePeople } from './people.ts';
 
 const nameIn = (people: Member[], user: string | null) => {
-  const member = people.find((item) => item.userId === user);
-  return member?.displayName || member?.email || 'Someone';
+  return people.find((item) => item.userId === user)?.displayName || 'Someone';
 };
 
 export function useWho() {

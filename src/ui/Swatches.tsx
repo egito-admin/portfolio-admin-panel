@@ -34,7 +34,7 @@ export function Swatches<T extends string | null>({ label, colors, value, onChan
 export function PersonColors({ member, people }: { member: Member; people: Member[] }) {
   const [error, setError] = useState<string | null>(null);
   const colors = PERSON_COLORS.map(({ value, label }) => {
-    const taken = people.filter((other) => other.userId !== member.userId && other.color === value).map((other) => other.displayName || other.email);
+    const taken = people.filter((other) => other.userId !== member.userId && other.color === value).map((other) => other.displayName || 'someone');
     return { value: value as string, label: taken.length ? `${label}, which ${taken.join(' and ')} also ${taken.length === 1 ? 'has' : 'have'}` : label };
   });
   return (

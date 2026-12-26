@@ -90,8 +90,8 @@ function Card({ user, note, anchor, onClose }: Pick<Props, 'user' | 'note'> & { 
     <div ref={card} className="person-card" role="tooltip" style={place ?? { visibility: 'hidden' }}>
       <Avatar user={user} />
       <div>
-        <strong>{member ? member.displayName || member.email : asker !== undefined ? 'Claude' : 'Someone'}</strong>
-        <span>{member ? ROLE_LABEL[member.role] : asker !== undefined ? `For ${askedBy?.displayName || askedBy?.email || 'someone'}` : 'Not in the panel anymore'}</span>
+        <strong>{member ? member.displayName || 'Someone' : asker !== undefined ? 'Claude' : 'Someone'}</strong>
+        <span>{member ? ROLE_LABEL[member.role] : asker !== undefined ? `For ${askedBy?.displayName || 'someone'}` : 'Not in the panel anymore'}</span>
         {/* Its line is there before the answer is, so the card doesn't grow. */}
         {member && <span className={`person-seen${online ? ' online' : ''}`}>{online ? 'Online' : presence ? lastSeen(presence) : '\u00a0'}</span>}
         {note && <small>{note}</small>}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Change } from '../src/api.ts';
-import { contextRoute, editPath } from '../src/content/cardRoute.ts';
+import { contextPath, contextRoute, editPath } from '../src/content/cardRoute.ts';
 import { lineDiff, withContext, wordDiff } from '../src/content/diff.ts';
 import { contextCards, cvCard, editCards, editOfCard, filesOf, groupChanges, groupPaths, kindOf, listDifference, proposalOfCard, withRequired, type Group } from '../src/content/groups.ts';
 import { hasOtherMarkup } from '../src/content/mdx.ts';
@@ -92,9 +92,9 @@ describe('commit groups', () => {
     expect([waiting.label, kindOf(waiting.id), proposalOfCard(waiting.id), columnOf(waiting.changes), columnOf(sent.changes)]).toEqual(['_Career/profile.md', 'context', 'some-id', 'review', 'editing']);
     expect(sendBackOf(waiting.changes)).toBeNull();
     expect(sendBackOf(sent.changes)).toEqual({ note: 'Shorter', by: 'roger' });
-    expect([editPath(waiting, 'admin'), editPath(waiting, 'moderator')]).toEqual(['/context?file=_Career%2Fprofile.md', null]);
-    expect(contextRoute(editPath(waiting, 'admin')!)).toEqual({ file: '_Career/profile.md' });
-    expect([contextRoute('/context'), contextRoute('/contexts')]).toEqual([{ file: null }, null]);
+    expect([editPath(waiting, 'admin'), editPath(waiting, 'moderator')]).toEqual(['/context?edit=_Career%2Fprofile.md', null]);
+    expect(contextRoute(editPath(waiting, 'admin')!)).toEqual({ file: '_Career/profile.md', isEditing: true });
+    expect([contextRoute(contextPath('a.md')), contextRoute('/context'), contextRoute('/contexts')]).toEqual([{ file: 'a.md', isEditing: false }, { file: null, isEditing: false }, null]);
   });
 
   it('moves every kind of card through the same columns', () => {

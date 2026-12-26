@@ -176,7 +176,7 @@ function Shell() {
   else if (hash === CLAUDE_HISTORY) page = <ClaudeHistoryPage />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
-  else if (context && atLeast(role, 'admin')) page = <ContextPage key={context.file} file={context.file} />;
+  else if (context && atLeast(role, 'admin')) page = <ContextPage key={hash} file={context.file} isEditing={context.isEditing} />;
   else if (siteFocus && atLeast(role, 'admin')) page = <SitePage focus={siteFocus[1]} />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
   else if (hash === '/media' || hash === '/media?shared') page = <MediaPage key={hash} start={hash === '/media' ? 'Posts' : 'Shared'} />;
@@ -184,7 +184,7 @@ function Shell() {
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
   else if (edits) page = <CvEditPage key={hash} id={edits} file={card.file} />;
-  else if (proposal) page = <ProposalPage key={hash} id={proposal} file={card.file} />;
+  else if (proposal) page = <ProposalPage key={proposal} id={proposal} />;
   else if (card) page = card.live ? <LiveComparePage key={hash} id={card.id} file={card.file} /> : <ComparePage key={hash} id={card.id} file={card.file} />;
   else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;
   else if (hash === '/games' || gamesFocus) page = <GamesPage key={hash} focus={gamesFocus} open={(slug) => go(`/games/${slug}`)} />;

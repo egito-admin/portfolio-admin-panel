@@ -11,9 +11,10 @@ import { ago } from '../content/time.ts';
 import { useNews } from '../news.ts';
 import { loadContext, propose, type ContextFile, type Proposal } from '../contextApi.ts';
 import { useConfirm } from './Confirm.tsx';
+import { Markdown, TextTabs, useTextView } from './Markdown.tsx';
 
-/** `file` is the one to open first. */
-export function ContextPage({ file: first }: { file: string | null }) {
+/** `file` is the one to open first, and `isEditing` whether that's to change it. */
+export function ContextPage({ file: first, isEditing }: { file: string | null; isEditing: boolean }) {
   const { role } = useAuth();
   const [confirmDialog, confirm] = useConfirm();
   const [files, setFiles] = useState<ContextFile[] | null>(null);
@@ -109,7 +110,7 @@ export function ContextPage({ file: first }: { file: string | null }) {
                   <small>{waiting ? <a href={`#${cardPath({ id: contextCard(waiting.id) })}`}>{waiting.returned_at ? 'change sent back' : 'change waiting'}</a> : file && ago(file.updated_at)}</small>
                 </div>
                 {open === path && (
-                  <FileEditor key={path} path={path} file={file} waiting={waiting} owner={owner} busy={busy} act={act} confirm={confirm} close={() => setOpen(null)} />
+                  <FileEditor key={path} path={path} file={file} waiting={waiting} isEditing={isEditing && path === first} owner={owner} busy={busy} act={act} confirm={confirm} close={() => setOpen(null)} />
                 )}
               </li>
             );
@@ -124,6 +125,8 @@ interface EditorProps {
   path: string;
   file?: ContextFile;
   waiting?: Proposal;
+  /** It was opened to be changed, so its plain text comes first. */
+  isEditing?: boolean;
   owner: boolean;
   busy: boolean;
   act: (action: () => Promise<unknown>) => Promise<boolean>;
@@ -132,9 +135,11 @@ interface EditorProps {
 }
 
 /** A file's text, or its waiting proposal's, since an edit builds on that one. */
-function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: EditorProps) {
+function FileEditor({ path, file, waiting, isEditing = false, owner, busy, act, confirm, close }: EditorProps) {
   const start = waiting ? (waiting.content ?? '') : (file?.content ?? '');
   const [text, setText] = useState(start);
+  // There's nothing to read in a new file.
+  const [view, setView] = useTextView(isEditing || !start ? 'plain' : undefined);
   const [note, setNote] = useState('');
   /** The text this was typed over. When someone else changes it, what was typed goes on top of theirs. */
   const [typedOver, setTypedOver] = useState(start);
@@ -158,7 +163,14 @@ function FileEditor({ path, file, waiting, owner, busy, act, confirm, close }: E
       {waiting && <p className="warning">This is the text waiting in Changes. Your edits are added to it.</p>}
       {waiting?.returned_at && <p className="board-note">Sent back{waiting.return_note ? `: ${waiting.return_note}` : ' to be changed.'}</p>}
       {isMixed && <p className="warning">Someone else changed this while you were writing. Your text has their changes in it now, so read it again before you save.</p>}
-      <textarea rows={24} aria-label={path} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
+      <TextTabs view={view} setView={setView} />
+      {view === 'plain' ? (
+        <textarea rows={24} aria-label={path} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
+      ) : (
+        <div className="markdown-box">
+          <Markdown text={text} path={path} />
+        </div>
+      )}
       <label className="field">
         <span>What changes, and where the fact comes from</span>
         <input value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />

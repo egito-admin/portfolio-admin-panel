@@ -112,7 +112,8 @@ A new page that shows shared data needs a `useNews` for it, and its table a trig
 
 The Context page (`src/ui/ContextPage.tsx`) has the files Claude reads before it writes about
 my work. A change to one waits on the Changes page like any other (`src/ui/ProposalCard.tsx`), and
-only the Owner approves and publishes it. The file stays as it was until then. Claude reaches the same files through a connector, set up in
+only the Owner approves and publishes it. The file stays as it was until then. Both pages show a
+file formatted first, with a tab for its plain text (`src/ui/Markdown.tsx`). Claude reaches the same files through a connector, set up in
 [egito-backend](https://github.com/Roger-Egito/egito-backend)'s README. Someone who adds it to
 their Claude account lands here to allow it (`src/ui/ConnectPage.tsx`).
 

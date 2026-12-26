@@ -38,6 +38,7 @@ import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, useL
 import { CvCard } from './CvCard.tsx';
 import { Label } from './ChangesPage.tsx';
 import { markPages, MARK_CSS, showMedia } from './compareMarks.ts';
+import { useScrollTogether } from './useScrollTogether.ts';
 import { DiffView, MediaPair } from './DiffView.tsx';
 import { GameFooter, GameHeader, useShadowCss } from './GameHeader.tsx';
 import { Preview, type PreviewHandle, type PreviewMode } from './Preview.tsx';
@@ -304,13 +305,7 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
   const [edits, setEdits] = useState<ListedChange[] | null>(null);
   const unshown = before && after ? unshownChanges(before.fields, after.fields) : [];
   const unshownBox = useRef<HTMLElement>(null);
-  /** While both pages go to a change, neither takes the other along. */
-  const going = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const goTo = (show: () => void) => () => {
-    clearTimeout(going.current);
-    going.current = setTimeout(() => (going.current = undefined), 1200);
-    show();
-  };
+  const goTo = useScrollTogether(() => [left.current?.scroller(), right.current?.scroller()], [before, after]);
   const pages = () => [left.current?.parts() ?? [], right.current?.parts() ?? []];
   useListed([
     ...(edits ?? []).map((edit) => ({ ...edit, go: goTo(edit.go) })),
@@ -337,29 +332,6 @@ export function GameCompare({ slug, mode, before: beforeSource, after: afterSour
       clear();
     };
   }, [drawn, mode, before, after, highlight]);
-
-  // The two pages scroll together, by how far down each is, since they differ in length.
-  useEffect(() => {
-    const boxes = [left.current?.scroller(), right.current?.scroller()];
-    if (!boxes[0] || !boxes[1]) return;
-    let leader: HTMLElement | null = null;
-    const follow = (from: HTMLElement, to: HTMLElement) => () => {
-      if (going.current || (leader && leader !== from)) return;
-      leader = from;
-      const ratio = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
-      to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
-      requestAnimationFrame(() => (leader = null));
-    };
-    const [a, b] = boxes as HTMLElement[];
-    const onA = follow(a, b);
-    const onB = follow(b, a);
-    a.addEventListener('scroll', onA);
-    b.addEventListener('scroll', onB);
-    return () => {
-      a.removeEventListener('scroll', onA);
-      b.removeEventListener('scroll', onB);
-    };
-  }, [before, after]);
 
   const side = (version: Drawn | null, source: Source, handle: typeof left, css: string, shadow: string, which: 'left' | 'right') =>
     version ? (

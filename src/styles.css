@@ -581,6 +581,29 @@ main { padding: 1.25rem; }
 .board-note { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.5rem 0 0; padding: 0.4rem 0.5rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 13%, transparent); font-size: 0.85em; overflow-wrap: anywhere; }
 .board-note .avatar { --size: 1.4rem; }
 .board-why { display: -webkit-box; overflow: hidden; margin: 0.5rem 0 0; color: var(--muted); font-size: 0.85em; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+/* A file of the career context as it reads (Markdown.tsx). */
+.markdown { padding: 0.8rem 1.1rem 1.2rem; line-height: 1.6; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown :is(h1, h2, h3, h4, h5, h6) { margin: 1.4em 0 0.5em; line-height: 1.25; }
+.markdown h1 { font-size: 1.45rem; }
+.markdown h2 { padding-bottom: 0.25em; border-bottom: 1px solid var(--line); font-size: 1.2rem; }
+.markdown h3 { font-size: 1.05rem; }
+.markdown :is(h4, h5, h6) { font-size: 1rem; }
+.markdown :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 0.8em; }
+.markdown :is(ul, ol) { padding-left: 1.5rem; }
+.markdown ul { list-style-type: disc; }
+.markdown li > ul { list-style-type: circle; }
+.markdown li > :is(ul, ol) { margin-bottom: 0; }
+.markdown blockquote { padding-left: 0.9rem; border-left: 3px solid var(--line); color: var(--muted); }
+.markdown pre { padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--raised); overflow: auto; }
+.markdown pre code { padding: 0; background: none; }
+.markdown table { display: block; border-collapse: collapse; overflow-x: auto; overflow-wrap: normal; }
+.markdown :is(th, td) { padding: 0.35rem 0.6rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.markdown hr { border: 0; border-top: 1px solid var(--line); }
+.markdown-box { max-height: 70vh; margin-bottom: 0.8rem; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: #151515; }
+.compare-bar .text-tabs { margin: 0; }
+
 .proposal-why { margin: 0 0 0.4rem; white-space: pre-wrap; }
 .board-claude { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin: 0.5rem 0 0; font-size: 0.85em; }
 .board-claude > span:not(.board-claude-links) { flex: 1; min-width: 9rem; }

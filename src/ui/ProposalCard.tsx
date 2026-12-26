@@ -1,6 +1,6 @@
 /**
  * The board's card of a change proposed to the career context: the file as it is against
- * the proposed one, and why. It stays as it was opened while someone edits on, and only that can
+ * the proposed one, formatted or as its plain text's diff, and why. It stays as it was opened while someone edits on, and only that can
  * be approved, since the database compares the revisions.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -13,14 +13,15 @@ import { useWorkspace } from '../workspace.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { ChangeList, ChangeListButton, Comparison } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
-import { COLUMN_NAME, sidesOf, useFileFocus } from './Compare.tsx';
+import { COLUMN_NAME, sidesOf } from './Compare.tsx';
 import { TextDiff } from './DiffView.tsx';
 import { DiffLegend } from './History.tsx';
+import { MarkdownCompare, TextTabs, useTextView } from './Markdown.tsx';
 
-export function ProposalPage({ id, file }: { id: string; file: string | null }) {
+export function ProposalPage({ id }: { id: string }) {
   const { proposals, loading } = useWorkspace();
   const proposal = proposals.find((item) => item.id === id);
-  if (proposal) return <Reading newest={proposal} file={file} />;
+  if (proposal) return <Reading newest={proposal} />;
   if (loading) return <p className="hint compare-loading">Loading…</p>;
   return (
     <div className="page">
@@ -31,7 +32,7 @@ export function ProposalPage({ id, file }: { id: string; file: string | null }) 
   );
 }
 
-function Reading({ newest, file }: { newest: Proposal; file: string | null }) {
+function Reading({ newest }: { newest: Proposal }) {
   const { roles, who } = useMembers();
   const { busy, error, step } = useStep();
   const [read, setRead] = useState<{ proposal: Proposal; before: string | null } | null>(null);
@@ -50,7 +51,7 @@ function Reading({ newest, file }: { newest: Proposal; file: string | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
-  const body = useFileFocus(file, read !== null);
+  const [view, setView] = useTextView();
 
   const [group] = contextCards([newest]);
   const column = columnOf(group.changes);
@@ -67,6 +68,7 @@ function Reading({ newest, file }: { newest: Proposal; file: string | null }) {
         <strong className="compare-title">{group.label}</strong>
         <span className={`compare-state ${column}`}>{COLUMN_NAME[column]}</span>
         <span className="compare-spacer" />
+        <TextTabs view={view} setView={setView} />
         <ChangeListButton />
         <EditButton group={group} />
         <div className="compare-steps">{read && <CardSteps group={group} roles={roles} busy={busy} step={step} seen={{ version: read.proposal.revision }} />}</div>
@@ -86,7 +88,7 @@ function Reading({ newest, file }: { newest: Proposal; file: string | null }) {
           <span>{sent.note ? `: ${sent.note}` : '.'}</span>
         </p>
       )}
-      <div className="compare-body" ref={body}>
+      <div className="compare-body">
         <ChangeList />
         <div className="compare-main">
           {failure ? (
@@ -94,19 +96,20 @@ function Reading({ newest, file }: { newest: Proposal; file: string | null }) {
           ) : !read ? (
             <p className="hint compare-loading">Loading…</p>
           ) : (
-            <div className="compare-files">
+            <>
               <p className="proposal-why">{read.proposal.note}</p>
               <p className="hint">
                 Proposed by {saver}, {ago(read.proposal.updated_at)}.{read.proposal.content === null ? ' This deletes the file.' : read.before === null ? ' This is a new file.' : ''}
               </p>
-              <DiffLegend labels={sidesOf(column)} />
-              <section data-file={read.proposal.path}>
-                <h3>
-                  <code>{read.proposal.path}</code>
-                </h3>
-                <TextDiff before={read.before ?? ''} after={read.proposal.content ?? ''} isNew={read.before === null} />
-              </section>
-            </div>
+              {view === 'formatted' ? (
+                <MarkdownCompare path={read.proposal.path} before={read.before} after={read.proposal.content} labels={sidesOf(column)} />
+              ) : (
+                <div className="compare-files">
+                  <DiffLegend labels={sidesOf(column)} />
+                  <TextDiff before={read.before ?? ''} after={read.proposal.content ?? ''} isNew={read.before === null} />
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

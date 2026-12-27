@@ -96,6 +96,8 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [pageHeight, setPageHeight] = useState(0);
   const [frameHeight, setFrameHeight] = useState(600);
+  /** The drawn write-up's root element, a new one each time it's drawn. */
+  const [root, setRoot] = useState<HTMLElement | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -129,6 +131,16 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
     observer.observe(inner);
     return () => observer.disconnect();
   }, []);
+
+  // As tall as the write-up, so the page scrolls as one. It's watched, since the height
+  // changes with the width, the pictures, the fonts, the open sections, and with the preview
+  // being hidden behind another tab while it's drawn.
+  useLayoutEffect(() => {
+    if (!root) return;
+    const observer = new ResizeObserver(() => setFrameHeight(Math.ceil(root.getBoundingClientRect().height)));
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [root]);
 
   useEffect(() => {
     latest.current.onViewChange?.();
@@ -189,24 +201,20 @@ export function Preview({ ref, blocks, sections, highlight, initialMode = 'deskt
     scroller: () => holder.current,
   }));
 
-  /** Wires the freshly drawn write-up's clicks to the editor, and sizes the frame to it. */
+  /** Wires the freshly drawn write-up's clicks to the editor, and has the frame follow its height. */
   const onLoad = () => {
     const written = frame.current?.contentDocument;
     if (!written) return;
     watchPresses(written);
-    // As tall as the write-up, so the page scrolls as one. Pictures change it as they load.
-    const measure = () => setFrameHeight(Math.ceil(written.documentElement.scrollHeight));
-    measure();
+    setRoot(written.documentElement);
     // Each picture's shape, which Media.astro's layout reads from --ratio.
     for (const image of written.querySelectorAll('figure img')) {
       const setRatio = () => {
         (image.closest('figure') as HTMLElement | null)?.style.setProperty('--ratio', String((image as HTMLImageElement).naturalWidth / (image as HTMLImageElement).naturalHeight));
-        measure();
       };
       if ((image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth) setRatio();
       else image.addEventListener('load', setRatio);
     }
-    written.addEventListener('toggle', measure, true);
     written.addEventListener('click', (event) => {
       const target = event.target as Element;
       // Links and the sections' open-and-close stay put: a click here is for editing.

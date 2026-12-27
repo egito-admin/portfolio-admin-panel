@@ -1,6 +1,6 @@
 /** The time zones of locations written in many ways. */
 import { expect, test } from 'vitest';
-import { clocksOf, clockText, timesAt } from '../src/jobs/places.ts';
+import { clocksOf, clockText, countriesOf, timesAt } from '../src/jobs/places.ts';
 
 const NOW = new Date('2026-12-26T21:05:00Z');
 
@@ -27,6 +27,27 @@ test.each<[string, string[]]>([
   ['', []],
 ])('%s is in %o', (location, zones) => {
   expect(clocksOf(location, NOW).clocks.map(({ zone }) => zone)).toEqual(zones);
+});
+
+test.each<[string, string[]]>([
+  ['Oslo, Norway', ['Norway']],
+  ['Remote - UK', ['United Kingdom']],
+  ['Austin, TX', ['United States']],
+  ['Remote, United States', ['United States']],
+  ['London, Ontario', ['Canada']],
+  ['Vancouver, CA', ['Canada']],
+  ['Berlin', ['Germany']],
+  ['Moscow, Russia', ['Russia']],
+  ['Tbilisi, Georgia', ['Georgia']],
+  ['Atlanta, Georgia', ['United States']],
+  ['Paris, France', ['France']],
+  ['Madrid, Spain; Barcelona, Spain; Lisbon, Portugal', ['Spain', 'Portugal']],
+  ['Dresden, DE', []],
+  ['Europe', []],
+  ['Remote', []],
+  ['', []],
+])('%s is in the countries %o', (location, countries) => {
+  expect(countriesOf(location)).toEqual(countries);
 });
 
 test('names the city, not only its country', () => {

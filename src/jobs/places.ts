@@ -1,5 +1,5 @@
 /**
- * The time zones of a job's location, which is free text: "Oslo, Norway", "Austin, TX" or "Remote".
+ * The countries and time zones of a job's location, which is free text: "Oslo, Norway", "Austin, TX" or "Remote".
  * The browser knows the zones of each country, so only the ones with several need their cities and
  * states named here. A place that could be in more than one zone gets no answer instead of a guess.
  */
@@ -87,7 +87,7 @@ interface World {
   cities: Map<string, string>;
   countries: Map<string, string>;
   zonesOf: Map<string, string[]>;
-  /** A zone can be in several, like Berlin's. */
+  /** A zone can be in several. */
   countriesOf: Map<string, string[]>;
 }
 let world: World | null = null;
@@ -98,7 +98,8 @@ function readWorld(): World {
   for (const code of letters.flatMap((first) => letters.map((second) => first + second))) {
     const locale = new Intl.Locale(`und-${code}`) as Intl.Locale & { getTimeZones?: () => string[] | undefined };
     const zones = locale.getTimeZones?.() ?? [];
-    if (!zones.length || names.of(code) === code) continue;
+    // A country that's gone, like East Germany, reads as the one that's there now.
+    if (!zones.length || names.of(code) === code || locale.region !== code) continue;
     countries.set(simple(names.of(code)!), code);
     zonesOf.set(code, zones);
     for (const zone of zones) countriesOf.set(zone, [...(countriesOf.get(zone) ?? []), code]);
@@ -118,7 +119,7 @@ const offsetNow = (zone: string, now: Date) => {
 };
 
 /** The clocks of one place, like "Austin, TX, United States", or of a few with commas between them. */
-function clocksIn(text: string, { cities, countries, zonesOf, countriesOf }: World, now: Date): { clocks: Clock[]; unclear: [code: string, name: string][] } {
+function clocksIn(text: string, { cities, countries, zonesOf, countriesOf }: World, now: Date): { clocks: Clock[]; unclear: [code: string, name: string][]; named: string[] } {
   const parts = text
     .split(/[,()\u2022]|\s[-\u2013\u2014]\s/)
     .map((part) => part.replace(/\b(?:remote|hybrid|on-?site|office|metropolitan area|greater|metro)\b/gi, '').replace(/^[\s:-]+|[\s:-]+$/g, ''))
@@ -151,13 +152,26 @@ function clocksIn(text: string, { cities, countries, zonesOf, countriesOf }: Wor
     if (new Set(zones.map((zone) => offsetNow(zone, now))).size === 1) clocks.push({ place: name, zone: zones[0]! });
     else unclear.push([code, name]);
   }
-  return { clocks, unclear };
+  return { clocks, unclear, named: [...named.keys()] };
+}
+
+// The capital isn't in the state of Washington.
+const placesIn = (location: string) => location.replace(/washington,?\s+d\.?c\.?/gi, 'Washington DC').split(/[;|/\n]|\s(?:or|and)\s/);
+
+/** The names of its countries, from its cities when it doesn't say them. None for a place like "Europe" or "Remote". */
+export function countriesOf(location: string): string[] {
+  const known = (world ??= readWorld());
+  const codes = placesIn(location).flatMap((place) => {
+    const { clocks, named } = clocksIn(place, known, new Date());
+    return named.length ? named : clocks.flatMap(({ zone }) => known.countriesOf.get(zone) ?? []);
+  });
+  const names = new Intl.DisplayNames('en', { type: 'region' });
+  return [...new Set(codes)].map((code) => names.of(code)!);
 }
 
 export function clocksOf(location: string, now = new Date()): Clocks {
   const known = (world ??= readWorld());
-  // The capital isn't in the state of Washington.
-  const places = location.replace(/washington,?\s+d\.?c\.?/gi, 'Washington DC').split(/[;|/\n]|\s(?:or|and)\s/);
+  const places = placesIn(location);
   const read = places.map((place) => clocksIn(place, known, now));
   // Two places with the same time are one clock.
   const clocks = new Map<number, Clock>();

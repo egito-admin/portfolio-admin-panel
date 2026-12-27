@@ -1,14 +1,34 @@
 /** Where a job is, with the time it is there now. */
 import { useEffect, useState } from 'react';
-import { timesAt } from '../jobs/places.ts';
+import { countriesOf, timesAt } from '../jobs/places.ts';
 
-/** In a list: pointing at it says the time. It lies over the row's own button, so a click on it opens the row too. */
-export function Place({ location, onOpen }: { location: string; onOpen: () => void }) {
-  const times = timesAt(location);
+interface CompanyProps {
+  name: string;
+  location: string;
+  /** On-site or remote, when it's known. */
+  workplace?: string;
+  onOpen: () => void;
+}
+
+/**
+ * In a list: the company, its country, and where the work is done, each cut to one short line. Pointing at
+ * them says the rest, and the time there. They lie over the row's own button, so a click on them opens the row too.
+ */
+export function Company({ name, location, workplace, onOpen }: CompanyProps) {
+  const [country, ...others] = countriesOf(location);
+  const all = () => [location, ...timesAt(location)].join('\n');
   return (
-    <small className={`list-place${times.length ? ' has-time' : ''}`} title={[location, ...times].join('\n')} onPointerEnter={(event) => (event.currentTarget.title = [location, ...timesAt(location)].join('\n'))} onClick={onOpen}>
-      {location}
-    </small>
+    <>
+      <span className="list-cut" title={name} onClick={onOpen}>
+        {name}
+      </span>
+      {location && (
+        <small className="list-cut has-more" title={all()} onPointerEnter={(event) => (event.currentTarget.title = all())} onClick={onOpen}>
+          {country ? `${country}${others.length ? ` and ${others.length} more` : ''}` : location}
+        </small>
+      )}
+      {workplace && workplace !== location && <small>{workplace}</small>}
+    </>
   );
 }
 

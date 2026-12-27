@@ -28,7 +28,7 @@ import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.t
 import { useMenu, type MenuItem } from './Menu.tsx';
 import { Modal } from './Modal.tsx';
 import { Obstacles } from './Obstacles.tsx';
-import { Place } from './Place.tsx';
+import { Company } from './Place.tsx';
 import { Popover } from './Popover.tsx';
 import { RateJobs } from './RateJobs.tsx';
 import { Icon } from './Sidebar.tsx';
@@ -164,16 +164,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
     {
       label: 'Company',
       sort: 'company',
-      show: ({ id, company, location, is_remote }) => {
-        const workplace = PLACES[String(is_remote)];
-        return (
-          <>
-            {company}
-            {location && <Place location={location} onOpen={() => setOpened(id)} />}
-            {workplace && workplace !== location && <small>{workplace}</small>}
-          </>
-        );
-      },
+      show: ({ id, company, location, is_remote }) => <Company name={company} location={location} workplace={PLACES[String(is_remote)]} onOpen={() => setOpened(id)} />,
     },
     { label: 'Rating', sort: 'fit', isNewestFirst: true, show: ({ fit }) => (fit === null ? <span className="none">Not rated</span> : ratingName(fit)) },
     ...(pile === 'Applied'
@@ -450,12 +441,7 @@ function MissList({ found, error, reason, many, onAsk, onKeep }: MissProps) {
     {
       label: 'Company',
       sort: 'company',
-      show: ({ company, location, url }) => (
-        <>
-          {company}
-          {location && <Place location={location} onOpen={() => openPage(url)} />}
-        </>
-      ),
+      show: ({ company, location, url }) => <Company name={company} location={location} onOpen={() => openPage(url)} />,
     },
     {
       label: "Why it didn't match",

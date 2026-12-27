@@ -36,7 +36,7 @@ const ABOUT: Record<string, About> = {
   gamesjobsindex: { what: 'Every open job at about 1,600 games studios, once a day. Only the start of each post is read', cost: "Its file is free. Its owner agreed to one read a day at a random time, so you can't search it by hand.", site: 'https://gamesjobsindex.com' },
   reddit: { what: 'Posts that hire or pay in r/gameDevClassifieds and r/gameDevJobs, once a day', cost: 'A post costs $0.00115, also the ones that offer work, and each search $0.003. A limit of 1000 is $1.25 a month at most, from the $5 that Apify gives for free.', site: 'https://apify.com/automation-lab/reddit-scraper', ...APIFY },
   remotegamejobs: { what: 'Remote jobs in games, every hour', cost: 'Its feed is free.', site: 'https://remotegamejobs.com' },
-  workwithindies: { what: "Jobs at indie studios, twice a day. Only the feed's short text is read, because the site doesn't let scripts read its posts", cost: 'Its feed is free.', site: 'https://www.workwithindies.com' },
+  workwithindies: { what: 'Jobs at indie studios, twice a day. Its owner agreed to the posts of matching titles being read too, once each', cost: 'It is free.', site: 'https://www.workwithindies.com' },
   theirstack: { what: 'Many sites, Indeed and LinkedIn among them, every 3 hours', cost: 'It gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key' },
 };
 

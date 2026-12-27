@@ -2,7 +2,6 @@
 import { orderBy } from '../content/order.ts';
 import type { Category, CvDocument, Folder } from './api.ts';
 import { filesAt, together, type CvFile } from './files.ts';
-import { asSent } from './jobLinks.ts';
 import { stamp } from './source.ts';
 import { fileNames } from './zip.ts';
 
@@ -114,6 +113,6 @@ export function libraryFiles(documents: CvDocument[], files: CvFile[]): Exported
       ];
     }),
     // Without the line that says which one it is, since they're for pasting as they are.
-    ...texts.map((cv, index) => ({ name: `Text letters/${textNames[index]}`, data: asSent(cv, cv.content) })),
+    ...texts.map((cv, index) => ({ name: `Text letters/${textNames[index]}`, data: cv.content })),
   ];
 }

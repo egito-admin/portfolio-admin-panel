@@ -1,8 +1,9 @@
 /**
  * The ID of its job in every link to the portfolio that a job's CV or letter has, so a visit says which
- * application it came from. It's put there when the PDF is made or the words are read, whatever the text or
- * its layout wrote, so no link is left without it. Whoever gets the link can see the ID, so it says nothing
- * by itself: only the panel knows whose it is (jobs/visits.ts).
+ * application it came from. It's put there when the page is drawn, whatever the text or its layout wrote, so
+ * no link is left without it. Only links behind words get it: an address someone reads stays clean, on the
+ * page and in a letter's plain text. Whoever opens the link can see the ID, so it says nothing by itself:
+ * only the panel knows whose it is (jobs/visits.ts).
  */
 import { REPO } from '../config.ts';
 import type { CvDocument, Purpose } from './api.ts';
@@ -19,24 +20,6 @@ export const linkId = (job: string) => job.slice(0, 8);
 export const jobLinkOf = ({ job, purpose }: Pick<CvDocument, 'job' | 'purpose'>): JobLink | null => (job === null ? null : { id: linkId(job), sent: purpose });
 
 const SITE = REPO.split('/')[1]!.replaceAll('.', String.raw`\.`);
-
-/** `text` with the ID in each link to the portfolio, a bare address too. */
-export function withJob(text: string, { id, sent }: JobLink): string {
-  return text.replace(new RegExp(String.raw`(?<![\w@./-])(?:https?://)?(?:www\.)?${SITE}(?![\w-]|\.\w)[^\s<>()[\]"']*`, 'gi'), (found) => {
-    const link = found.replace(/[.,;:!?*]+$/, '');
-    if (link.includes('utm_campaign=')) return found;
-    const [address, ...section] = link.split('#');
-    const full = address!.replace(/^(?!https?:\/\/)/i, 'https://');
-    const tags = [...(full.includes('utm_source=') ? [] : [`utm_source=${sent}`]), `utm_campaign=${id}`].join('&');
-    return `${full}${full.includes('?') ? '&' : '?'}${[tags, ...section].join('#')}${found.slice(link.length)}`;
-  });
-}
-
-/** A letter's words as they go out. In the panel its text stays as it was written. */
-export function asSent(letter: Pick<CvDocument, 'job' | 'purpose'>, words: string): string {
-  const link = jobLinkOf(letter);
-  return link ? withJob(words, link) : words;
-}
 
 /** What Typst compiles in place of a job's CV or letter: the same, with the ID in its links. It reads `job` and `sent` from sys.inputs. */
 export const LINKED = '/.job-links.typ';

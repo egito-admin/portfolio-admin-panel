@@ -1,14 +1,14 @@
-/** The ID of its job in the portfolio links of a job's CV or letter: in the PDF, where Typst puts it, and in plain words. */
+/** The ID of its job in the portfolio links of a job's CV or letter, where Typst puts it. */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { CompileFormatEnum, createTypstCompiler, createTypstFontBuilder, type TypstCompiler } from '@myriaddreamin/typst.ts/compiler';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { asSent, jobLinkOf, LINKED, LINKED_SOURCE, linkId, withJob } from '../src/cv/jobLinks.ts';
+import { jobLinkOf, LINKED, LINKED_SOURCE, linkId } from '../src/cv/jobLinks.ts';
 
 const JOB = '3f2a91bc-1111-4111-8111-111111111111';
 const ID = 'utm_campaign=3f2a91bc';
 const SITE = 'https://roger-egito.github.io';
-/** Each link as it's written, and as it goes out. The PDF and the plain words have to agree. */
+/** Each link as it's written, and as it goes out. */
 const LINKS: [string, string][] = [
   [`${SITE}/`, `${SITE}/?utm_source=cv&${ID}`],
   [SITE, `${SITE}?utm_source=cv&${ID}`],
@@ -88,17 +88,4 @@ describe("a job's CV", () => {
   });
 });
 
-describe('the ID in plain words', () => {
-  it.each(LINKS)('%s', (link, out) => expect(withJob(link, { id: linkId(JOB), sent: 'cv' })).toBe(out));
-
-  it('goes in a sentence without taking its punctuation, and in an address that has no https', () => {
-    const letter = { job: JOB, purpose: 'letter' } as const;
-    const sent = `${SITE}/?utm_source=letter&${ID}`;
-    expect(asSent(letter, `See ${SITE}/. Or my work (${SITE}/), at roger-egito.github.io/.\nMail me@roger-egito.github.io`)).toBe(`See ${sent}. Or my work (${sent}), at ${sent}.\nMail me@roger-egito.github.io`);
-  });
-
-  it("isn't there for one that isn't for a job", () => {
-    expect(jobLinkOf({ job: null, purpose: 'cv' })).toBeNull();
-    expect(asSent({ job: null, purpose: 'letter' }, `${SITE}/`)).toBe(`${SITE}/`);
-  });
-});
+it("isn't there for one that isn't for a job", () => expect(jobLinkOf({ job: null, purpose: 'cv' })).toBeNull());

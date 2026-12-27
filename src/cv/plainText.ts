@@ -1,7 +1,8 @@
 /**
  * A letter as only words, for an email or a form's box, and words as Typst code. Typst itself
  * reads the letter, so its layout's own functions, like the one for a game's link, come out as
- * what they show. Its layout's header stays out: an email has no use for it.
+ * what they show. Its layout's header stays out: an email has no use for it. So do the tags that
+ * say where a visit came from (utm_source): here the whole address shows, and a clean one looks safer.
  */
 import type { Source } from './files.ts';
 
@@ -10,7 +11,8 @@ const MAIN = '/.plain-text.typ';
 const LAYOUT = '/.layout.typ';
 
 /** Walks through what the letter is made of, and gathers its words. */
-const READER = String.raw`#let words(it) = {
+const READER = String.raw`#let untagged(to) = to.replace(regex("utm_[a-z]+=[^&#]*&?"), "").replace(regex("[?&]+(#|$)"), it => it.captures.first())
+#let words(it) = {
   if it == none { return "" }
   if type(it) == str { return it }
   if type(it) == array {
@@ -34,7 +36,7 @@ const READER = String.raw`#let words(it) = {
   if kind == "smartquote" { return if it.at("double", default: true) { "\"" } else { "'" } }
   if kind == "link" {
     let shown = words(it.body)
-    let to = if type(it.dest) == str { it.dest } else { "" }
+    let to = if type(it.dest) == str { untagged(it.dest) } else { "" }
     let bare = to.replace(regex("^(mailto:|tel:|https?://)"), "").trim("/", at: end)
     return if to == "" or shown in (to, bare) { shown } else { shown + " (" + to.replace(regex("^mailto:"), "") + ")" }
   }

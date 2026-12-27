@@ -6,7 +6,6 @@
 import { useEffect, useState } from 'react';
 import type { CvDocument } from '../cv/api.ts';
 import type { Source } from '../cv/files.ts';
-import { asSent } from '../cv/jobLinks.ts';
 import { countWords } from '../cv/source.ts';
 import { wordsOf } from '../cv/typst.ts';
 
@@ -29,7 +28,6 @@ function useWords(text: string | null, source: Source | null): { words: string |
 }
 
 interface Props {
-  letter: CvDocument;
   /** The text of a letter that's only words, or null for one with a page. */
   text: string | null;
   source: Source | null;
@@ -39,9 +37,8 @@ interface Props {
   onMake?: (words: string) => void;
 }
 
-export function LetterWords({ letter, text, source, versions, onMake }: Props) {
-  const { words: written, error } = useWords(text, source);
-  const words = written === null ? null : asSent(letter, written);
+export function LetterWords({ text, source, versions, onMake }: Props) {
+  const { words, error } = useWords(text, source);
   const [copied, setCopied] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const copy = () =>
@@ -56,7 +53,7 @@ export function LetterWords({ letter, text, source, versions, onMake }: Props) {
           {copied !== null && copied === words ? 'Copied' : 'Copy the text'}
         </button>
         {onMake && (
-          <button type="button" disabled={!words || error !== null} title="A copy that's only this text, to change for an email or a form" onClick={() => onMake(written!)}>
+          <button type="button" disabled={!words || error !== null} title="A copy that's only this text, to change for an email or a form" onClick={() => onMake(words!)}>
             Make a text version
           </button>
         )}

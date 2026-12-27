@@ -21,7 +21,7 @@ import { draftOf, markAt, markOf, setActiveMark, setDraft, setDraftColor, setMar
 import { cursorOf } from '../content/cursors.ts';
 import { download, LETTER_PDF_NAME, PDF_NAME } from '../cv/download.ts';
 import { filesAt, together, type Source } from '../cv/files.ts';
-import { asSent, jobLinkOf } from '../cv/jobLinks.ts';
+import { jobLinkOf } from '../cv/jobLinks.ts';
 import { definitionOf, definitions } from '../cv/functions.ts';
 import { pageImages, toPng } from '../cv/images.ts';
 import type { Explain, Snippet } from '../cv/language.ts';
@@ -36,6 +36,7 @@ import { useLibrary } from '../cv/useLibrary.ts';
 import { useLive } from '../cv/useLive.ts';
 import { useStored } from './useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
+import { backTo } from './back.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { ChangesButton } from './ChangesButton.tsx';
 import { ClaudeAnswers } from './ClaudeAnswer.tsx';
@@ -375,7 +376,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     save(async () => {
       const version = canEdit ? await live.flush() : cv.version;
       if (canEdit) await pinVersions([{ id: cv.id, version }]);
-      if (isText) return download(fileNames([cv.name], '.txt')[0]!, asSent(cv, live.text));
+      if (isText) return download(fileNames([cv.name], '.txt')[0]!, live.text);
       download(fileNames([cv.name], '.typ')[0]!, stamp({ id: cv.id, version, role: cv.role, content: live.text }));
     });
 
@@ -567,7 +568,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     <>
       {!narrow && (
         <header className="topbar editor-topbar">
-          <a className="back-button cv-back" aria-label="Back to the library" title="Back to the library" href="#/cvs">
+          <a className="back-button cv-back" aria-label="Back to the library" title="Back to the library" {...backTo('/cvs')}>
             ←
           </a>
           <SidebarButton list="cvs" />
@@ -601,9 +602,9 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       <div className={narrow ? `editor cv-editor narrow show-${view === 'text' ? 'write' : 'preview'}${isLocked ? ' locked' : ''}` : `editor cv-editor show-${show}-only${isLocked ? ' locked' : ''}`} style={splitOf(split)}>
         {narrow && (
           <div className="editor-bar">
-            <button type="button" className="menu-button" aria-label="Menu" aria-expanded={menu !== null} onClick={() => setMenu({ kind: 'all', anchor: null })}>
-              ⋯
-            </button>
+            <a className="button menu-button" aria-label="Back to the library" {...backTo('/cvs')}>
+              ←
+            </a>
             <div className="editor-tabs" role="tablist">
               {tabs.map((tab) => (
                 <button key={tab.id} type="button" role="tab" aria-selected={(tab.id === view || (view !== 'text' && tab.id === side))} className={(tab.id === view || (view !== 'text' && tab.id === side)) ? 'on' : ''} onClick={() => openTab(tab.id)}>
@@ -611,6 +612,9 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
                 </button>
               ))}
             </div>
+            <button type="button" className="menu-button" aria-label="Menu" aria-expanded={menu !== null} onClick={() => setMenu({ kind: 'all', anchor: null })}>
+              ⋯
+            </button>
           </div>
         )}
         {(notice || failure || claude.shown.length > 0 || (narrow && (peers || doc.error))) && (
@@ -647,7 +651,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
             </div>
           )}
           {side === 'page' && pageView}
-          {side === 'words' && <LetterWords letter={cv} text={isText ? doc.text : null} source={source} versions={documents.filter((item) => item.isText && item.copiedFrom === cv.id && item.status !== 'trashed' && !isText)} onMake={isText ? undefined : makeVersion} />}
+          {side === 'words' && <LetterWords text={isText ? doc.text : null} source={source} versions={documents.filter((item) => item.isText && item.copiedFrom === cv.id && item.status !== 'trashed' && !isText)} onMake={isText ? undefined : makeVersion} />}
           {side === 'checks' && <Checks noun={noun} checks={checks} onGo={(line) => goTo((code) => code.goTo(code.lineStart(line)))} onWords={() => setForm('words')} />}
           {side === 'comments' && <Notes thing={noun} me={me} nameOf={nameOf} colorOf={colorOf} state={notes} changes={cvNotes} onAnswer={(to, { body, color }) => addNote(cv.id, body, { replyTo: to, color })} draft={draft} onDropDraft={dropDraft} written={written} onWrite={setWritten} box={noteBox} onAdd={addComment} active={active} onShow={showComment} />}
           {side === 'files' && (
@@ -678,7 +682,6 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
       {menu && (
         <Popover title={{ all: cv.name, look: 'Editor settings', download: 'Download' }[menu.kind]} anchor={menu.anchor} sheet={narrow} onClose={() => setMenu(null)}>
           {menu.kind === 'all' && <p>{saveState}</p>}
-          {menu.kind !== 'download' && lookChoices}
           {menu.kind !== 'look' && (
             <div className="menu-list">
               {menu.kind === 'all' && actions}
@@ -693,9 +696,9 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
                   Switch or compare
                 </button>
               )}
-              {menu.kind === 'all' && <a href="#/cvs">Back to the library</a>}
             </div>
           )}
+          {menu.kind !== 'download' && lookChoices}
         </Popover>
       )}
       <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ documentId: cv.id }} name={cv.name} comments={notes.open} ready={() => live.flush()} note={claudeNote} />

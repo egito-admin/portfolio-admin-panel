@@ -70,6 +70,11 @@ Best,
 Roger Egito`);
   });
 
+  it('have no tags in their links, which still go to the same page', async () => {
+    const links = ['?utm_source=letter', 'developer/?utm_source=letter', '?utm_source=letter#games', '?a=1&utm_source=letter&utm_campaign=x', '?utm_source=letter&a=1#games'];
+    expect(await wordsOf(links.map((end) => `#link("https://example.com/${end}")[One]`).join(' '), null)).toBe('One (https://example.com/) One (https://example.com/developer/) One (https://example.com/#games) One (https://example.com/?a=1) One (https://example.com/?a=1#games)');
+  });
+
   it('come from a letter with no layout, or with the plain one', async () => {
     expect(await wordsOf(blankFor('letter', null), null)).toMatch(/^Hi team,\n\n[^]*\n\nBest,\nRoger Egito$/);
     expect(await wordsOf(blankFor('letter', PLAIN_LETTER_LAYOUT), PLAIN_LETTER_LAYOUT)).toBe(await wordsOf(blankFor('letter', null), null));

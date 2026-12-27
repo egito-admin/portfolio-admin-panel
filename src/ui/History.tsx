@@ -31,6 +31,7 @@ import { GameCompare, isSettingsView, SettingsCompare } from './Compare.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { MediaPair, TextDiff } from './DiffView.tsx';
 import type { PreviewMode } from './Preview.tsx';
+import { useCloseRequest } from './useCloseRequest.ts';
 import { useNarrow } from './useNarrow.ts';
 
 interface HistoryState {
@@ -107,6 +108,15 @@ function strangerColor(name: string) {
 /** The drawer itself, on the right of the page. */
 export function HistoryPanel({ title, children }: { title: string; children: ReactNode }) {
   const history = useHistory();
+  const { hide } = history;
+  const narrow = useNarrow();
+  useCloseRequest(hide, narrow);
+  // On a phone the drawer covers the version it opens, so it closes once there's one to see.
+  useEffect(() => {
+    if (!narrow) return;
+    window.addEventListener('hashchange', hide);
+    return () => window.removeEventListener('hashchange', hide);
+  }, [narrow, hide]);
   return (
     <aside className="history-drawer" aria-label="Version history">
       <header>
@@ -471,7 +481,7 @@ export function HistoryComparePage({ sha, part }: { sha: string; part: Part }) {
       <div className="compare-body">
         <ChangeList />
         {code && part.kind !== 'code' && version && (
-          <CodeDrawer>
+          <CodeDrawer onClose={() => setCode(false)}>
             <DiffLegend labels={labels} />
             <FileDiffs files={files} version={version} labels={labels} commitUrl={commitUrl} />
           </CodeDrawer>

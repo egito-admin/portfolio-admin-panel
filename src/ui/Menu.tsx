@@ -1,7 +1,7 @@
 /**
  * The menu of actions on something in a list, like the one a right-click opens in a file
  * explorer: at the mouse, kept inside the window, and used with the mouse or the arrow keys.
- * It closes with Escape, a click anywhere else, or when the page moves under it.
+ * It closes with Escape or a phone's back button, a click anywhere else, or when the page moves under it.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,6 +9,7 @@ import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { useCloseOutside } from './outside.ts';
 import { Icon } from './Sidebar.tsx';
+import { useCloseRequest } from './useCloseRequest.ts';
 
 /** Something to do, or a page to go to. `color` makes it a solid button, for what's done most, and `isOn` for one of a few to pick from. Null is a line between two groups of them. */
 export type MenuItem = { label: string; run: () => void; danger?: boolean; color?: 'gold' | 'green' | 'red'; icon?: IconDefinition; isOn?: boolean } | { label: string; href: string; icon: IconDefinition; isCurrent: boolean } | null;
@@ -51,6 +52,7 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
   }, [at]);
 
   useCloseOutside(list, onClose);
+  useCloseRequest(onClose);
   useEffect(() => {
     const onScroll = (event: Event) => !list.current?.contains(event.target as Node) && onClose();
     window.addEventListener('scroll', onScroll, true);
@@ -68,7 +70,7 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
     if (next !== undefined) {
       event.preventDefault();
       entries.at(next % entries.length)!.focus();
-    } else if (event.key === 'Escape' || event.key === 'Tab') {
+    } else if (event.key === 'Tab') {
       event.preventDefault();
       onClose();
     }

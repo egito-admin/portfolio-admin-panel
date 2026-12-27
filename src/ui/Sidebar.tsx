@@ -9,6 +9,7 @@ import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { faFolderTree } from '@fortawesome/free-solid-svg-icons/faFolderTree';
 import { faListUl } from '@fortawesome/free-solid-svg-icons/faListUl';
 import { Divider } from './Divider.tsx';
+import { useCloseRequest } from './useCloseRequest.ts';
 import { useNarrow } from './useNarrow.ts';
 import { useStored } from './useStored.ts';
 
@@ -85,6 +86,7 @@ export function Sidebar({ list, title, action, onContextMenu, children }: { list
   const { setOpen } = useSidebar(list);
   const { things } = LISTS[list];
   const narrow = useNarrow();
+  useCloseRequest(() => setOpen(false), narrow);
   return (
     <>
       <aside className="sidebar" aria-label={title} onContextMenu={onContextMenu}>

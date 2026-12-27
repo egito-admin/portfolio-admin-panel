@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useCloseRequest } from './useCloseRequest.ts';
 
 interface Ask {
   title: string;
@@ -40,12 +41,8 @@ export function useConfirm(): [ReactNode, (ask: Ask) => Promise<boolean>] {
 function ConfirmDialog({ title, body, action, answer }: Ask & { answer: (yes: boolean) => void }) {
   const cancel = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    cancel.current?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && answer(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [answer]);
+  useEffect(() => cancel.current?.focus(), []);
+  useCloseRequest(() => answer(false));
 
   return createPortal(
     <div className="modal-backdrop" onPointerDown={(event) => event.target === event.currentTarget && answer(false)}>

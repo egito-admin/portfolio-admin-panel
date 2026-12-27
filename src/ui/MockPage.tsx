@@ -23,7 +23,9 @@ import { SiteSettings } from './SitePage.tsx';
 import { BarActions } from './TopBar.tsx';
 import { HelloMatcher } from '../content/hello.ts';
 import { GameDialog } from './GameDialog.tsx';
+import { useCloseRequest } from './useCloseRequest.ts';
 import { useDeleteGame } from './useDeleteGame.tsx';
+import { useNarrow } from './useNarrow.ts';
 
 /** How long a page in the frame gets to say hello after its load event before the mock says the site lacks its script. */
 const HELLO_WAIT = 6000;
@@ -40,6 +42,7 @@ export function MockPage({ openGame, openGames }: { openGame: (slug: string) => 
   const [covers, setCovers] = useState<Record<string, string>>({});
   /** The game shown over the mock with its saved changes, from a click on it in the site (site:open). */
   const [shown, setShown] = useState<string | null>(null);
+  useCloseRequest(() => setDrawer(null), useNarrow() && drawer !== null);
   const [error, setError] = useState<string | null>(null);
   const [deleteDialog, askDelete] = useDeleteGame();
   const canSite = atLeast(role, 'admin');

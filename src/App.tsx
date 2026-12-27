@@ -45,6 +45,7 @@ import { PeoplePage } from './ui/PeoplePage.tsx';
 import { ProposalPage } from './ui/ProposalCard.tsx';
 import { SitePage } from './ui/SitePage.tsx';
 import { TagsPage } from './ui/TagsPage.tsx';
+import { useKeyboardClose } from './ui/useKeyboard.ts';
 import { useSignOut } from './ui/useSignOut.tsx';
 import { useWorkspace, WorkspaceProvider } from './workspace.tsx';
 
@@ -152,6 +153,7 @@ function RequestAccess() {
 function Shell() {
   const { role } = useAuth();
   usePresence();
+  useKeyboardClose();
   useClaudeNews();
   useClaudeChecks(atLeast(role, 'admin'));
   useClaudeErrands(atLeast(role, 'admin'));

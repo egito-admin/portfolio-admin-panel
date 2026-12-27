@@ -31,6 +31,7 @@ import { Peers, type Peer } from './Peers.tsx';
 import type { Met } from '../saving.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { goBack } from './back.ts';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CatchUpNotice } from './CatchUpNotice.tsx';
 import { UpdateNotice } from './UpdateNotice.tsx';
@@ -422,7 +423,7 @@ export function GameEditor({ slug }: { slug: string }) {
     }
     setMet(null);
     setSaving('saved');
-    if (isNew) window.location.hash = '/games';
+    if (isNew) goBack('/games');
     else {
       dirty.current = false;
       setLoadedSlug(null);
@@ -507,7 +508,7 @@ export function GameEditor({ slug }: { slug: string }) {
       // site-wide bar for an editing one: back, what's being edited and its save state, then
       // this game's actions, the live page and the account.
       <header className="topbar editor-topbar">
-        <button type="button" className="back-button" aria-label="Back" title="Back" onClick={() => (window.history.length > 1 ? window.history.back() : (window.location.hash = '/games'))}>
+        <button type="button" className="back-button" aria-label="Back" title="Back" onClick={() => goBack('/games')}>
           ←
         </button>
         <SidebarButton list="games" />
@@ -548,10 +549,10 @@ export function GameEditor({ slug }: { slug: string }) {
       </div>
       {narrow ? (
         // On a phone the panel's own bar is hidden while editing (App.tsx), and this bar
-        // takes its place: the menu, then the two tabs, always in reach.
+        // takes its place: back, the tabs, then the menu, always in reach.
         <div className="editor-bar">
-          <button type="button" className="menu-button" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
-            ⋯
+          <button type="button" className="menu-button" aria-label="Back" onClick={() => goBack('/games')}>
+            ←
           </button>
           <div className="editor-tabs" role="tablist">
             {(['visual', 'write', 'preview', 'comments'] as const).map((option) => (
@@ -561,6 +562,9 @@ export function GameEditor({ slug }: { slug: string }) {
               </button>
             ))}
           </div>
+          <button type="button" className="menu-button" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            ⋯
+          </button>
         </div>
       ) : null}
       {narrow && <CatchUpNotice />}
@@ -732,9 +736,6 @@ export function GameEditor({ slug }: { slug: string }) {
       {narrow && menuOpen && (
         <Popover title={plainTitle} anchor={null} sheet onClose={() => setMenuOpen(false)}>
           <p className={`save-state ${saving}`}>{saveLabel}</p>
-          <div className="text-look">
-            <LookFields look={look} onChange={setLook} code={!visual} />
-          </div>
           <div className="menu-list">
             {changesButton}
             {claudeButton}
@@ -748,6 +749,9 @@ export function GameEditor({ slug }: { slug: string }) {
               Switch to another game
             </button>
             {revertButton}
+          </div>
+          <div className="text-look">
+            <LookFields look={look} onChange={setLook} code={!visual} />
           </div>
           <nav className="menu-list">
             {navTabs(role, waitingChanges).map((item) => (

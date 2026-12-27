@@ -10,6 +10,7 @@ import { columnOf, sendBackOf } from '../content/review.ts';
 import { ago } from '../content/time.ts';
 import { loadContextFile, type Proposal } from '../contextApi.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { backTo } from './back.ts';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { ChangeList, ChangeListButton, Comparison } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
@@ -61,7 +62,7 @@ function Reading({ newest }: { newest: Proposal }) {
   return (
     <Comparison>
       <header className="compare-bar">
-        <a className="compare-back" href="#/changes" aria-label="Back to the board">
+        <a className="compare-back" {...backTo('/changes')} aria-label="Back to the board">
           ←
         </a>
         <Label kind="context" title={group.label} />

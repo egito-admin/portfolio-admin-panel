@@ -465,12 +465,18 @@ main { padding: 1.25rem; }
 .toolbar-group { display: inline-flex; gap: 0.3rem; }
 /* The Visual editor's search (FindBar.tsx), as a row of its toolbar. */
 .find-bar { position: relative; flex: 1 0 100%; display: grid; gap: 0.3rem; padding: 0.4rem 2.2rem 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 0.9rem; }
-.find-bar > div { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
-.find-bar > div > input { flex: 1 1 5.5rem; width: auto; max-width: 22rem; padding: 0.3em 0.5em; background: var(--raised); }
+.find-bar div { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.find-bar div > input { flex: 1 1 5.5rem; width: auto; max-width: 22rem; padding: 0.3em 0.5em; background: var(--raised); }
 .find-bar .hint { min-width: 5.5em; margin: 0; }
 .find-bar label { display: flex; gap: 0.25rem; align-items: center; margin: 0 0.2rem; }
 .find-bar label input { width: auto; margin: 0; }
 .find-bar .close { position: absolute; top: 0.4rem; right: 0.4rem; border: 0; background: none; color: var(--muted); }
+/* Over the keyboard there's little room: what's looked for, how, and what replaces it, a row each. */
+.editor.narrow .find-bar { padding-right: 0.5rem; }
+.editor.narrow .find-bar > div:first-child { padding-right: 2.6rem; }
+.editor.narrow .find-bar :is(.hint, label) { order: 1; }
+.editor.narrow .find-bar div > input { min-width: 0; min-height: 2.25rem; }
+.editor.narrow .find-bar .close { top: 0.2rem; right: 0.2rem; }
 /* A fixed height with its own scrolling, so a line can be brought to the middle of it. */
 .code-editor { height: max(24rem, calc(100vh - 13rem)); overflow: hidden; isolation: isolate; border: 1px solid var(--line); border-radius: var(--radius); }
 
@@ -560,7 +566,7 @@ main { padding: 1.25rem; }
   .side-switch button { flex: 1; justify-content: center; }
   /* As big as a fingertip, except the ones that come many in a row. */
   button, a.button, select, input { min-height: 2.75rem; }
-  .chip, .small, .toolbar :is(button, select), .preview-modes button, .board-chip { min-height: 2.25rem; }
+  .chip, .small, a.button.small, .toolbar :is(button, select), .preview-modes button, .board-chip, .cm-button, .cm-textfield { min-height: 2.25rem; }
   .icon-button, .close { min-width: 2.75rem; }
   .context-menu a { min-height: 2.75rem; }
   /* An iPhone zooms the page into a box with smaller letters. */
@@ -1285,6 +1291,9 @@ blockquote.quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 .code-editor .cm-search label { display: flex; gap: 0.25rem; align-items: center; margin: 0 0.2rem; font-size: 1em; }
 .code-editor .cm-search label input { width: auto; margin: 0; }
 .code-editor .cm-search button[name='close'] { padding: 0 0.4rem; border: 0; background: none; font-size: 1.2rem; }
+/* A row for each here too, with room left for only the buttons that go beside the box. */
+.editor.narrow .cm-search input.cm-textfield { flex-basis: calc(100% - 6rem); min-width: 0; }
+.editor.narrow .cm-search input[name='replace'] { flex-basis: calc(100% - 12rem); }
 .code-editor .cm-searchMatch { background: rgb(255 159 90 / 0.3); }
 .code-editor .cm-searchMatch-selected { background: rgb(255 159 90 / 0.65); }
 .cv-window { margin: 0; padding: 1rem; }

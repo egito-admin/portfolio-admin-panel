@@ -2,6 +2,8 @@
 import type { Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { findPlaces, markFound, replacePlaces, type Place } from '../content/visualFind.ts';
+import { useCloseRequest } from './useCloseRequest.ts';
+import { useNarrow } from './useNarrow.ts';
 
 interface Props {
   editor: Editor;
@@ -19,6 +21,8 @@ export function FindBar({ editor, asked, onShow, onClose, isLocked }: Props) {
   const [matchCase, setMatchCase] = useState(false);
   const [at, setAt] = useState(0);
   const box = useRef<HTMLInputElement>(null);
+  // On a computer the cursor can be in the text, so there only an Escape pressed in the boxes is for it.
+  useCloseRequest(onClose, useNarrow());
   // The text can change under it, by typing or by someone else's edits.
   const [, setTick] = useState(0);
   useEffect(() => {

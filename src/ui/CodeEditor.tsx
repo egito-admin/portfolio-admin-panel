@@ -12,12 +12,15 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { closeSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { Compartment, EditorSelection, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, lineNumbers, type Command, type KeyBinding } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Problem } from '../content/body.ts';
 import { editsBetween } from '../content/diff.ts';
+import { useCloseRequest } from './useCloseRequest.ts';
+import { useNarrow } from './useNarrow.ts';
 
 export interface CodeEditorHandle {
   text: () => string;
@@ -107,6 +110,8 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [lock] = useState(() => new Compartment());
+  const [isSearching, setSearching] = useState(false);
+  useCloseRequest(() => closeSearchPanel(view.current!), useNarrow() && isSearching);
   // The latest callbacks, read by the editor's listeners, which are set up once.
   const latest = useRef({ onChange, onPointer, onCursor });
   latest.current = { onChange, onPointer, onCursor };
@@ -128,6 +133,7 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
             if (update.selectionSet) latest.current.onCursor?.();
+            setSearching(searchPanelOpen(update.state));
             if (update.selectionSet && update.transactions.some((transaction) => transaction.isUserEvent('select.pointer'))) {
               const head = update.state.selection.main.head;
               latest.current.onPointer?.(update.state.doc.lineAt(head).number, head);

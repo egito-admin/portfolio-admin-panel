@@ -78,7 +78,7 @@ export function CvSides({ isDrawn, name, title, left, right, labels, hint, apart
       <div className="compare-body">
         <ChangeList />
         {code && isDrawn && (
-          <CodeDrawer>
+          <CodeDrawer onClose={() => setCode(false)}>
             {diff}
           </CodeDrawer>
         )}

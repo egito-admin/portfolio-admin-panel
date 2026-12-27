@@ -22,6 +22,7 @@ import { undoEdits, type CvEdit } from '../cv/edits.ts';
 import { useMoves, type Seen } from '../useMoves.ts';
 import { useRevert } from '../useRevert.tsx';
 import { useWorkspace } from '../workspace.tsx';
+import { leaveTo } from './back.ts';
 import { useClaudeLeft } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -133,7 +134,7 @@ export function CardSteps({ group, roles, busy, step, seen }: Props) {
   const claude = useClaudeLeft(edit ? { documentId: edit.id } : game ? { game } : null);
   const isWriting = claude === 'working';
   /** Its comparison has nothing left to show, so it goes back to the board. */
-  const leave = () => void (window.location.hash = '/changes');
+  const leave = () => leaveTo('/changes');
   const approve = () => moves.approve(seen);
 
   const main =

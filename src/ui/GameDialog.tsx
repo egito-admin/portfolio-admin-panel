@@ -23,7 +23,7 @@ export function GameDialog({ slug, onClose, onEdit }: { slug: string; onClose: (
   const title = titleLines(pageTitle(ws.textOf(pagePath(slug))) ?? slug).join(' ');
 
   // The dialog is open while it's on the page: every way out calls onClose, which takes it
-  // off. Esc is its cancel event, stopped so the browser doesn't close it on its own.
+  // off. Escape and a phone's back button are the browser's own close event.
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
@@ -33,10 +33,7 @@ export function GameDialog({ slug, onClose, onEdit }: { slug: string; onClose: (
       ref={dialog}
       className="game-dialog"
       aria-label={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+      onClose={onClose}
       // A click on the dialog itself, outside its card, closes it, as on the site.
       onClick={(event) => event.target === dialog.current && onClose()}
     >

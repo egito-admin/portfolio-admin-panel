@@ -39,7 +39,7 @@ function CompanyWords({ company, isNew, onChange, onRemove }: { company: Company
           <span>Name</span>
           <input value={text} maxLength={80} onChange={(event) => setText(event.target.value)} onBlur={rename} onKeyDown={keys(rename, (event) => {
             if (text === name) return;
-            event.stopPropagation();
+            event.preventDefault();
             setText(name);
           })} />
         </label>
@@ -110,7 +110,7 @@ function AddCompany({ companies, onAdd }: { companies: Company[]; onAdd: (name: 
       )}
       <input aria-label="Another company" placeholder="Type another company and press Enter" enterKeyHint="done" maxLength={80} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={keys(add, (event) => {
         if (!text) return;
-        event.stopPropagation();
+        event.preventDefault();
         setText('');
       })} />
     </div>

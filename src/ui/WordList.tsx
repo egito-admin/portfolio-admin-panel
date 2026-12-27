@@ -31,7 +31,7 @@ function Word({ word, onChange }: { word: string; onChange: (change: WordsChange
           onChange={(event) => setText(event.target.value)}
           onBlur={finish}
           onKeyDown={keys(finish, (event) => {
-            event.stopPropagation();
+            event.preventDefault();
             setText(null);
           })}
         />
@@ -90,7 +90,7 @@ export function WordList({ label, placeholder = 'Type a word or phrase and press
         }}
         onKeyDown={keys(add, (event) => {
           if (!text) return;
-          event.stopPropagation();
+          event.preventDefault();
           setText('');
         })}
       />

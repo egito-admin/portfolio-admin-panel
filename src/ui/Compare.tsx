@@ -33,6 +33,7 @@ import { canReview, columnOf, sendBackOf } from '../content/review.ts';
 import { logoPath, readTags, tagChanges, withTags, type Tag, type TagChange, type Tags } from '../content/tags.ts';
 import type { Change } from '../api.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
+import { backTo } from './back.ts';
 import { ClaudeAnswers } from './ClaudeAnswer.tsx';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, useListed, type ListedChange } from './ChangeList.tsx';
@@ -145,7 +146,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
   return (
     <Comparison>
       <header className="compare-bar">
-        <a className="compare-back" href="#/changes" aria-label="Back to the board">
+        <a className="compare-back" {...backTo('/changes')} aria-label="Back to the board">
           ←
         </a>
         <Label kind={kind} title={group.label} />
@@ -192,7 +193,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
       <div className="compare-body" ref={body}>
         <ChangeList />
         {code && (slug || settings) && (
-          <CodeDrawer>
+          <CodeDrawer onClose={() => setCode(false)}>
             {group.changes.map((change) => (
               <section key={change.path} data-file={change.path}>
                 <h3>
@@ -204,7 +205,7 @@ export function ComparePage({ id, file }: { id: string; file: string | null }) {
           </CodeDrawer>
         )}
         {cvChange ? (
-          <CvCard change={cvChange} code={code} labels={BOARD_SIDES} />
+          <CvCard change={cvChange} code={code} onCloseCode={() => setCode(false)} labels={BOARD_SIDES} />
         ) : (
           <div className="compare-main">
             {slug ? (

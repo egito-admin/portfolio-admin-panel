@@ -42,7 +42,7 @@ async function loadSides({ path, cv: made }: Change, labels: [string, string]): 
   };
 }
 
-export function CvCard({ change, code, labels }: { change: Change; code: boolean; labels: [string, string] }) {
+export function CvCard({ change, code, onCloseCode, labels }: { change: Change; code: boolean; onCloseCode: () => void; labels: [string, string] }) {
   const { branch, urlOf } = useWorkspace();
   const [sides, setSides] = useState<Sides | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export function CvCard({ change, code, labels }: { change: Change; code: boolean
   return (
     <>
       {code && (
-        <CodeDrawer>
+        <CodeDrawer onClose={onCloseCode}>
           <CvTextDiff left={left} right={right} labels={labels} />
         </CodeDrawer>
       )}

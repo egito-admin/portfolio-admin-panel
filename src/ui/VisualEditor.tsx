@@ -605,7 +605,8 @@ function VisualToolbar({ editor, slug, narrow, plain, onSection, onFind, onComme
         >
           {STYLES.map((style) => (
             <option key={style.id} value={style.id}>
-              {style.label} ({style.keys})
+              {/* A phone has no keys for it. */}
+              {narrow ? style.label : `${style.label} (${style.keys})`}
             </option>
           ))}
         </select>

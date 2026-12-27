@@ -16,6 +16,7 @@ import { readEdits, type ReadEdits } from '../cv/edits.ts';
 import { isImage, isText } from '../cv/files.ts';
 import { hasPage, nounOf } from '../cv/library.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { backTo } from './back.ts';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
 import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, useListed } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
@@ -145,7 +146,7 @@ export function CvEditPage({ id, file }: { id: string; file: string | null }) {
   return (
     <Comparison>
       <header className="compare-bar">
-        <a className="compare-back" href="#/changes" aria-label="Back to the board">
+        <a className="compare-back" {...backTo('/changes')} aria-label="Back to the board">
           ←
         </a>
         <Label kind="edit" title={group!.label} what={group!.what} />
@@ -181,7 +182,7 @@ export function CvEditPage({ id, file }: { id: string; file: string | null }) {
       <ClaudeAnswers subject={{ documentId: id }} />
       <div className="compare-body" ref={body}>
         <ChangeList />
-        {code && isDrawn && <CodeDrawer>{diff}</CodeDrawer>}
+        {code && isDrawn && <CodeDrawer onClose={() => setCode(false)}>{diff}</CodeDrawer>}
         <div className="compare-main">
           {failure ? (
             <p className="error">{failure}</p>

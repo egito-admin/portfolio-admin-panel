@@ -319,6 +319,9 @@ pasting it somewhere else.
 - On a phone, the text and the preview are tabs. The text never opens anything by itself
   there, and pictures and sections are changed by tapping them in the preview, which opens
   their settings along the bottom of the screen.
+- A phone's back button closes one thing at a time: the keyboard, then what's open over the
+  page, then the page (`src/ui/useCloseRequest.ts`, `src/ui/useKeyboard.ts`). The panel's own
+  back arrows go back too, so they don't add a page to go through again (`src/ui/back.ts`).
 - Everyone with a role can comment on the text, a picture or the whole post, like on a CV. The
   comments go by game, so they stay after a commit. A comment keeps its words and some of the
   text around them, which finds it again in both views and after edits

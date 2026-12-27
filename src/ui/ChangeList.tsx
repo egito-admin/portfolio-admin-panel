@@ -6,6 +6,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Segment } from '../content/diff.ts';
+import { useCloseRequest } from './useCloseRequest.ts';
 import { useNarrow } from './useNarrow.ts';
 
 export interface ListedChange {
@@ -69,8 +70,9 @@ export function useListed(changes: ListedChange[]) {
   useEffect(() => () => report?.drop(id), [report, id]);
 }
 
-/** The code beside a drawn page. The page already lists the same changes, so this doesn't. */
-export function CodeDrawer({ children }: { children: ReactNode }) {
+/** The code beside a drawn page, or over it on a phone. The page already lists the same changes, so this doesn't. */
+export function CodeDrawer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  useCloseRequest(onClose, useNarrow());
   return (
     <ReportContext value={null}>
       <aside className="compare-code" aria-label="Code">
@@ -100,6 +102,7 @@ const whatOf = ({ what, before, after }: ListedChange) => what ?? (before?.lengt
 export function ChangeList() {
   const { changes, isOpen, setOpen } = useContext(ListContext)!;
   const narrow = useNarrow();
+  useCloseRequest(() => setOpen(false), narrow && isOpen);
   const [picked, setPicked] = useState<number | null>(null);
   if (!isOpen) return null;
 

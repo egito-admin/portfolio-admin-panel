@@ -12,6 +12,7 @@ import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
 import { useNews } from '../news.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { backTo } from './back.ts';
 import { ChangeList, ChangeListButton, CodeDrawer, Comparison } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
 import { GameCompare, isSettingsView, LIVE_SIDES, needsDiff, SettingsCompare, useFileFocus } from './Compare.tsx';
@@ -94,7 +95,7 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
   return (
     <Comparison>
       <header className="compare-bar">
-        <a className="compare-back" href="#/changes" aria-label="Back to the board">
+        <a className="compare-back" {...backTo('/changes')} aria-label="Back to the board">
           ←
         </a>
         {card && <Label kind={kind} title={card.label} />}
@@ -123,7 +124,7 @@ export function LiveComparePage({ id, file }: { id: string; file: string | null 
       <div className="compare-body" ref={body}>
         <ChangeList />
         {code && drawn && version && (
-          <CodeDrawer>
+          <CodeDrawer onClose={() => setCode(false)}>
             <DiffLegend labels={LIVE_SIDES} />
             <FileDiffs files={version.files} version={version} labels={LIVE_SIDES} commitUrl={GITHUB} />
           </CodeDrawer>

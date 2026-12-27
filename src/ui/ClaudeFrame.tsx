@@ -4,6 +4,7 @@ import { useClaudeApp } from '../claude.ts';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { onComputer } from './ClaudeSend.tsx';
 import { Menu, pointOf, type Point } from './Menu.tsx';
+import { useCloseRequest } from './useCloseRequest.ts';
 import { useFloating } from './useFloating.tsx';
 import { useNarrow } from './useNarrow.ts';
 
@@ -30,6 +31,7 @@ interface Props {
 export function ClaudeFrame({ id, title, label, closeTitle = 'Close', isShort, onClose, children, popups, isOver, drop }: Props) {
   const narrow = useNarrow();
   const [folded, setFolded] = useState(false);
+  useCloseRequest(onClose, narrow && !folded);
   const floating = useFloating({ key: id, initial: { side: 'right', x: 16, end: 'bottom', y: 16, width: 368, height: null }, least: { width: 352, height: 220 }, isShort: folded || isShort });
   const other = floating.place.side === 'right' ? 'left' : 'right';
   return (
@@ -38,8 +40,8 @@ export function ClaudeFrame({ id, title, label, closeTitle = 'Close', isShort, o
       style={narrow ? undefined : floating.style}
       className={`claude-box${narrow ? ' sheet' : floating.isInCorner ? ` at-${floating.place.side}` : ''}${folded ? ' folded' : ''}${isOver ? ' over' : ''}`}
       aria-label={label}
-      // Keys pressed in what opens from it come through here too, and are for that.
-      onKeyDown={(event) => event.key === 'Escape' && event.currentTarget.contains(event.target as Node) && onClose()}
+      // On a computer it stays open beside the text, so only an Escape pressed in it is for it. Keys pressed in what opens from it come through here too, and are for that.
+      onKeyDown={(event) => !narrow && event.key === 'Escape' && event.currentTarget.contains(event.target as Node) && onClose()}
       {...drop}
     >
       <header {...(narrow ? {} : floating.header)}>

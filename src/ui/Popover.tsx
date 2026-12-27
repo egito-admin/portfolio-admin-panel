@@ -3,12 +3,13 @@
  * moves the text being written. On a phone it's a sheet along the bottom of the screen
  * instead, since there's no room beside anything.
  *
- * It closes with Escape, its close button, a press anywhere outside it, or another click on
+ * It closes with Escape or a phone's back button, its close button, a press anywhere outside it, or another click on
  * what opened it (outside.ts).
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useCloseOutside } from './outside.ts';
+import { useCloseRequest } from './useCloseRequest.ts';
 
 interface Props {
   title: string;
@@ -55,11 +56,7 @@ export function Popover({ title, anchor, sheet = false, onClose, children }: Pro
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useCloseRequest(onClose);
   useCloseOutside(panel, onClose);
 
   const floating = !sheet && anchor;

@@ -256,7 +256,7 @@ function OfSetting({ edits, action, about }: Props & { action: Action }) {
       <div className="compare-body">
         <ChangeList />
         {code && (
-          <CodeDrawer>
+          <CodeDrawer onClose={() => setCode(false)}>
             <DiffLegend labels={LABELS} />
             <TextDiff before={before} after={now} isNew={false} />
           </CodeDrawer>
@@ -307,7 +307,7 @@ function OfGame({ edits, slug, about }: Props & { slug: string }) {
       <div className="compare-body">
         <ChangeList />
         {code && (
-          <CodeDrawer>
+          <CodeDrawer onClose={() => setCode(false)}>
             <DiffLegend labels={LABELS} />
             <TextDiff before={before} after={now} isNew={false} />
           </CodeDrawer>

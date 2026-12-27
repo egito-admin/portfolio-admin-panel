@@ -12,6 +12,7 @@ import type { CvDocument } from '../cv/api.ts';
 import { listOf, matches, nounOf } from '../cv/library.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useStored } from './useStored.ts';
+import { leaveTo } from './back.ts';
 import { CommentCount } from './CommentCount.tsx';
 import { CategoryIcon } from './CvList.tsx';
 import { useHistory } from './History.tsx';
@@ -27,7 +28,8 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
   const { picked } = useSidebar('cvs');
   const history = useHistory();
   const open = (cv: CvDocument) => {
-    window.location.hash = `/cvs/${cv.id}`;
+    // In place of the open one, so going back still leaves the editor.
+    window.location.replace(`#/cvs/${cv.id}`);
     picked();
   };
   // The history drawer follows the CV that's open, so another one's activity opens that CV too.
@@ -37,7 +39,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
     seeActivity: (cv) => (open(cv), history.showCv(cv.id)),
     onGone: (cv) => {
       // There's nothing left to show on this page.
-      if (cv.id === id || cv.id === other) window.location.hash = '/cvs';
+      if (cv.id === id || cv.id === other) leaveTo('/cvs');
     },
   });
   const [search, setSearch] = useState('');

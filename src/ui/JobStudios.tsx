@@ -8,10 +8,12 @@ import { isQuiet, isSearching, type Quiet, type Times } from '../jobs/times.ts';
 import { Choices } from './Choices.tsx';
 import { TimesForm, type Runs } from './JobTimes.tsx';
 import { KindIcon } from './KindIcon.tsx';
+import { ListTools, sortGroup } from './ListTools.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
 import { Modal } from './Modal.tsx';
 import { BarActions } from './TopBar.tsx';
+import { useNarrow } from './useNarrow.ts';
 
 type SortBy = 'name' | 'kind' | 'system' | 'read';
 type Change = (id: string, part: Partial<Pick<Board, 'field' | 'is_on'>>) => void;
@@ -41,6 +43,7 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
   const [sort, setSort] = useState<Sort<SortBy>>({ by: 'name', down: false });
   const [adding, setAdding] = useState(false);
   const [timing, setTiming] = useState(false);
+  const isPhone = useNarrow();
   const isBusy = !!times && isSearching(times);
   const found = boards.filter(({ name }) => name.toLowerCase().includes(text.trim().toLowerCase()));
   const valueOf: Record<SortBy, (board: Board) => string | null> = { name: ({ name }) => name, kind: ({ field }) => KINDS[field], system: systemLabel, read: ({ read_at }) => read_at };
@@ -55,6 +58,9 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
         </>
       ) },
   ];
+  const headings = [{ label: 'Studio', sort: 'name' as const }, ...columns];
+  const canSearch = isOn && !isBusy && boards.some(({ is_on }) => is_on);
+  const shows = (Object.keys(SHOWN) as Shown[]).map((id) => ({ id, label: id, count: found.filter(SHOWN[id]).length, isAside: id === 'Not answering' || id === 'Paused' }));
   const itemsOf = (board: Board) => (): MenuItem[] => [
     { label: 'See its jobs ↗', run: () => void window.open(careersPage(board), '_blank', 'noopener') },
     null,
@@ -71,24 +77,36 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
           Add a studio
         </button>
       </BarActions>
-      <div className="list-tools">
-        <input type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Search studios" aria-label="Search studios" />
-        {times && (
-          <span className="list-asides">
-            <button type="button" disabled={!isOn || isBusy || !boards.some(({ is_on }) => is_on)} onClick={onSearch}>
-              {isBusy ? 'Searching…' : 'Search now'}
-            </button>
-            <button type="button" onClick={() => setTiming(true)}>
-              Times
-            </button>
-          </span>
-        )}
-      </div>
-      <Choices label="Which studios to show" chosen={shown} onChoose={setShown} options={(Object.keys(SHOWN) as Shown[]).map((id) => ({ id, label: id, count: found.filter(SHOWN[id]).length, isAside: id === 'Not answering' || id === 'Paused' }))} />
+      {isPhone ? (
+        <ListTools
+          label="Search studios"
+          text={text}
+          onText={setText}
+          groups={[{ label: 'Show', options: shows, chosen: shown, usual: 'All', onChoose: (id: Shown) => setShown(id) }, sortGroup(headings, sort, setSort)]}
+          more={times && [...(canSearch ? [{ label: 'Search now', run: onSearch }] : []), { label: 'Times', run: () => setTiming(true) }]}
+        />
+      ) : (
+        <>
+          <div className="list-tools">
+            <input type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Search studios" aria-label="Search studios" />
+            {times && (
+              <span className="list-asides">
+                <button type="button" disabled={!canSearch} onClick={onSearch}>
+                  {isBusy ? 'Searching…' : 'Search now'}
+                </button>
+                <button type="button" onClick={() => setTiming(true)}>
+                  Times
+                </button>
+              </span>
+            )}
+          </div>
+          <Choices label="Which studios to show" chosen={shown} onChoose={setShown} options={shows} />
+        </>
+      )}
       {list.length === 0 ? (
         <p className="empty">{boards.length ? 'No studio here.' : 'No studios yet.'}</p>
       ) : (
-        <ListTable headings={[{ label: 'Studio', sort: 'name' }, ...columns]} sort={sort} onSort={setSort}>
+        <ListTable headings={headings} sort={sort} onSort={setSort} isSortedElsewhere={isPhone}>
           {list.map((board) => (
             <ListRow
               key={board.id}

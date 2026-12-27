@@ -17,6 +17,8 @@ export interface Heading<By extends string> {
   /** Whether the first click puts the newest on top. */
   isNewestFirst?: boolean;
 }
+/** What it sorts by after someone picks one of the headings. */
+export const sortTo = <By extends string>(headings: Heading<By>[], by: By): Sort<By> => ({ by, down: !!headings.find(({ sort }) => sort === by)?.isNewestFirst });
 export interface Column<Item, By extends string> extends Heading<By> {
   show: (item: Item) => ReactNode;
 }
@@ -55,7 +57,7 @@ export function ListTable<By extends string>({ headings, sort, onSort, pick, isS
       {!isSortedElsewhere && (
         <label className="list-sort">
           Sort by
-          <select value={sort.by} onChange={(event) => onSort({ by: event.target.value as By, down: !!sortable.find((heading) => heading.sort === event.target.value)?.isNewestFirst })}>
+          <select value={sort.by} onChange={(event) => onSort(sortTo(headings, event.target.value as By))}>
             {sortable.map((heading) => (
               <option key={heading.sort} value={heading.sort}>
                 {heading.label}

@@ -126,7 +126,8 @@ the ones of Documents, and the other filters are in `src/jobs/filters.ts`. Rejec
 can come back.
 
 The lists here and in Documents are the same table (`src/ui/ListTable.tsx`), which sorts by any column and
-turns into cards on a phone.
+turns into cards on a phone. There, what's over a list is the search, one button with the filters and the
+order, and a `⋯` menu with the rest (`src/ui/ListTools.tsx`). Each filter that's on shows as a bubble.
 
 A job is an application from when its drafts are ready, and moves to the Applications view
 (`src/ui/JobTracker.tsx`): what to do next on top, then all of them as a list or a board. The stages are in

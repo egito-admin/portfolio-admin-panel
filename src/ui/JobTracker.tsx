@@ -6,10 +6,8 @@
 import { useCallback, useEffect, useState, type DragEvent, type MouseEvent } from 'react';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
-import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
 import { faList } from '@fortawesome/free-solid-svg-icons/faList';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
-import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons/faTableColumns';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { useAuth } from '../auth.tsx';
@@ -29,7 +27,6 @@ import { useWho } from '../useWho.ts';
 import { Choices } from './Choices.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
-import { CvFilter, FilterBubbles } from './CvFilter.tsx';
 import { CategoryIcon } from './CvList.tsx';
 import { DraftJobs } from './DraftJobs.tsx';
 import { AddApplication } from './JobAdd.tsx';
@@ -39,12 +36,14 @@ import { Reject, When } from './JobPiles.tsx';
 import { JobWindow } from './JobWindow.tsx';
 import { KindIcon } from './KindIcon.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
+import { ListTools, sortGroup } from './ListTools.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
 import { Person } from './Person.tsx';
 import { Company } from './Place.tsx';
 import { Icon } from './Sidebar.tsx';
 import { lookOf, StagePill } from './Stage.tsx';
 import { useToast } from './Toast.tsx';
+import { BarActions } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { useStored } from './useStored.ts';
 import { WriteWithClaude } from './WriteWithClaude.tsx';
@@ -55,7 +54,6 @@ const PAGE = 100;
 const WAITS = [7, 14, 21];
 const LATER: [number, string][] = [[1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week']];
 const VIEWS = [['list', 'List', faList], ['board', 'Board', faTableColumns]] as const;
-const SORTS: [SortBy, string][] = [['sent', 'Sent'], ['next', 'Next step'], ['stage', 'Stage'], ['title', 'Job'], ['company', 'Company']];
 const EMPTY = 'No applications yet. "I applied" on a job puts it here, and so does drafting one with Claude.';
 
 /** Saves something, says so, and reads the list again. It's false when it didn't work, which shows by itself. */
@@ -75,7 +73,7 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
   const [shown, setShown] = useState(PAGE);
   const [isAllNext, setIsAllNext] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'add' | 'import' | 'filter' | null>(null);
+  const [asking, setAsking] = useState<'add' | 'import' | null>(null);
   const [rejecting, setRejecting] = useState<Job | null>(null);
   const [drafting, setDrafting] = useState<ShownJob | null>(null);
   const [writing, setWriting] = useState<{ job: Job; to: Contact | null } | null>(null);
@@ -207,6 +205,7 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
     { label: 'Next step', sort: 'next', show: step },
     { label: 'Who', show: faces },
   ];
+  const headings = [{ label: 'Job', sort: 'title' as const }, ...columns];
   const badges = (job: ShownJob) => [
     ...(job.waiting ? [<span key="waiting" className="badge info">Waiting in Changes</span>] : []),
     ...(asks.has(job.id) ? [<span key="claude" className={`badge ${ASK[asks.get(job.id)!.state].look}`}>{ASK[asks.get(job.id)!.state].label}</span>] : []),
@@ -220,6 +219,10 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
 
   const inGroup = isPay ? [] : orderBy(found.filter((job) => isIn(job, group)), sort.down, valueOf[sort.by]);
   const open = jobs.find(({ id }) => id === opened);
+  const settings: MenuItem[] = [
+    ...(isOwner ? [{ label: 'Import the spreadsheet', run: () => setAsking('import') }, null] : []),
+    ...[...new Set([...WAITS, followUpDays])].sort((a, b) => a - b).map((days) => ({ label: `Follow up after ${days} days`, isOn: days === followUpDays, run: () => void act(() => setFollowUpDays(days), { words: `Follow-ups are due ${days} days after sending`, undo: () => setFollowUpDays(followUpDays) }) })),
+  ];
   const most = isPhone ? 2 : 4;
   return (
     <>
@@ -282,14 +285,29 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
           )}
         </section>
       )}
-      <div className={`list-tools${isPhone ? ' is-short' : ''}`}>
-        <input type="search" value={text} onChange={(event) => (setText(event.target.value), setShown(PAGE))} placeholder={isPhone ? 'Search' : 'Search titles, companies and places'} aria-label="Search applications" />
-        {isPhone ? (
-          <button type="button" className={group === 'open' ? '' : 'on'} aria-haspopup="dialog" aria-label="Filter and sort" onClick={() => setAsking('filter')}>
-            <Icon of={faSliders} />
-          </button>
-        ) : (
-          <>
+      {isPhone ? (
+        <>
+          <BarActions>
+            <button type="button" className="primary" onClick={() => setAsking('add')}>
+              Add one
+            </button>
+          </BarActions>
+          <ListTools
+            label="Search applications"
+            text={text}
+            onText={(text) => (setText(text), setShown(PAGE))}
+            groups={[
+              { label: 'Show', options: [...allGroups, ...pay], chosen: group, usual: 'open', onChoose: (id: Shown) => (setGroup(id), setShown(PAGE), id !== 'open' && id !== 'pay' && setView('list')) },
+              ...(isPay ? [] : [{ label: 'Show as', options: VIEWS.map(([id, label, icon]) => ({ id, label, icon: <Icon of={icon} /> })), chosen: view, onChoose: show }]),
+              ...(view === 'list' && !isPay ? [sortGroup(headings, sort, setSort)] : []),
+            ]}
+            more={settings}
+          />
+        </>
+      ) : (
+        <>
+          <div className="list-tools">
+            <input type="search" value={text} onChange={(event) => (setText(event.target.value), setShown(PAGE))} placeholder="Search titles, companies and places" aria-label="Search applications" />
             <span className="mode-switch tracker-view" role="group" aria-label="How to show them">
               {VIEWS.map(([id, label, icon]) => (
                 <button key={id} type="button" className={view === id ? 'on' : ''} aria-pressed={view === id} onClick={() => show(id)}>
@@ -302,36 +320,12 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
               <Icon of={faPlus} />
               Add one
             </button>
-          </>
-        )}
-        <button
-          type="button"
-          className={isPhone ? '' : 'icon-button'}
-          aria-haspopup="menu"
-          aria-label="More about the applications"
-          title="More"
-          onClick={menuOf('More about the applications', () => [
-            ...(isPhone ? [{ label: 'Add one', icon: faPlus, run: () => setAsking('add') }, null, ...VIEWS.map(([id, label]) => ({ label, isOn: view === id, run: () => show(id) })), null] : []),
-            ...(isOwner ? [{ label: 'Import the spreadsheet', run: () => setAsking('import') }, null] : []),
-            ...[...new Set([...WAITS, followUpDays])].sort((a, b) => a - b).map((days) => ({ label: `Follow up after ${days} days`, isOn: days === followUpDays, run: () => void act(() => setFollowUpDays(days), { words: `Follow-ups are due ${days} days after sending`, undo: () => setFollowUpDays(followUpDays) }) })),
-          ])}
-        >
-          {isPhone ? <Icon of={faEllipsis} /> : '⋯'}
-        </button>
-      </div>
-      {isPhone ? (
-        <FilterBubbles bubbles={group === 'open' ? [] : [{ name: `${allGroups.find(({ id }) => id === group)?.label ?? toPay}`, onRemove: () => setGroup('open') }]} />
-      ) : (
-        <Choices<Shown> label="Which applications to show" chosen={chosen} onChoose={(id) => (setGroup(id === 'pay' && isPay ? 'open' : id), setShown(PAGE))} options={view === 'board' && !isPay ? pay : [...allGroups, ...pay]} />
-      )}
-      {asking === 'filter' && (
-        <CvFilter
-          groups={[
-            { label: 'Show', options: [...allGroups, ...pay], chosen, onChoose: (id) => (setGroup(id as Shown), setShown(PAGE), id !== 'pay' && setView('list')) },
-            ...(view === 'list' && !isPay ? [{ label: 'Sort by', options: SORTS.map(([id, label]) => ({ id, label })), chosen: sort.by, onChoose: (id: string) => setSort({ by: id as SortBy, down: id === 'sent' }) }] : []),
-          ]}
-          onClose={() => setAsking(null)}
-        />
+            <button type="button" className="icon-button" aria-haspopup="menu" aria-label="More about the applications" title="More" onClick={menuOf('More about the applications', () => settings)}>
+              ⋯
+            </button>
+          </div>
+          <Choices<Shown> label="Which applications to show" chosen={chosen} onChoose={(id) => (setGroup(id === 'pay' && isPay ? 'open' : id), setShown(PAGE))} options={view === 'board' && !isPay ? pay : [...allGroups, ...pay]} />
+        </>
       )}
       {(error ?? failure) && <p className="error">{error ?? failure}</p>}
       {!all ? (
@@ -346,7 +340,7 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
         <p className="empty">Nothing here{wanted && ' matches'}.</p>
       ) : (
         <>
-          <ListTable headings={[{ label: 'Job', sort: 'title' }, ...columns]} sort={sort} onSort={setSort} isSortedElsewhere={isPhone}>
+          <ListTable headings={headings} sort={sort} onSort={setSort} isSortedElsewhere={isPhone}>
             {inGroup.slice(0, shown).map((job) => (
               <ListRow key={job.id} icon={job.category ? <CategoryIcon category={categories.find(({ name }) => name === job.category)} /> : <KindIcon kind={job.field} />} name={name(job)} badges={badges(job)} menuFor={`${job.title} at ${job.company}`} onMenu={openRow(job)}>
                 <Cells item={job} columns={columns} />

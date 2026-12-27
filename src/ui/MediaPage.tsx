@@ -27,10 +27,12 @@ import type { SiteFile, SiteIcon } from '../content/schema.ts';
 import { SITE_FOLDERS, siteFolder } from '../content/storage.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { ListTools } from './ListTools.tsx';
 import { StorageTab } from './StorageTab.tsx';
 import { useFolderTitle } from './useFolderTitle.ts';
 import { useMediaUpload } from './useMediaUpload.ts';
 import { useMediaUrl } from './useMediaUrl.ts';
+import { useNarrow } from './useNarrow.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
 
 const TABS = ['Posts', 'Shared', 'Site', 'Icons', 'Unused', 'Heavy', 'Storage'] as const;
@@ -45,6 +47,7 @@ export function MediaPage({ start }: { start: Tab }) {
   const [tab, setTab] = useState<Tab>(start);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const isPhone = useNarrow();
   const uploadSizes = useUploadSizes();
   const library = useMemo(() => (ws.content ? mediaLibrary(ws.content, ws.changes, uploadSizes) : []), [ws.content, ws.changes, uploadSizes]);
   const site = ws.schema?.media ?? [];
@@ -72,6 +75,8 @@ export function MediaPage({ start }: { start: Tab }) {
     Unused: found.files.filter(isUnused).length + siteUnused.length,
     Heavy: heavy.length + siteHeavy.length,
   };
+
+  const tabs = TABS.filter((name) => name !== 'Storage' || atLeast(role, 'admin')).map((id) => ({ id, label: id, count: id === 'Storage' ? undefined : count[id] }));
 
   const order = ws.order();
   const place = (folder: string) => (order.includes(folder) ? order.indexOf(folder) : order.length);
@@ -109,17 +114,21 @@ export function MediaPage({ start }: { start: Tab }) {
         <h1>Media</h1>
         <p>Every picture, clip and icon on the site, and what uses each one. Upload to a game or to Shared, then pick the file with "+ Picture or clip" in a write-up.</p>
       </div>
-      <div className="media-bar">
-        <div className="media-filter" role="group" aria-label="Which files to show">
-          {TABS.filter((name) => name !== 'Storage' || atLeast(role, 'admin')).map((name) => (
-            <button key={name} type="button" className={tab === name ? 'on' : ''} aria-pressed={tab === name} onClick={() => setTab(name)}>
-              {name}
-              {name !== 'Storage' && ` (${count[name]})`}
-            </button>
-          ))}
+      {isPhone ? (
+        <ListTools label="Search the media" text={search} onText={setSearch} groups={[{ label: 'Show', options: tabs, chosen: tab, usual: 'Posts', onChoose: (id: Tab) => setTab(id) }]} />
+      ) : (
+        <div className="media-bar">
+          <div className="media-filter" role="group" aria-label="Which files to show">
+            {tabs.map(({ id, count }) => (
+              <button key={id} type="button" className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setTab(id)}>
+                {id}
+                {count !== undefined && ` (${count})`}
+              </button>
+            ))}
+          </div>
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name or use" aria-label="Search the media" />
         </div>
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name or use" aria-label="Search the media" />
-      </div>
+      )}
       {error && <p className="error">{error}</p>}
 
       {tab === 'Posts' &&

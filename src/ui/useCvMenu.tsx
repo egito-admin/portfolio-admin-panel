@@ -138,16 +138,19 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
       trashed ? { label: 'Delete forever', danger: true, run: () => remove(cv) } : status('Move to the trash', 'trashed', true),
     ];
   };
+  const changesTo = (folder: Folder): MenuItem[] => [
+    { label: 'Rename folder', run: () => setForm({ folder, only: 'name', parentId: folder.parentId }) },
+    { label: 'Move folder', run: () => setForm({ folder, only: 'folder', parentId: folder.parentId }) },
+    null,
+    { label: 'Delete folder', danger: true, run: () => removeFolder(folder) },
+  ];
   const itemsForFolder = (folder: Folder): MenuItem[] => [
     ...(openFolder ? [{ label: 'Open', run: () => openFolder(folder.id) }, null] : []),
     ...(canMake('cv') ? [{ label: 'New CV here', run: () => newOne('cv', folder.id) }] : []),
     { label: 'New cover letter here', run: () => newOne('letter', folder.id) },
     ...(openFolder ? [{ label: 'New folder inside', run: () => newFolder(folder.id) }] : []),
     null,
-    { label: 'Rename folder', run: () => setForm({ folder, only: 'name', parentId: folder.parentId }) },
-    { label: 'Move', run: () => setForm({ folder, only: 'folder', parentId: folder.parentId }) },
-    null,
-    { label: 'Delete folder', danger: true, run: () => removeFolder(folder) },
+    ...changesTo(folder),
   ];
 
   /** The menu for the empty space around a list. What has a menu of its own, or the browser's, keeps it. */
@@ -178,6 +181,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     menuOf: (cv: CvDocument) => menuFor(cv.name, () => itemsFor(cv)),
     menuOfFolder: (folder: Folder) => menuFor(folder.name, () => itemsForFolder(folder)),
     menuOfSpace,
+    changesTo,
     messages: (
       <>
         {failure && <p className="error">{failure}</p>}

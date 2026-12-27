@@ -4,19 +4,23 @@
  * Owner and Admins get here. A CV opens in its editor (CvEditor.tsx).
  */
 import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
 import { changeCv, createCv, loadFiles, loadVersions, openText, pinVersions, readObject, saveFolder, type Category, type CvDocument, type Folder, type Purpose } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
-import { categoryOfFile, isIn, libraryFiles, listOf, matches, nameOfFile, pathName, pathOf, type List, type Place, type Sort } from '../cv/library.ts';
+import { categoryOfFile, isIn, libraryFiles, listOf, matches, nameOfFile, pathName, pathOf, type List, type Place, type Sort, type SortBy } from '../cv/library.ts';
 import { merge } from '../cv/live.ts';
 import { isLayoutText, readStamp, saysLetter } from '../cv/source.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useStored } from './useStored.ts';
 import { zip } from '../cv/zip.ts';
 import { CategoriesForm } from './CvCategories.tsx';
-import { CvList, CategoryIcon } from './CvList.tsx';
+import { CvList, CategoryIcon, sortBy, sortsOf } from './CvList.tsx';
 import { useHistory } from './History.tsx';
+import { ListTools } from './ListTools.tsx';
+import { Icon } from './Sidebar.tsx';
 import { BarActions } from './TopBar.tsx';
 import { useCvMenu } from './useCvMenu.tsx';
+import { useNarrow } from './useNarrow.ts';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
 
 const LISTS: Record<List, string> = { cv: 'CVs', letter: 'Cover letters', layout: 'Layouts' };
@@ -26,6 +30,9 @@ const ABOUT: Record<List, string> = {
   letter: 'Every cover letter: with a page that becomes a PDF, or as only text for an email or a form.',
   layout: "A layout is the look that CVs or cover letters share: their fonts, spacing and headings. Changing one changes everything that uses it, except what was already sent.",
 };
+
+/** The places that aren't a folder. */
+const PLACES: Record<string, string> = { none: 'No folder', archived: 'Archived', trashed: 'Trash' };
 
 /**
  * Puts a file's text in a CV that may have changed since the file was downloaded. Both stay:
@@ -52,6 +59,7 @@ export function CvsPage() {
   const [chosen, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useStored<Sort>('cv-library-sort', { by: 'edited', down: true });
   const [form, setForm] = useState<'words' | 'categories' | null>(null);
+  const narrow = useNarrow();
   // What's being dragged, and the folder it's over (null when that's outside of any).
   const [dragged, setDragged] = useState<{ cv: CvDocument } | { folder: Folder } | null>(null);
   const [over, setOver] = useState<string | null | undefined>();
@@ -160,10 +168,57 @@ export function CvsPage() {
     </button>
   );
   const path = pathOf(folders, openFolder?.id ?? null);
+  const countOfCategory = (id: string) => inKind.filter((cv) => isIn(cv, place, folders, true) && (cv.categoryId ?? 'none') === id).length;
+  const hasUncategorized = category === 'none' || inKind.some((cv) => cv.categoryId === null && cv.status !== 'trashed');
   const categoryChip = (id: string, label: string, icon: Category | undefined) => (
     <button key={id} type="button" className={`chip${category === id ? ' on' : ''}`} aria-pressed={category === id} onClick={() => setCategory(category === id ? null : id)}>
-      <CategoryIcon category={icon} /> {label} <small>{inKind.filter((cv) => isIn(cv, place, folders, true) && (cv.categoryId ?? 'none') === id).length}</small>
+      <CategoryIcon category={icon} /> {label} <small>{countOfCategory(id)}</small>
     </button>
+  );
+  const pickFiles = () => upload.current!.click();
+  const withFolder = !openFolder || looking;
+
+  const onPhone = narrow && (
+    <ListTools
+      label={`Search the ${LISTS[list]}`}
+      text={search}
+      onText={setSearch}
+      groups={[
+        {
+          label: inFolders ? 'Folder' : 'Show',
+          chosen: place,
+          usual: 'all',
+          onChoose: setPlace,
+          options: [
+            { id: 'all', label: 'All' },
+            ...(inFolders ? folders.map(({ id }) => ({ id, label: pathName(folders, id), icon: <Icon of={faFolder} /> })).sort((a, b) => a.label.localeCompare(b.label)) : []),
+            ...(inFolders && folders.length ? [{ id: 'none', label: 'No folder' }] : []),
+            { id: 'archived', label: 'Archived' },
+            { id: 'trashed', label: 'Trash' },
+          ].map((option) => ({ ...option, count: count(option.id) })),
+        },
+        ...(inFolders && (categories.length || hasUncategorized)
+          ? [
+              {
+                label: 'Category',
+                chosen: category,
+                usual: null,
+                onChoose: setCategory,
+                options: [...categories.map((item) => ({ id: item.id, label: item.name, icon: <CategoryIcon category={item} /> })), ...(hasUncategorized ? [{ id: 'none', label: 'No category' }] : [])].map((option) => ({ ...option, count: countOfCategory(option.id) })),
+              },
+            ]
+          : []),
+        ...(tags.length ? [{ label: 'Tag', chosen: tag, usual: null, onChoose: setTag, options: tags.map((id) => ({ id, label: id })) }] : []),
+        { label: 'Sort by', chosen: sort.by, onChoose: (id: SortBy) => setSort(sortBy(id)), options: sortsOf(list, withFolder) },
+      ]}
+      more={[
+        { label: 'Upload', run: pickFiles },
+        ...(documents.length ? [{ label: 'Download all', run: downloadAll }] : []),
+        ...(inFolders ? [{ label: openFolder ? 'New folder inside' : 'New folder', run: () => actions.newFolder(openFolder?.id ?? null) }, { label: 'Edit categories', run: () => setForm('categories') }] : []),
+        { label: 'Words to avoid', run: () => setForm('words') },
+        ...(openFolder ? [null, ...actions.changesTo(openFolder)] : []),
+      ]}
+    />
   );
 
   return (
@@ -188,86 +243,89 @@ export function CvsPage() {
         {error && <p className="error">{error}</p>}
         {actions.messages}
 
-        <div className="list-tools">
-          <input type="search" aria-label={`Search the ${LISTS[list]}`} placeholder={`Search names, ${inFolders ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
-          <button type="button" onClick={() => upload.current!.click()} title="Typst files (.typ), or a letter that's only text (.txt). New ones go in the folder and the category that are open.">
-            Upload
-          </button>
-          <input
-            ref={upload}
-            type="file"
-            accept=".typ,.txt"
-            multiple
-            hidden
-            onChange={(event) => {
-              const files = [...event.target.files!];
-              event.target.value = '';
-              // Layouts first, since what comes with them needs one.
-              Promise.all(files.map(async (file) => ({ file, layout: isLayoutText(readStamp(await file.text()).content) }))).then((read) => add(read.sort((a, b) => Number(b.layout) - Number(a.layout)).map(({ file }) => file)));
-            }}
-          />
-          <button type="button" disabled={!documents.length} onClick={downloadAll}>
-            Download all
-          </button>
-          <button type="button" onClick={() => setForm('words')} title="The names and words the panel looks for in games, settings and CVs">
-            Words to avoid
-          </button>
-        </div>
-
-        <div className="media-filter" role="group" aria-label={`Which ${LISTS[list]}`}>
-          {placeButton('all', 'All')}
-          {inFolders && (
-            <>
-              {inside(null).map((folder) => placeButton(folder.id, folder.name, path[0] === folder, { ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuOfFolder(folder) }))}
-              {folders.length > 0 && placeButton('none', 'No folder', undefined, { ...drop(null), className: dropLook(null) })}
-              <button type="button" className="ghost" onClick={() => actions.newFolder(openFolder?.id ?? null)}>
-                + New folder
+        <input
+          ref={upload}
+          type="file"
+          accept=".typ,.txt"
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = [...event.target.files!];
+            event.target.value = '';
+            // Layouts first, since what comes with them needs one.
+            Promise.all(files.map(async (file) => ({ file, layout: isLayoutText(readStamp(await file.text()).content) }))).then((read) => add(read.sort((a, b) => Number(b.layout) - Number(a.layout)).map(({ file }) => file)));
+          }}
+        />
+        {onPhone || (
+          <>
+            <div className="list-tools">
+              <input type="search" aria-label={`Search the ${LISTS[list]}`} placeholder={`Search names, ${inFolders ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
+              <button type="button" onClick={pickFiles} title="Typst files (.typ), or a letter that's only text (.txt). New ones go in the folder and the category that are open.">
+                Upload
               </button>
-            </>
-          )}
-          <span className="list-asides">
-            {placeButton('archived', 'Archived')}
-            {placeButton('trashed', 'Trash')}
-          </span>
-        </div>
-        {openFolder && (
-          <div className="cv-folder-bar">
-            <nav aria-label="Folder">
-              {path.map((folder) =>
-                folder === openFolder ? (
-                  <strong key={folder.id}>{folder.name}</strong>
-                ) : (
-                  <span key={folder.id}>
-                    <button type="button" {...drop(folder.id)} className={`ghost small${dropLook(folder.id)}`} onClick={() => setPlace(folder.id)}>
-                      {folder.name}
-                    </button>{' '}
-                    /{' '}
-                  </span>
-                ),
+              <button type="button" disabled={!documents.length} onClick={downloadAll}>
+                Download all
+              </button>
+              <button type="button" onClick={() => setForm('words')} title="The names and words the panel looks for in games, settings and CVs">
+                Words to avoid
+              </button>
+            </div>
+            <div className="media-filter" role="group" aria-label={`Which ${LISTS[list]}`}>
+              {placeButton('all', 'All')}
+              {inFolders && (
+                <>
+                  {inside(null).map((folder) => placeButton(folder.id, folder.name, path[0] === folder, { ...drag({ folder }), ...drop(folder.id), className: dropLook(folder.id), onContextMenu: menuOfFolder(folder) }))}
+                  {folders.length > 0 && placeButton('none', 'No folder', undefined, { ...drop(null), className: dropLook(null) })}
+                  <button type="button" className="ghost" onClick={() => actions.newFolder(openFolder?.id ?? null)}>
+                    + New folder
+                  </button>
+                </>
               )}
-            </nav>
-            <button type="button" className="icon-button" aria-haspopup="menu" aria-label={`Actions for the folder ${openFolder.name}`} onClick={menuOfFolder(openFolder)}>
-              ⋯
-            </button>
-          </div>
-        )}
-        {inFolders && (
-          <div className="chips list-chips" role="group" aria-label="Categories">
-            {categories.map((item) => categoryChip(item.id, item.name, item))}
-            {(category === 'none' || inKind.some((cv) => cv.categoryId === null && cv.status !== 'trashed')) && categoryChip('none', 'No category', undefined)}
-            <button type="button" className="chip ghost" onClick={() => setForm('categories')}>
-              Edit categories
-            </button>
-          </div>
-        )}
-        {tags.length > 0 && (
-          <div className="chips list-chips" role="group" aria-label="Tags">
-            {tags.map((item) => (
-              <button key={item} type="button" className={`chip${tag === item ? ' on' : ''}`} aria-pressed={tag === item} onClick={() => setTag(tag === item ? null : item)}>
-                {item}
-              </button>
-            ))}
-          </div>
+              <span className="list-asides">
+                {placeButton('archived', 'Archived')}
+                {placeButton('trashed', 'Trash')}
+              </span>
+            </div>
+            {openFolder && (
+              <div className="cv-folder-bar">
+                <nav aria-label="Folder">
+                  {path.map((folder) =>
+                    folder === openFolder ? (
+                      <strong key={folder.id}>{folder.name}</strong>
+                    ) : (
+                      <span key={folder.id}>
+                        <button type="button" {...drop(folder.id)} className={`ghost small${dropLook(folder.id)}`} onClick={() => setPlace(folder.id)}>
+                          {folder.name}
+                        </button>{' '}
+                        /{' '}
+                      </span>
+                    ),
+                  )}
+                </nav>
+                <button type="button" className="icon-button" aria-haspopup="menu" aria-label={`Actions for the folder ${openFolder.name}`} onClick={menuOfFolder(openFolder)}>
+                  ⋯
+                </button>
+              </div>
+            )}
+            {inFolders && (
+              <div className="chips list-chips" role="group" aria-label="Categories">
+                {categories.map((item) => categoryChip(item.id, item.name, item))}
+                {hasUncategorized && categoryChip('none', 'No category', undefined)}
+                <button type="button" className="chip ghost" onClick={() => setForm('categories')}>
+                  Edit categories
+                </button>
+              </div>
+            )}
+            {tags.length > 0 && (
+              <div className="chips list-chips" role="group" aria-label="Tags">
+                {tags.map((item) => (
+                  <button key={item} type="button" className={`chip${tag === item ? ' on' : ''}`} aria-pressed={tag === item} onClick={() => setTag(tag === item ? null : item)}>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         {shown.length || foldersShown.length ? (
@@ -279,11 +337,12 @@ export function CvsPage() {
             noteCounts={noteCounts}
             folders={folders}
             categories={categories}
-            withFolder={!openFolder || looking}
+            withFolder={withFolder}
             nameOf={nameOf}
             countIn={count}
             sort={sort}
             onSort={setSort}
+            isSortedElsewhere={narrow}
             onOpenFolder={setPlace}
             rowOf={(cv) => ({
               ...(cv.kind === 'cv' && cv.status === 'active' && drag({ cv })),

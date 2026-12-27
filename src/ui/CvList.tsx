@@ -24,6 +24,12 @@ export const howMany = (count: number, purpose: Purpose = 'cv') => `${count} ${p
 
 type Row = ComponentProps<'tr'>;
 
+/** What each list sorts by, with its heading. */
+const SORTS: Record<SortBy, string> = { name: 'Name', category: 'Category', folder: 'Folder', layout: 'Layout', edited: 'Edited', created: 'Created' };
+export const sortsOf = (list: List, withFolder: boolean) => (Object.keys(SORTS) as SortBy[]).filter((by) => (list === 'layout' ? !['category', 'folder', 'layout'].includes(by) : by !== 'folder' || withFolder)).map((id) => ({ id, label: SORTS[id] }));
+/** A date starts with the newest, and a name with A. */
+export const sortBy = (by: SortBy): Sort => ({ by, down: by === 'edited' || by === 'created' });
+
 interface Props {
   list: List;
   shown: CvDocument[];
@@ -38,6 +44,7 @@ interface Props {
   countIn: (folder: string) => number;
   sort: Sort;
   onSort: (sort: Sort) => void;
+  isSortedElsewhere: boolean;
   onOpenFolder: (id: string) => void;
   /** What a row can do: open its menu, be dragged, and take what's dropped on it. */
   rowOf: (cv: CvDocument) => Row;
@@ -46,16 +53,16 @@ interface Props {
   menuOfFolder: (folder: Folder) => (event: MouseEvent) => void;
 }
 
-export function CvList({ list, shown, foldersShown, documents, folders, categories, noteCounts, withFolder, nameOf, countIn, sort, onSort, onOpenFolder, rowOf, rowOfFolder, menuOf, menuOfFolder }: Props) {
+export function CvList({ list, shown, foldersShown, documents, folders, categories, noteCounts, withFolder, nameOf, countIn, sort, onSort, isSortedElsewhere, onOpenFolder, rowOf, rowOfFolder, menuOf, menuOfFolder }: Props) {
   const { changes, cvEdits } = useWorkspace();
   const nameOfDocument = (id: string | null) => documents.find((other) => other.id === id)?.name;
   const categoryOf = (cv: CvDocument) => categories.find((category) => category.id === cv.categoryId);
   const columns: Column<CvDocument, SortBy>[] = [
     ...(list !== 'layout'
       ? [
-          { sort: 'category' as const, label: 'Category', show: (cv: CvDocument) => categoryOf(cv)?.name ?? <span className="none">None</span> },
-          ...(withFolder ? [{ sort: 'folder' as const, label: 'Folder', show: (cv: CvDocument) => (cv.folderId ? pathName(folders, cv.folderId) : <span className="none">None</span>) }] : []),
-          { sort: 'layout' as const, label: 'Layout', show: (cv: CvDocument) => (cv.isText ? <span className="none">Only text</span> : (nameOfDocument(cv.layoutId) ?? <span className="none">None</span>)) },
+          { sort: 'category' as const, label: SORTS.category, show: (cv: CvDocument) => categoryOf(cv)?.name ?? <span className="none">None</span> },
+          ...(withFolder ? [{ sort: 'folder' as const, label: SORTS.folder, show: (cv: CvDocument) => (cv.folderId ? pathName(folders, cv.folderId) : <span className="none">None</span>) }] : []),
+          { sort: 'layout' as const, label: SORTS.layout, show: (cv: CvDocument) => (cv.isText ? <span className="none">Only text</span> : (nameOfDocument(cv.layoutId) ?? <span className="none">None</span>)) },
         ]
       : [
           { label: 'For', show: (cv: CvDocument) => (cv.purpose === 'cv' ? 'CVs' : 'Cover letters') },
@@ -63,8 +70,8 @@ export function CvList({ list, shown, foldersShown, documents, folders, categori
         ]),
     {
       sort: 'edited',
-      isNewestFirst: true,
-      label: 'Edited',
+      isNewestFirst: sortBy('edited').down,
+      label: SORTS.edited,
       show: (cv) => (
         <>
           <span title={exact(cv.updatedAt)}>{ago(cv.updatedAt)}</span>
@@ -74,8 +81,8 @@ export function CvList({ list, shown, foldersShown, documents, folders, categori
     },
     {
       sort: 'created',
-      isNewestFirst: true,
-      label: 'Created',
+      isNewestFirst: sortBy('created').down,
+      label: SORTS.created,
       show: (cv) => (
         <>
           <span title={exact(cv.createdAt)}>{madeOn(cv.createdAt)}</span>
@@ -121,7 +128,7 @@ export function CvList({ list, shown, foldersShown, documents, folders, categori
     ].filter(Boolean);
   };
   return (
-    <ListTable headings={[{ label: 'Name', sort: 'name' }, ...columns]} sort={sort} onSort={onSort}>
+    <ListTable headings={[{ label: SORTS.name, sort: 'name' }, ...columns]} sort={sort} onSort={onSort} isSortedElsewhere={isSortedElsewhere}>
       {foldersShown.map((folder) => (
         <ListRow
           key={folder.id}

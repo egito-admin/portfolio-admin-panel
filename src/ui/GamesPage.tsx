@@ -15,14 +15,19 @@ import { GAMES_DIR, HERO_PATH, ORDER_PATH, SHARED, SLUG, gameOf, hoverClipPath, 
 import { useNoteCounts } from '../postNotes.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { CommentCount } from './CommentCount.tsx';
+import { useMenu } from './Menu.tsx';
+import { BarActions } from './TopBar.tsx';
 import { useCoverUrl } from './useCoverUrl.ts';
 import { useDeleteGame } from './useDeleteGame.tsx';
+import { useNarrow } from './useNarrow.ts';
 
 /** Where the page opens, from the mock's pencils: the New game form, or the Hero toggles. */
 export type GamesFocus = 'new' | 'hero';
 
 export function GamesPage({ open, focus }: { open: (slug: string) => void; focus?: GamesFocus }) {
   const [confirmDialog, askDelete] = useDeleteGame();
+  const [menu, menuOf] = useMenu();
+  const isPhone = useNarrow();
   const ws = useWorkspace();
   const order = ws.order();
   const hero = ws.hero();
@@ -51,16 +56,26 @@ export function GamesPage({ open, focus }: { open: (slug: string) => void; focus
     saveOrder(next);
   };
 
+  const start = (slug: string | null) => setFrom((now) => ({ slug, count: (now?.count ?? 0) + 1 }));
+  const canBeHero = (slug: string) => hero.includes(slug) || ws.heroReady.includes(slug);
   const deleteGame = (slug: string) => askDelete(slug).catch((failure: Error) => setError(failure.message));
 
   return (
     <div className="page">
       {confirmDialog}
+      {menu}
+      {isPhone && (
+        <BarActions>
+          <button type="button" className="primary" onClick={() => start(null)}>
+            New game
+          </button>
+        </BarActions>
+      )}
       <div className="page-head">
         <h1>Games</h1>
-        <p>Top to bottom is the order on the site. Drag a game, or use its arrows.</p>
+        <p>Top to bottom is the order on the site. {isPhone ? 'Move a game with its arrows.' : 'Drag a game, or use its arrows.'}</p>
         <p ref={heroHint} className="hint" hidden={!ws.exists(HERO_PATH)}>
-          ★ Hero picks the games whose clips play behind your name at the top of the homepage, in a shuffled order. A game needs its clip encoded first
+          {isPhone ? 'The ⋯ menu' : '★ Hero'} picks the games whose clips play behind your name at the top of the homepage, in a shuffled order. A game needs its clip encoded first
           (src/config/hero.ts and <code>npm run hero:encode</code> in the site's repo).
         </p>
       </div>
@@ -88,22 +103,41 @@ export function GamesPage({ open, focus }: { open: (slug: string) => void; focus
                 {pageTitle(ws.textOf(pagePath(slug))) ?? slug} <CommentCount count={noteCounts[slug]} />
               </strong>
               <small>{slug}{ws.changes.some((change) => gameOf(change.path) === slug) ? ' · has saved changes' : ''}</small>
+              {isPhone && hero.includes(slug) && <span className="badge info">★ Hero</span>}
             </button>
             <div className="block-actions">
               {/* Until the site has its hero list, an empty one would replace the hero's games with only the ones ticked here. */}
-              {ws.exists(HERO_PATH) && <HeroToggle on={hero.includes(slug)} ready={ws.heroReady.includes(slug)} toggle={() => toggleHero(slug)} />}
+              {!isPhone && ws.exists(HERO_PATH) && <HeroToggle on={hero.includes(slug)} ready={ws.heroReady.includes(slug)} toggle={() => toggleHero(slug)} />}
               <button type="button" title="Move up" disabled={index === 0} onClick={() => move(index, index - 1)}>
                 ↑
               </button>
               <button type="button" title="Move down" disabled={index === order.length - 1} onClick={() => move(index, index + 1)}>
                 ↓
               </button>
-              <button type="button" title="Start a new game from this one's layout" onClick={() => setFrom((now) => ({ slug, count: (now?.count ?? 0) + 1 }))}>
-                Duplicate
-              </button>
-              <button type="button" title="Delete" className="danger" onClick={() => deleteGame(slug)}>
-                Delete
-              </button>
+              {isPhone ? (
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-label={`More for ${pageTitle(ws.textOf(pagePath(slug))) ?? slug}`}
+                  onClick={menuOf(slug, () => [
+                    ...(ws.exists(HERO_PATH) && canBeHero(slug) ? [{ label: hero.includes(slug) ? 'Take out of the hero' : 'Play in the hero', run: () => void toggleHero(slug) }] : []),
+                    { label: 'Duplicate', run: () => start(slug) },
+                    null,
+                    { label: 'Delete', danger: true, run: () => void deleteGame(slug) },
+                  ])}
+                >
+                  ⋯
+                </button>
+              ) : (
+                <>
+                  <button type="button" title="Start a new game from this one's layout" onClick={() => start(slug)}>
+                    Duplicate
+                  </button>
+                  <button type="button" title="Delete" className="danger" onClick={() => deleteGame(slug)}>
+                    Delete
+                  </button>
+                </>
+              )}
             </div>
           </li>
         ))}

@@ -1,4 +1,4 @@
-/** Asking Claude for the stars of many jobs at once: the button beside the piles, and the box that asks how many. */
+/** Asking Claude for the stars of many jobs at once: the box that asks how many, which the page of the jobs opens (JobPiles.tsx). */
 import { useId, useState, type FormEvent } from 'react';
 import { useConnection } from '../claude.ts';
 import { rateText, textLink } from '../content/claude.ts';
@@ -10,25 +10,21 @@ import { APP_LABEL, useAppHere, type SendBy } from './ClaudeSend.tsx';
 /** A chat that reads more posts than this gets long, so it's what's asked for unless someone says otherwise. */
 const USUAL = 50;
 
-export function RateJobs({ unrated }: { /** How many jobs have no stars, or null until that's known. */ unrated: number | null }) {
+/** Its box, for the page to show, and what opens it. `unrated` is how many jobs have no stars, or null until that's known. */
+export function useRateJobs(unrated: number | null) {
   const [step, setStep] = useState<'ask' | 'connect' | null>(null);
   const isFirst = useConnection().connected === false;
-  return (
-    <>
-      <button
-        type="button"
-        className="claude-button"
-        disabled={!unrated}
-        title={unrated === 0 ? 'Every job has its stars' : isFirst ? 'Connect your Claude account, so it can rate the jobs for you' : 'Claude reads the posts of the jobs without stars and says how well each one fits'}
-        onClick={() => setStep(isFirst ? 'connect' : 'ask')}
-      >
-        <ClaudeIcon />
-        Rate ★ with Claude
-      </button>
-      {step === 'connect' && <ConnectDialog onClose={() => setStep(null)} />}
-      {step === 'ask' && unrated !== null && <RateBox unrated={unrated} onClose={() => setStep(null)} onConnect={() => setStep('connect')} />}
-    </>
-  );
+  return {
+    canRate: !!unrated,
+    about: unrated === 0 ? 'Every job has its stars' : isFirst ? 'Connect your Claude account, so it can rate the jobs for you' : 'Claude reads the posts of the jobs without stars and says how well each one fits',
+    rate: () => setStep(isFirst ? 'connect' : 'ask'),
+    rateBox: (
+      <>
+        {step === 'connect' && <ConnectDialog onClose={() => setStep(null)} />}
+        {step === 'ask' && unrated !== null && <RateBox unrated={unrated} onClose={() => setStep(null)} onConnect={() => setStep('connect')} />}
+      </>
+    ),
+  };
 }
 
 function RateBox({ unrated, onClose, onConnect }: { unrated: number; onClose: () => void; onConnect: () => void }) {

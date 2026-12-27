@@ -7,9 +7,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { pageTitle } from '../content/mdx.ts';
 import { tagUses } from '../content/tags.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { ListTools } from './ListTools.tsx';
 import { Popover } from './Popover.tsx';
 import { TagIcon } from './TagIcon.tsx';
 import { NewTag, TagSettings } from './TagSettings.tsx';
+import { BarActions } from './TopBar.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 const FILTERS = ['All', 'Used', 'Unused'] as const;
@@ -51,24 +53,36 @@ export function TagsPage() {
   const inFilter = (id: string, which: (typeof FILTERS)[number]) => which === 'All' || count(id) > 0 === (which === 'Used');
   const found = schema.tags.filter((tag) => tag.label.toLowerCase().includes(wanted) || tag.id.includes(wanted));
   const shown = found.filter((tag) => inFilter(tag.id, filter));
+  const countIn = (which: (typeof FILTERS)[number]) => found.filter((tag) => inFilter(tag.id, which)).length;
   const at = (event: { currentTarget: HTMLElement }) => event.currentTarget.getBoundingClientRect();
+
+  const newTag = (
+    <button type="button" className="primary" onClick={(event) => setOpen({ anchor: at(event), name: shown.length ? '' : search.trim() })}>
+      New tag
+    </button>
+  );
 
   return (
     <div className="page">
       {head}
-      <div className="media-bar">
-        <div className="media-filter" role="group" aria-label="Which tags to show">
-          {FILTERS.map((name) => (
-            <button key={name} type="button" className={filter === name ? 'on' : ''} aria-pressed={filter === name} onClick={() => setFilter(name)}>
-              {name} ({found.filter((tag) => inFilter(tag.id, name)).length})
-            </button>
-          ))}
+      {narrow ? (
+        <>
+          <BarActions>{newTag}</BarActions>
+          <ListTools label="Search tags" text={search} onText={setSearch} groups={[{ label: 'Show', options: FILTERS.map((id) => ({ id, label: id, count: countIn(id) })), chosen: filter, usual: 'All', onChoose: (id: (typeof FILTERS)[number]) => setFilter(id) }]} />
+        </>
+      ) : (
+        <div className="media-bar">
+          <div className="media-filter" role="group" aria-label="Which tags to show">
+            {FILTERS.map((name) => (
+              <button key={name} type="button" className={filter === name ? 'on' : ''} aria-pressed={filter === name} onClick={() => setFilter(name)}>
+                {name} ({countIn(name)})
+              </button>
+            ))}
+          </div>
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tags" aria-label="Search tags" />
+          {newTag}
         </div>
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tags" aria-label="Search tags" />
-        <button type="button" className="primary" onClick={(event) => setOpen({ anchor: at(event), name: shown.length ? '' : search.trim() })}>
-          New tag
-        </button>
-      </div>
+      )}
 
       {shown.length === 0 && <p className="empty">{wanted ? `No tag here matches "${search.trim()}".` : 'No tags here.'}</p>}
       {schema.categories.map((category) => {

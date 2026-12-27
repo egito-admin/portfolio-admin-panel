@@ -10,7 +10,7 @@ import { STAGES } from './stages.ts';
 import { LEVELS, REACH, worstFirst, type Job, type Obstacle } from './stats.ts';
 
 /** The job as it is now. */
-type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system' | 'follow_up' | 'people'>;
+type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system' | 'board' | 'follow_up' | 'people'>;
 type Added = Pick<Job, 'title' | 'company' | 'url'> & Partial<Pick<Job, 'location' | 'pay'> & { description: string; posted_at: string; source: string; type: string }>;
 interface Moved {
   status: string;
@@ -97,7 +97,7 @@ export async function loadJobProposals(): Promise<JobProposal[]> {
   const rows = await read<Row[]>('Reading what Claude proposed for the jobs', supabase.from('job_proposals').select('id, what, job_id, data, why, seen, revision, author, updated_at').is('decided_at', null).order('updated_at'));
   const ids = [...new Set(rows.flatMap(({ job_id }) => job_id ?? []))];
   if (!ids.length) return rows.map((row) => asProposal(row));
-  const [jobs, drafts] = await Promise.all([read<Now[]>('Reading the jobs', supabase.from('job_facts').select('id, title, company, url, location, status, reach, blockers, fit, finds, system, follow_up, people').in('id', ids)), loadDrafts(ids)]);
+  const [jobs, drafts] = await Promise.all([read<Now[]>('Reading the jobs', supabase.from('job_facts').select('id, title, company, url, location, status, reach, blockers, fit, finds, system, board, follow_up, people').in('id', ids)), loadDrafts(ids)]);
   // A job deleted between the two reads takes its proposals along.
   const known = new Map(jobs.map((job) => [job.id, job]));
   return rows.filter(({ job_id }) => job_id === null || known.has(job_id)).map((row) => asProposal(row, known, drafts));
@@ -179,7 +179,7 @@ export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[]
   const added = proposals.flatMap(({ id, what, data, updatedAt }): ShownJob[] => {
     if (what !== 'add') return [];
     const { title, company, url, location = '', pay = '', posted_at = null, type = null } = data as Added;
-    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: type, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], waiting: 'add' }];
+    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: type, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, board: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], waiting: 'add' }];
   });
   const changed = jobs.map((job) =>
     (about.get(job.id) ?? []).reduce<ShownJob>((now, one) => {

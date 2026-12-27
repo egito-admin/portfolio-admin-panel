@@ -5,7 +5,7 @@ import { groupOf, isApplication, stagesFor } from '../src/jobs/stages.ts';
 import { addTo, dayOf, dueSoon, nextOf, shortDay, storyOf, summaryOf, tenseOf, untilDay, type JobEvent } from '../src/jobs/track.ts';
 
 const TODAY = '2026-12-27';
-const job = (over: Partial<ShownJob> = {}): ShownJob => ({ id: '1', company: 'Tidepool', title: 'Game Tester', url: null, location: '', pay: '', found_at: '2026-12-01T15:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'waiting', status_at: '2026-12-01T15:00:00Z', status_note: '', is_applied: true, applied_at: '2026-12-05T15:00:00Z', applied_by: 'a', category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], ...over });
+const job = (over: Partial<ShownJob> = {}): ShownJob => ({ id: '1', company: 'Tidepool', title: 'Game Tester', url: null, location: '', pay: '', found_at: '2026-12-01T15:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'waiting', status_at: '2026-12-01T15:00:00Z', status_note: '', is_applied: true, applied_at: '2026-12-05T15:00:00Z', applied_by: 'a', category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, board: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], ...over });
 const unsent = (status: string, more: Partial<ShownJob> = {}) => job({ status, is_applied: false, applied_at: null, applied_by: null, ...more });
 
 describe('stages', () => {

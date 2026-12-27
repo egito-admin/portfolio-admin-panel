@@ -1,11 +1,15 @@
 /**
- * What's drafted for a job: its documents, the way to its form, and the answers to it. The questions
- * that Claude couldn't answer come first, ready to be written. On the job's card in Changes and in its window.
+ * What's drafted for a job: the way to its form, its documents, and the answers to it. The questions that Claude
+ * couldn't answer come first, ready to be written. Its window has what filling in the form takes: a button that
+ * copies each answer, the PDFs, and what every form asks for. Its card in Changes is only to review it.
  */
 import { useState } from 'react';
 import { needsYou, saveAnswer, type Answer } from '../jobs/answers.ts';
 import { slotName, type Drafts } from '../jobs/proposals.ts';
 import { applyAt, type Posted } from '../jobs/search.ts';
+import { CopyButton } from './CopyButton.tsx';
+import { FormDetails } from './FormDetails.tsx';
+import { ReadyDocument } from './ReadyDocument.tsx';
 
 /** What someone is writing, by the answer's id. `seen` is the answer they started from. */
 type Writing = Map<string, { text: string; seen: Answer }>;
@@ -39,31 +43,29 @@ export function JobDrafts({ job, drafts: { documents, answers }, writing: [writi
   const field = (answer: Answer) => (
     <AnswerField key={answer.id} answer={answer} written={writing.get(answer.id)} onWrite={(text) => write(answer.id, text === null ? null : { text, seen: writing.get(answer.id)?.seen ?? answer })} onSaved={onSaved} />
   );
+  const toForm = form && !isSent && (
+    <a className={`button ${keeping ? 'small' : 'primary'}`} href={form.url} target="_blank" rel="noreferrer">
+      {form.isForm ? 'Open the form ↗' : 'Open the post to apply ↗'}
+    </a>
+  );
   return (
     <div className="job-drafts">
-      {(documents.length > 0 || (form && !isSent)) && (
+      {(toForm || (keeping && documents.length > 0)) && (
         <div className="row">
-          {documents.map(({ id, slot }) => {
-            const link = (
-              <a key={id} className="button small" href={`#/cvs/${id}`}>
-                {slotName(slot)}
-              </a>
-            );
-            if (!keeping) return link;
-            return (
+          {keeping &&
+            documents.map(({ id, slot }) => (
               <span key={id} className="job-document">
                 <input type="checkbox" className="tick" aria-label={`Discard the ${slotName(slot)} too`} title="Ticked: discarding this card throws it away too. Unticked: it stays in the library." checked={!keeping.kept.has(id)} onChange={(event) => keeping.onKeep(id, !event.target.checked)} />
-                {link}
+                <a className="button small" href={`#/cvs/${id}`}>
+                  {slotName(slot)}
+                </a>
               </span>
-            );
-          })}
-          {form && !isSent && (
-            <a className="button small" href={form.url} target="_blank" rel="noreferrer">
-              {form.isForm ? 'Open the form ↗' : 'Open the post to apply ↗'}
-            </a>
-          )}
+            ))}
+          {toForm}
         </div>
       )}
+      {!isSent && !keeping && <FormDetails />}
+      {!keeping && documents.map((document) => <ReadyDocument key={document.id} document={document} />)}
       {keeping && documents.length > 0 && <p className="hint">Discarding this throws away what's ticked. The rest stays in the library.</p>}
       {open.length > 0 && (
         <section className="job-needs">
@@ -72,7 +74,7 @@ export function JobDrafts({ job, drafts: { documents, answers }, writing: [writi
         </section>
       )}
       {rest.length > 0 && (
-        <details className="job-text">
+        <details className="job-text" open={!keeping}>
           <summary>
             {rest.length} {rest.length === 1 ? 'answer' : 'answers'}
           </summary>
@@ -83,11 +85,14 @@ export function JobDrafts({ job, drafts: { documents, answers }, writing: [writi
               <div key={answer.id} className="job-answer">
                 <strong>{answer.question}</strong>
                 <p>{answer.answer || 'Left blank.'}</p>
-                {!isSent && (
-                  <button type="button" className="ghost small" aria-label={`Edit the answer to ${answer.question}`} onClick={() => write(answer.id, { text: answer.answer, seen: answer })}>
-                    Edit
-                  </button>
-                )}
+                <div className="row">
+                  {answer.answer && !keeping && <CopyButton text={answer.answer} about={`the answer to ${answer.question}`} />}
+                  {!isSent && (
+                    <button type="button" className="ghost small" aria-label={`Edit the answer to ${answer.question}`} onClick={() => write(answer.id, { text: answer.answer, seen: answer })}>
+                      Edit
+                    </button>
+                  )}
+                </div>
               </div>
             ),
           )}

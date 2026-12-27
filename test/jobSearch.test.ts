@@ -33,19 +33,20 @@ test.each([
   ['https://tidepool.recruitee.com/o/tester', 'https://tidepool.recruitee.com/o/tester/c/new'],
   ['https://tidepool.breezy.hr/p/abc', 'https://tidepool.breezy.hr/p/abc/apply'],
 ])('finds the form of %s', (url, form) => {
-  expect(applyAt({ url, system: null, finds: [] })).toEqual({ url: form, isForm: true });
+  expect(applyAt({ url, system: null, board: null, finds: [] })).toEqual({ url: form, isForm: true });
 });
 
 test('opens the post when nobody knows where its form is, and the one of the studio first', () => {
   const [own, linkedIn] = ['https://careers.tidepool.test/jobs/1', 'https://www.linkedin.com/jobs/view/1'];
   const studio = (url: string) => [{ via: 'linkedin', url: linkedIn }, { via: 'studios', url }];
-  expect(applyAt({ url: null, system: null, finds: [] })).toBeNull();
-  expect(applyAt({ url: linkedIn, system: null, finds: [] })).toEqual({ url: linkedIn, isForm: false });
-  expect(applyAt({ url: linkedIn, system: null, finds: studio(own) })).toEqual({ url: own, isForm: false });
-  expect(applyAt({ url: linkedIn, system: null, finds: studio('https://jobs.lever.co/tidepool/1') })).toEqual({ url: 'https://jobs.lever.co/tidepool/1/apply', isForm: true });
+  expect(applyAt({ url: null, system: null, board: null, finds: [] })).toBeNull();
+  expect(applyAt({ url: linkedIn, system: null, board: null, finds: [] })).toEqual({ url: linkedIn, isForm: false });
+  expect(applyAt({ url: linkedIn, system: null, board: null, finds: studio(own) })).toEqual({ url: own, isForm: false });
+  expect(applyAt({ url: linkedIn, system: null, board: null, finds: studio('https://jobs.lever.co/tidepool/1') })).toEqual({ url: 'https://jobs.lever.co/tidepool/1/apply', isForm: true });
   // Only the board says what is behind a studio's own address.
-  expect(applyAt({ url: own, system: 'teamtailor', finds: [] })).toEqual({ url: `${own}/applications/new`, isForm: true });
-  expect(applyAt({ url: `${own}?gh_jid=1`, system: 'greenhouse', finds: [] })).toEqual({ url: `${own}?gh_jid=1`, isForm: false });
+  expect(applyAt({ url: own, system: 'teamtailor', board: null, finds: [] })).toEqual({ url: `${own}/applications/new`, isForm: true });
+  expect(applyAt({ url: `${own}?gh_jid=1`, system: 'greenhouse', board: null, finds: [] })).toEqual({ url: `${own}?gh_jid=1`, isForm: false });
+  expect(applyAt({ url: `${own}?gh_jid=1`, system: 'greenhouse', board: 'tidepool', finds: [] })).toEqual({ url: 'https://job-boards.greenhouse.io/embed/job_app?for=tidepool&token=1', isForm: true });
 });
 
 test('a paused studio is not counted as one that fails', () => {

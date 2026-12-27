@@ -85,6 +85,8 @@ interface System {
   /** Finds the company in the address of a careers page or of one of its jobs. */
   find: (url: URL) => { slug?: string | null; region?: string } | null;
   page: (place: BoardPlace) => string;
+  /** What the address of a job's form adds to the one of its post. Some have the form on the post itself, with no address of its own. */
+  form?: string;
 }
 
 /** A company in the path, like jobs.example.com/company. */
@@ -99,15 +101,16 @@ const SYSTEMS: Record<string, System> = {
     // A board shown inside a company's own page has its name after "for".
     find: (url) => (/^(job-)?boards(\.eu)?\.greenhouse\.io$/.test(url.hostname) ? { slug: url.searchParams.get('for') ?? url.pathname.split('/')[1] } : null),
     page: ({ slug }) => `https://job-boards.greenhouse.io/${slug}`,
+    form: '#application-form',
   },
-  lever: { label: 'Lever', find: inPath({ 'jobs.lever.co': '', 'jobs.eu.lever.co': 'eu' }), page: ({ slug, region }) => `https://jobs.${region === 'eu' ? 'eu.' : ''}lever.co/${slug}` },
-  ashby: { label: 'Ashby', find: inPath({ 'jobs.ashbyhq.com': '' }), page: ({ slug }) => `https://jobs.ashbyhq.com/${slug}` },
-  workable: { label: 'Workable', find: inPath({ 'apply.workable.com': '' }), page: ({ slug }) => `https://apply.workable.com/${slug}/` },
-  smartrecruiters: { label: 'SmartRecruiters', find: inPath({ 'careers.smartrecruiters.com': '', 'jobs.smartrecruiters.com': '' }), page: ({ slug }) => `https://careers.smartrecruiters.com/${slug}` },
-  teamtailor: { label: 'Teamtailor', find: inHost('teamtailor.com'), page: ({ slug }) => `https://${slug.includes('.') ? slug : `${slug}.teamtailor.com`}/jobs` },
-  recruitee: { label: 'Recruitee', find: inHost('recruitee.com'), page: ({ slug }) => `https://${slug.includes('.') ? slug : `${slug}.recruitee.com`}/` },
+  lever: { label: 'Lever', find: inPath({ 'jobs.lever.co': '', 'jobs.eu.lever.co': 'eu' }), page: ({ slug, region }) => `https://jobs.${region === 'eu' ? 'eu.' : ''}lever.co/${slug}`, form: '/apply' },
+  ashby: { label: 'Ashby', find: inPath({ 'jobs.ashbyhq.com': '' }), page: ({ slug }) => `https://jobs.ashbyhq.com/${slug}`, form: '/application' },
+  workable: { label: 'Workable', find: inPath({ 'apply.workable.com': '' }), page: ({ slug }) => `https://apply.workable.com/${slug}/`, form: '/apply' },
+  smartrecruiters: { label: 'SmartRecruiters', find: inPath({ 'careers.smartrecruiters.com': '', 'jobs.smartrecruiters.com': '' }), page: ({ slug }) => `https://careers.smartrecruiters.com/${slug}`, form: '?oga=true' },
+  teamtailor: { label: 'Teamtailor', find: inHost('teamtailor.com'), page: ({ slug }) => `https://${slug.includes('.') ? slug : `${slug}.teamtailor.com`}/jobs`, form: '/applications/new' },
+  recruitee: { label: 'Recruitee', find: inHost('recruitee.com'), page: ({ slug }) => `https://${slug.includes('.') ? slug : `${slug}.recruitee.com`}/`, form: '/c/new' },
   bamboohr: { label: 'BambooHR', find: inHost('bamboohr.com'), page: ({ slug }) => `https://${slug}.bamboohr.com/careers` },
-  breezy: { label: 'Breezy', find: inHost('breezy.hr'), page: ({ slug }) => `https://${slug}.breezy.hr/` },
+  breezy: { label: 'Breezy', find: inHost('breezy.hr'), page: ({ slug }) => `https://${slug}.breezy.hr/`, form: '/apply' },
   phenom: { label: 'Phenom', find: () => null, page: ({ slug }) => `https://${slug}/` },
 };
 export const READABLE = Object.entries(SYSTEMS).filter(([id]) => id !== 'phenom').map(([, { label }]) => label);
@@ -125,6 +128,29 @@ export function boardOf(address: string): BoardPlace | null {
     if (found?.slug && /^[a-z0-9][a-z0-9._-]{0,99}$/i.test(found.slug)) return { system, slug: found.slug, region: found.region ?? '' };
   }
   return null;
+}
+
+/** A job, as far as finding its form goes. `system` is what its studio posts on. */
+export interface Posted {
+  url: string | null;
+  system: string | null;
+  finds: { via: string; url: string | null }[];
+}
+/** Where to apply for a job: its form, or its post when the form has no address that's known. The studio's own post goes first. */
+export function applyAt({ url, system, finds }: Posted): { url: string; isForm: boolean } | null {
+  const posts = [...finds.filter(({ via }) => via === 'studios').map((find) => find.url), url].filter((one) => one !== null);
+  for (const post of posts) {
+    // A studio's own address doesn't say which system is behind it, but its board does.
+    const form = SYSTEMS[boardOf(post)?.system ?? (post === url ? system : null) ?? '']?.form;
+    // Greenhouse's form is only on its own pages.
+    if (!form || (form.startsWith('#') && !boardOf(post))) continue;
+    const at = new URL(post);
+    if (form.startsWith('#')) at.hash = form;
+    else if (form.startsWith('?')) at.search = form;
+    else if (!at.pathname.endsWith(form)) at.pathname = at.pathname.replace(/\/$/, '') + form;
+    return { url: at.href, isForm: true };
+  }
+  return posts[0] ? { url: posts[0], isForm: false } : null;
 }
 
 export const SHOWN = {

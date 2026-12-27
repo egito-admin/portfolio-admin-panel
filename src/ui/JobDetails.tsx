@@ -1,11 +1,13 @@
-/** One job in a window: whether it can be taken, where it was found, who posted it and its post. */
-import { useEffect, useState, type ReactNode } from 'react';
+/** One job in a window: whether it can be taken, what's drafted for it, where it was found, who posted it and its post. */
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ago, madeOn } from '../content/time.ts';
 import { loadPost } from '../jobs/api.ts';
 import { editedLater } from '../jobs/filters.ts';
 import { timesAt } from '../jobs/places.ts';
-import { STATUS, type ShownJob } from '../jobs/proposals.ts';
+import { loadDrafts, STATUS, type Drafts, type ShownJob } from '../jobs/proposals.ts';
 import { REACH, sourceName } from '../jobs/stats.ts';
+import { useConfirm } from './Confirm.tsx';
+import { JobDrafts, useWriting } from './JobDrafts.tsx';
 import { Modal } from './Modal.tsx';
 import { LocalTimes } from './Place.tsx';
 
@@ -24,6 +26,10 @@ const Out = ({ to, children }: { to: string; children: ReactNode }) => (
 export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; nameOf: (user: string | null) => string | undefined; onClose: () => void; children: ReactNode }) {
   const [post, setPost] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Drafts | null>(null);
+  const [draftsError, setDraftsError] = useState<string | null>(null);
+  const writing = useWriting();
+  const [dialog, confirm] = useConfirm();
   // One that Claude wants to add isn't saved yet.
   const isSaved = job.waiting !== 'add';
   useEffect(() => {
@@ -37,9 +43,18 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
       isHere = false;
     };
   }, [job.id, isSaved]);
+  const readDrafts = useCallback(async () => setDrafts((await loadDrafts([job.id])).get(job.id)!), [job.id]);
+  useEffect(() => {
+    if (isSaved) readDrafts().catch((failure: Error) => setDraftsError(failure.message));
+  }, [isSaved, readDrafts]);
+  const close = async () => {
+    const isLosing = writing[0].size > 0;
+    if (!isLosing || (await confirm({ title: 'Close without what you wrote?', body: <p>You wrote an answer that isn't saved. Save it first to keep it.</p>, action: 'Close without it' }))) onClose();
+  };
   const by = (user: string | null) => (nameOf(user) ? ` by ${nameOf(user)}` : '');
   const edited = editedLater(job);
   const facts: [string, ReactNode][] = [
+    ['Fit', job.fit !== null && `${'★'.repeat(job.fit)} ${job.fit} of 5${job.fit_notes && `. ${job.fit_notes}`}`],
     ['Can I take it', REACH[job.reach ?? ''] && `${REACH[job.reach!]}${job.reach_why && `. ${job.reach_why}`}`],
     ['Watch out for', job.blockers.length > 0 && <span className="warning">{job.blockers.join(' · ')}</span>],
     ['Posted', job.posted_at ? `${madeOn(job.posted_at)}, ${ago(job.posted_at)}` : 'Not said'],
@@ -72,7 +87,8 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
     ],
   ];
   return (
-    <Modal title={job.title} onClose={onClose}>
+    <Modal title={job.title} onClose={() => void close()}>
+      {dialog}
       <div className="job-details">
         <p className="hint">{[job.company, job.location].filter(Boolean).join(' · ')}</p>
         {job.waiting && (
@@ -91,6 +107,13 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
               ),
           )}
         </dl>
+        {draftsError && <p className="error">{draftsError}</p>}
+        {drafts && drafts.documents.length + drafts.answers.length > 0 && (
+          <>
+            <h3>The application</h3>
+            <JobDrafts job={job} drafts={drafts} writing={writing} onSaved={readDrafts} isSent={job.is_applied} />
+          </>
+        )}
         {isSaved && (
           <>
             <h3>The post</h3>
@@ -99,7 +122,7 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
         )}
       </div>
       <div className="row modal-actions">
-        <button type="button" onClick={onClose}>
+        <button type="button" onClick={() => void close()}>
           Close
         </button>
         {children}

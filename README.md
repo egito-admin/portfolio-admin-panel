@@ -114,7 +114,10 @@ A new page that shows shared data needs a `useNews` for it, and its table a trig
 The Jobs page (`src/ui/JobsPage.tsx`) has a view for each of its parts, with an address of its own
 (`#/jobs/studios`). What's used most is in sight, and the rest is in the `⋯` menu, like in the top bar.
 
-The jobs are in piles: new, applied, rejected, and the ones that didn't match (`src/ui/JobPiles.tsx`).
+The jobs are in piles: new, favorites, applied, rejected, and the ones that didn't match
+(`src/ui/JobPiles.tsx`). A favorite leaves New, and everyone who works on the jobs shares them. New and
+Favorites have a folder for each number of stars, from how well Claude said a job fits. The ones that
+didn't match are thousands, so the database searches and counts them (`src/jobs/useMisses.ts`).
 A row only has what decides whether to open the job: its title, company, category, whether I can take it,
 where it is, and when it was posted, last edited and found. Pointing at the place says what time it is
 there (`src/jobs/places.ts`, which gives no answer for a place that could be in several zones). The post,
@@ -214,6 +217,10 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
 - **Jobs:** what Claude wants to change about a job is a card in review (`src/ui/JobProposals.tsx`). The
   Jobs page shows it as if it was done, marked as waiting (`src/jobs/proposals.ts`), and it's only final
   once it's approved.
+- **A job's drafts** (`src/ui/JobDrafts.tsx`) are on its card and in its window: the CV and the letter, a
+  link to the form, and the answers. The questions Claude couldn't answer come first, and what a person
+  writes there is saved right away. `applyAt` in `src/jobs/search.ts` knows where each job board has its
+  form. For any other site, the link opens the post.
 
 Commits name the person Claude worked for. Claude is never an author of one, or named in it.
 

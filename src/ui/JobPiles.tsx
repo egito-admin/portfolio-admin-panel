@@ -1,20 +1,22 @@
 /**
- * The jobs in piles: new, applied, rejected, and the ones that didn't match, which are there to see
- * whether the filter is too strict. A row only has what decides whether to open the job. The rest is in
+ * The jobs in piles: new, favorites, applied, rejected, and the ones that didn't match, which are there
+ * to see whether the filter is too strict. The first two have a folder for each number of stars. A row only has what decides whether to open the job. The rest is in
  * its window (JobDetails.tsx) and its menu.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faHeart } from '@fortawesome/free-solid-svg-icons/faHeart';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { orderBy } from '../content/order.ts';
 import { ago, madeOn } from '../content/time.ts';
 import { loadCategories, type Category } from '../cv/api.ts';
-import { keepMiss, loadMisses, markApplied, rejectJob, setCategory, takeBack } from '../jobs/api.ts';
-import { DAYS, editedLater, NO_FILTERS, passes, rolesOf, sourcesOf, type JobFilters } from '../jobs/filters.ts';
+import { keepMiss, markApplied, rejectJob, setCategory, setFavorite, takeBack } from '../jobs/api.ts';
+import { DAYS, editedLater, FITS, NO_FILTERS, NOT_RATED, passes, pileOf, rolesOf, sourcesOf, type JobFilters, type Pile } from '../jobs/filters.ts';
 import { STATUS, type ShownJob } from '../jobs/proposals.ts';
-import { isAnswered, outcomeOf, REACH, REASONS, type Job, type Miss, type Outcome, type Reason } from '../jobs/stats.ts';
+import { isAnswered, REACH, REASONS, type Job, type Miss, type Reason } from '../jobs/stats.ts';
 import type { useJobs } from '../jobs/useJobs.ts';
+import { useMisses } from '../jobs/useMisses.ts';
 import { usePeople } from '../people.ts';
 import { Choices } from './Choices.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -30,14 +32,18 @@ import { Icon } from './Sidebar.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { useStored } from './useStored.ts';
 
-const PILES = { New: 'open', Applied: 'applied', Rejected: 'rejected', "Didn't match": 'missed' } satisfies Record<string, Outcome>;
-type Pile = keyof typeof PILES;
+const MISSED = "Didn't match";
+type Shown = Pile | typeof MISSED;
+const PILES: Shown[] = ['New', 'Favorites', 'Applied', 'Rejected', MISSED];
+/** Where nobody decided yet, so what fits best matters. */
+const isUndecidedPile = (pile: Shown) => pile === 'New' || pile === 'Favorites';
 type SortBy = 'title' | 'company' | 'reach' | 'posted' | 'when' | 'status';
 const NEWEST: Sort<SortBy> = { by: 'when', down: true };
 const PAGE = 100;
 const REACH_LOOK: Record<string, string> = { open: 'good', helps: 'info' };
-const EMPTY: Record<Exclude<Pile, "Didn't match">, string> = {
+const EMPTY: Record<Pile, string> = {
   New: 'No new jobs. What the search finds shows up here by itself.',
+  Favorites: 'No favorites yet. The heart on a new job puts it here.',
   Applied: 'No applications yet. "I applied" on a new job puts it here.',
   Rejected: 'Nothing was rejected.',
 };
@@ -72,15 +78,18 @@ export function Posted({ job, isMarked }: { job: Pick<Job, 'posted_at' | 'edited
 }
 
 const openPage = (url: string) => void window.open(url, '_blank', 'noopener');
+const sumOf = (counts: Partial<Record<Reason, number>>) => Object.values(counts).reduce((sum, count) => sum + count, 0);
 const visit = (label: string, url: string): MenuItem => ({ label, run: () => openPage(url) });
 
 export function JobPiles({ list: { jobs, error: failure, read } }: { list: ReturnType<typeof useJobs> }) {
   const [confirmDialog, confirm] = useConfirm();
   const [menu, menuOf] = useMenu();
-  const [pile, setPile] = useStored<Pile>('job-pile', 'New');
+  const [pile, setPile] = useStored<Shown>('job-pile', 'New');
   const [filters, setFilters] = useState<JobFilters>(NO_FILTERS);
   const [filtering, setFiltering] = useState<DOMRect | null>(null);
   const [text, setText] = useState('');
+  const [missed, setMissed] = useState<{ reason: Reason | null; many: number }>({ reason: null, many: PAGE });
+  const misses = useMisses(text.trim(), missed.reason, pile === MISSED ? missed.many : 0);
   const [sort, setSort] = useState(NEWEST);
   const [shown, setShown] = useState(PAGE);
   const [opened, setOpened] = useState<string | null>(null);
@@ -93,8 +102,8 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   const [categories, setCategories] = useState<Category[]>([]);
   useEffect(() => void loadCategories().then(setCategories, (problem: Error) => setError(problem.message)), []);
 
-  const act = async (job: Job, work: () => Promise<void>) => {
-    setBusy(job.id);
+  const act = async (job: Pick<Job, 'id'> | null, work: () => Promise<void>) => {
+    setBusy(job?.id ?? null);
     setError(null);
     setOpened(null);
     try {
@@ -111,12 +120,14 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   };
   const reject = (job: Job) => (setOpened(null), setRejecting(job));
   const putBack = (job: Job) => void act(job, () => takeBack(job));
+  const favor = (job: Job) => void act(job, () => setFavorite(job, !job.is_favorite));
+  const keep = (miss: Miss) => void act(null, () => keepMiss(miss).then(misses.read));
 
   const wanted = text.trim().toLowerCase();
   const isWanted = ({ title, company, location }: Pick<Job, 'title' | 'company' | 'location'>) => `${title} ${company} ${location}`.toLowerCase().includes(wanted);
   const found = (jobs ?? []).filter(isWanted);
-  const inPile = found.filter((job) => outcomeOf(job) === PILES[pile]);
-  const whenOf = (job: Job) => (pile === 'New' ? job.found_at : pile === 'Applied' ? job.applied_at : job.status_at);
+  const inPile = found.filter((job) => pileOf(job) === pile);
+  const whenOf = (job: Job) => (isUndecidedPile(pile) ? job.found_at : pile === 'Applied' ? job.applied_at : job.status_at);
   const valueOf: Record<SortBy, (job: Job) => string | null> = {
     title: ({ title }) => title,
     company: ({ company }) => company,
@@ -127,10 +138,11 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   };
   const now = Date.now();
   const list = orderBy(inPile.filter((job) => passes(job, filters, now)), sort.down, valueOf[sort.by]);
-  // How many each category would show, with everything else that's picked.
-  const inCategory = (name: string) => inPile.filter((job) => passes(job, { ...filters, category: name }, now)).length;
-  const { category, ...others } = filters;
-  const filterCount = Object.values(others).filter((one) => one !== null).length;
+  // How many a category or a folder would show, with everything else that's picked.
+  const countWith = (more: Partial<JobFilters>) => inPile.filter((job) => passes(job, { ...filters, ...more }, now)).length;
+  const { category, fit, ...others } = filters;
+  const isNarrowed = filterCountOf(others) > 0 || category !== null || fit !== null;
+  const filterCount = filterCountOf(others);
 
   const columns: Column<ShownJob, SortBy>[] = [
     {
@@ -165,11 +177,16 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
               ),
             },
           ]),
-    { label: 'Posted', sort: 'posted', isNewestFirst: true, show: (job) => <Posted job={job} isMarked={pile === 'New'} /> },
-    { label: { New: 'Found', Applied: 'Sent', Rejected: 'Rejected', "Didn't match": '' }[pile], sort: 'when', isNewestFirst: true, show: (job) => <When at={whenOf(job)} by={pile === 'New' ? undefined : nameOf(pile === 'Applied' ? job.applied_by : job.rejected_by)} /> },
+    { label: 'Posted', sort: 'posted', isNewestFirst: true, show: (job) => <Posted job={job} isMarked={isUndecidedPile(pile)} /> },
+    { label: { New: 'Found', Favorites: 'Found', Applied: 'Sent', Rejected: 'Rejected', [MISSED]: '' }[pile], sort: 'when', isNewestFirst: true, show: (job) => <When at={whenOf(job)} by={isUndecidedPile(pile) ? undefined : nameOf(pile === 'Applied' ? job.applied_by : job.rejected_by)} /> },
   ];
   const badges = (job: ShownJob) =>
     [
+      job.fit !== null && (
+        <span key="fit" className="badge stars" title={`Fits ${job.fit} of 5`}>
+          {job.fit}★
+        </span>
+      ),
       job.waiting && (
         <span key="waiting" className="badge info">
           Waiting in Changes
@@ -187,12 +204,15 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       ),
     ].filter(Boolean);
   const canDecide = (job: ShownJob) => busy !== job.id && !isUndecided(job);
+  const canFavor = (job: ShownJob) => busy !== job.id && job.waiting !== 'add' && isUndecidedPile(pileOf(job));
+  const favorLabel = (job: Job) => (job.is_favorite ? 'Take out of favorites' : 'Add to favorites');
   const itemsOf = (job: ShownJob) => (): MenuItem[] => [
     { label: 'Open', run: () => setOpened(job.id) },
     ...(job.url ? [visit('Go to the post ↗', job.url)] : []),
     ...(job.waiting === 'add' ? [] : [{ label: 'Category', run: () => setFiling(job) }]),
+    ...(canFavor(job) ? [{ label: favorLabel(job), run: () => favor(job) }] : []),
     ...(pile === 'Rejected' ? [] : [null, ...job.people.map(({ name, url }) => visit(`See ${name}, who posted it ↗`, url)), visit('Find recruiters there ↗', recruitersAt(job.company))]),
-    ...(pile === 'New' && canDecide(job) ? [null, { label: 'I applied', run: () => void applied(job) }, { label: 'Reject', danger: true, run: () => reject(job) }] : []),
+    ...(isUndecidedPile(pile) && canDecide(job) ? [null, { label: 'I applied', run: () => void applied(job) }, { label: 'Reject', danger: true, run: () => reject(job) }] : []),
     ...(pile === 'Rejected' && canDecide(job) ? [null, { label: 'Put back', run: () => putBack(job) }] : []),
   ];
   const open = jobs?.find((job) => job.id === opened);
@@ -203,7 +223,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       {menu}
       <div className="list-tools">
         <input type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Search titles, companies and places" aria-label="Search jobs" />
-        {pile !== "Didn't match" && (
+        {pile !== MISSED && (
           <button type="button" className={`with-icon${filterCount ? ' on' : ''}`} aria-haspopup="dialog" onClick={(event) => setFiltering(event.currentTarget.getBoundingClientRect())}>
             <Icon of={faFilter} />
             Filters {filterCount > 0 && <small>{filterCount}</small>}
@@ -213,21 +233,34 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       <Choices
         label="Which jobs to show"
         chosen={pile}
-        onChoose={(id) => (setPile(id), setShown(PAGE), setFilters(NO_FILTERS), setSort(NEWEST))}
-        options={(Object.keys(PILES) as Pile[]).map((id) => ({
+        onChoose={(id) => (setPile(id), setShown(PAGE), setFilters(NO_FILTERS), setSort(NEWEST), setMissed({ reason: null, many: PAGE }))}
+        options={PILES.map((id) => ({
           id,
           label: id,
-          count: jobs && id !== "Didn't match" ? found.filter((job) => outcomeOf(job) === PILES[id]).length : undefined,
-          isAside: id === 'Rejected' || id === "Didn't match",
+          count: id === MISSED ? misses.found && sumOf(misses.found.counts) : jobs && found.filter((job) => pileOf(job) === id).length,
+          isAside: id === 'Rejected' || id === MISSED,
         }))}
       />
       {(error ?? failure) && <p className="error">{error ?? failure}</p>}
-      {pile === "Didn't match" ? (
-        <Misses isWanted={isWanted} />
+      {pile === MISSED ? (
+        <MissList {...misses} {...missed} onAsk={setMissed} onKeep={keep} />
       ) : !jobs ? (
         !failure && <p className="empty">Loading…</p>
       ) : (
         <>
+          {isUndecidedPile(pile) && inPile.length > 0 && (
+            <Choices
+              isSmall
+              label="How well they fit"
+              chosen={String(fit ?? '')}
+              onChoose={(id) => (setFilters({ ...filters, fit: id ? Number(id) : null }), setShown(PAGE))}
+              options={[
+                { id: '', label: 'All', count: countWith({ fit: null }) },
+                ...FITS.map((stars) => ({ id: String(stars), label: <span aria-label={stars === 1 ? '1 star' : `${stars} stars`}>{stars}★</span>, count: countWith({ fit: stars }) })),
+                { id: String(NOT_RATED), label: 'Not rated', count: countWith({ fit: NOT_RATED }) },
+              ]}
+            />
+          )}
           {inPile.length > 0 && categories.length > 0 && (
             <Choices
               isSmall
@@ -235,15 +268,15 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
               chosen={category}
               onChoose={(id) => setFilters({ ...filters, category: category === id ? null : id })}
               options={[
-                ...categories.map((one) => ({ id: one.name, label: <><CategoryIcon category={one} /> {one.name}</>, count: inCategory(one.name) })),
-                { id: '', label: 'No category', count: inCategory('') },
+                ...categories.map((one) => ({ id: one.name, label: <><CategoryIcon category={one} /> {one.name}</>, count: countWith({ category: one.name }) })),
+                { id: '', label: 'No category', count: countWith({ category: '' }) },
               ]}
             />
           )}
           {list.length === 0 ? (
             <p className="empty">
-              {wanted || filterCount || category !== null ? 'Nothing here matches. ' : EMPTY[pile]}
-              {(filterCount > 0 || category !== null) && (
+              {wanted || isNarrowed ? 'Nothing here matches. ' : EMPTY[pile]}
+              {isNarrowed && (
                 <button type="button" className="ghost" onClick={() => setFilters(NO_FILTERS)}>
                   Clear the filters
                 </button>
@@ -264,15 +297,23 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
                   menuFor={`${job.title} at ${job.company}`}
                   onMenu={menuOf(job.title, itemsOf(job))}
                   quick={
-                    pile === 'New' &&
-                    canDecide(job) && (
+                    isUndecidedPile(pile) && (
                       <>
-                        <button type="button" className="icon-button quick" title="I applied" aria-label={`I applied to ${job.title} at ${job.company}`} onClick={() => void applied(job)}>
-                          <Icon of={faCheck} />
-                        </button>
-                        <button type="button" className="icon-button quick" title="Reject" aria-label={`Reject ${job.title} at ${job.company}`} onClick={() => reject(job)}>
-                          <Icon of={faXmark} />
-                        </button>
+                        {canFavor(job) && (
+                          <button type="button" className={`icon-button quick heart${job.is_favorite ? ' on' : ''}`} title={favorLabel(job)} aria-label={`${favorLabel(job)}: ${job.title} at ${job.company}`} onClick={() => favor(job)}>
+                            <Icon of={faHeart} />
+                          </button>
+                        )}
+                        {canDecide(job) && (
+                          <>
+                            <button type="button" className="icon-button quick" title="I applied" aria-label={`I applied to ${job.title} at ${job.company}`} onClick={() => void applied(job)}>
+                              <Icon of={faCheck} />
+                            </button>
+                            <button type="button" className="icon-button quick" title="Reject" aria-label={`Reject ${job.title} at ${job.company}`} onClick={() => reject(job)}>
+                              <Icon of={faXmark} />
+                            </button>
+                          </>
+                        )}
                       </>
                     )
                   }
@@ -291,7 +332,13 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       )}
       {open && (
         <JobDetails job={open} nameOf={nameOf} onClose={() => setOpened(null)}>
-          {outcomeOf(open) === 'open' && canDecide(open) && (
+          {canFavor(open) && (
+            <button type="button" className="with-icon" onClick={() => favor(open)}>
+              <Icon of={faHeart} />
+              {open.is_favorite ? 'Not a favorite' : 'Favorite'}
+            </button>
+          )}
+          {isUndecidedPile(pileOf(open)) && canDecide(open) && (
             <>
               <button type="button" className="danger" onClick={() => reject(open)}>
                 Reject
@@ -301,7 +348,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
               </button>
             </>
           )}
-          {outcomeOf(open) === 'rejected' && canDecide(open) && (
+          {pileOf(open) === 'Rejected' && canDecide(open) && (
             <button type="button" onClick={() => putBack(open)}>
               Put back
             </button>
@@ -315,7 +362,10 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   );
 }
 
-/** The filters that matter less than the piles and the categories. */
+/** How many of them are picked. */
+const filterCountOf = (filters: Partial<JobFilters>) => Object.values(filters).filter((one) => one !== null).length;
+
+/** The filters that matter less than the piles, the stars and the categories. */
 function Filters({ jobs, filters, anchor, onChange, onClose }: { jobs: Job[]; filters: JobFilters; anchor: DOMRect; onChange: (filters: JobFilters) => void; onClose: () => void }) {
   const narrow = useNarrow();
   const pick = (label: string, value: string | number | null, options: [string, string][], change: (value: string | null) => Partial<JobFilters>) => (
@@ -340,7 +390,7 @@ function Filters({ jobs, filters, anchor, onChange, onClose }: { jobs: Job[]; fi
       {pick('Kind of work, from its title', filters.role, same(rolesOf(jobs)), (role) => ({ role }))}
       {pick('Found on', filters.source, same(sourcesOf(jobs)), (source) => ({ source }))}
       <div className="row modal-actions">
-        <button type="button" onClick={() => onChange({ ...NO_FILTERS, category: filters.category })}>
+        <button type="button" onClick={() => onChange({ ...NO_FILTERS, category: filters.category, fit: filters.fit })}>
           Clear
         </button>
         <button type="button" className="primary" onClick={onClose}>
@@ -402,26 +452,19 @@ function Reject({ job, onClose, onReject }: { job: Job; onClose: () => void; onR
   );
 }
 
-function Misses({ isWanted }: { isWanted: (miss: Miss) => boolean }) {
+interface MissProps extends Omit<ReturnType<typeof useMisses>, 'read'> {
+  reason: Reason | null;
+  many: number;
+  onAsk: (ask: { reason: Reason | null; many: number }) => void;
+  onKeep: (miss: Miss) => void;
+}
+
+function MissList({ found, error, reason, many, onAsk, onKeep }: MissProps) {
   const [menu, menuOf] = useMenu();
-  const [count, setCount] = useState(PAGE);
-  const [read, setRead] = useState<Awaited<ReturnType<typeof loadMisses>> | null>(null);
-  const [reason, setReason] = useState<Reason | null>(null);
   const [sort, setSort] = useState(NEWEST);
-  const [error, setError] = useState<string | null>(null);
-  const look = useCallback(() => loadMisses(count).then(setRead, (failure: Error) => setError(failure.message)), [count]);
-  useEffect(() => void look(), [look]);
-  const keep = async (miss: Miss) => {
-    setError(null);
-    try {
-      await keepMiss(miss);
-      await look();
-    } catch (failure) {
-      setError((failure as Error).message);
-    }
-  };
   const valueOf: Record<SortBy, (miss: Miss) => string | null> = { title: ({ title }) => title, company: ({ company }) => company, reach: ({ reason }) => REASONS[reason], posted: ({ posted_at }) => posted_at, when: ({ found_at }) => found_at, status: ({ reason }) => REASONS[reason] };
-  const list = orderBy((read?.misses ?? []).filter((miss) => (!reason || miss.reason === reason) && isWanted(miss)), sort.down, valueOf[sort.by]);
+  const all = found && (reason ? (found.counts[reason] ?? 0) : sumOf(found.counts));
+  const list = found?.list && orderBy(found.list, sort.down, valueOf[sort.by]);
   const columns: Column<Miss, SortBy>[] = [
     {
       label: 'Company',
@@ -454,13 +497,13 @@ function Misses({ isWanted }: { isWanted: (miss: Miss) => boolean }) {
   return (
     <>
       {menu}
-      <Choices isSmall label="Why they didn't match" chosen={reason} onChoose={(id) => setReason(reason === id ? null : id)} options={(Object.keys(REASONS) as Reason[]).map((id) => ({ id, label: REASONS[id] }))} />
+      <Choices isSmall label="Why they didn't match" chosen={reason} onChoose={(id) => onAsk({ reason: reason === id ? null : id, many: PAGE })} options={(Object.keys(REASONS) as Reason[]).map((id) => ({ id, label: REASONS[id], count: found && (found.counts[id] ?? 0) }))} />
       <p className="hint">What the filter left out. If good jobs end up here, some of its words are too strict.</p>
       {error && <p className="error">{error}</p>}
-      {!read ? (
+      {!list ? (
         !error && <p className="empty">Loading…</p>
       ) : list.length === 0 ? (
-        <p className="empty">{read.hasMore ? 'None among the ones shown so far.' : 'No job here.'}</p>
+        <p className="empty">No job here.</p>
       ) : (
         <ListTable headings={[{ label: 'Job', sort: 'title' }, ...columns]} sort={sort} onSort={setSort}>
           {list.map((miss) => (
@@ -473,9 +516,9 @@ function Misses({ isWanted }: { isWanted: (miss: Miss) => boolean }) {
                 </a>
               }
               menuFor={`${miss.title} at ${miss.company}`}
-              onMenu={menuOf(miss.title, () => [visit('Go to the post ↗', miss.url), { label: 'Keep it', run: () => void keep(miss) }])}
+              onMenu={menuOf(miss.title, () => [visit('Go to the post ↗', miss.url), { label: 'Keep it', run: () => onKeep(miss) }])}
               quick={
-                <button type="button" className="small quick" aria-label={`Keep ${miss.title} at ${miss.company}`} onClick={() => void keep(miss)}>
+                <button type="button" className="small quick" aria-label={`Keep ${miss.title} at ${miss.company}`} onClick={() => onKeep(miss)}>
                   Keep it
                 </button>
               }
@@ -485,8 +528,8 @@ function Misses({ isWanted }: { isWanted: (miss: Miss) => boolean }) {
           ))}
         </ListTable>
       )}
-      {read?.hasMore && (
-        <button type="button" className="list-next" onClick={() => setCount(count + PAGE)}>
+      {list && all! > list.length && (
+        <button type="button" className="list-next" onClick={() => onAsk({ reason, many: many + PAGE })}>
           Show more
         </button>
       )}

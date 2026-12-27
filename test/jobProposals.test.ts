@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { changesOf, isStale, withProposals, type JobProposal } from '../src/jobs/proposals.ts';
 import type { Job } from '../src/jobs/stats.ts';
 
-const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], ...more });
+const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, ...more });
 const base = { why: '', revision: 1, author: 'me', updatedAt: '2026-12-20T10:00:00Z' };
 const status = (of: Job, data: { status: string; note?: string; sent_on?: string }, seen = of.status) => ({ ...base, id: `s${of.id}`, what: 'status', data, seen, job: { ...of, fit: null }, drafts: { documents: [], answers: [] } }) as JobProposal;
 const fit = (of: Job, data: { fit: number; reach?: string; blockers?: string[] }) => ({ ...base, id: `f${of.id}`, what: 'fit', data, job: { ...of, fit: 2 } }) as JobProposal;
@@ -22,7 +22,7 @@ describe('the jobs with what Claude proposed', () => {
     const one = job('1');
     const [added, both] = withProposals([one], [add, fit(one, { fit: 4, reach: 'open' }), status(one, { status: 'ready' })]);
     expect(added).toMatchObject({ id: 'a', title: 'Game Designer', status: 'new', waiting: 'add' });
-    expect(both).toMatchObject({ reach: 'open', status: 'ready', waiting: 'status' });
+    expect(both).toMatchObject({ fit: 4, reach: 'open', status: 'ready', waiting: 'status' });
   });
 
   it('leaves out one whose job a person moved since', () => {

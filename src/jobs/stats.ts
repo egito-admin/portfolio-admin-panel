@@ -39,6 +39,12 @@ export interface Job {
   rejected_by: string | null;
   /** Who posted it, when the source says so. */
   people: { name: string; role: string; url: string }[];
+  /** How well it fits, from 1 to 5, and why. Null until Claude looked. */
+  fit: number | null;
+  fit_notes: string;
+  is_favorite: boolean;
+  /** What its studio posts jobs on. */
+  system: string | null;
 }
 export type Reason = 'title' | 'place' | 'closed';
 export interface Miss {

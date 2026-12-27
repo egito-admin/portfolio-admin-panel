@@ -5,10 +5,11 @@
  */
 import { ApiError } from '../api.ts';
 import { supabase } from '../supabase.ts';
+import { ANSWER_COLUMNS, type Answer } from './answers.ts';
 import { REACH, type Job } from './stats.ts';
 
 /** The job as it is now. */
-type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers'> & { fit: number | null };
+type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system'>;
 type Added = Pick<Job, 'title' | 'company' | 'url'> & Partial<Pick<Job, 'location' | 'pay'> & { description: string; posted_at: string; source: string; type: string }>;
 interface Moved {
   status: string;
@@ -27,7 +28,7 @@ interface Fit {
 /** What Claude wrote for a job, to read before saying that it's ready. */
 export interface Drafts {
   documents: { id: string; slot: 'cv' | 'letter' | 'text' }[];
-  answers: { question: string; answer: string; needs: string | null }[];
+  answers: Answer[];
 }
 
 export type JobProposal = {
@@ -58,24 +59,28 @@ interface Row {
 }
 const asProposal = ({ job_id, updated_at, ...row }: Row, jobs?: Map<string, Now>, drafts?: Map<string, Drafts>) => ({ ...row, updatedAt: updated_at, ...(job_id && { job: jobs?.get(job_id), drafts: drafts?.get(job_id) }) }) as JobProposal;
 
-export async function loadJobProposals(): Promise<JobProposal[]> {
-  const rows = await read<Row[]>('Reading what Claude proposed for the jobs', supabase.from('job_proposals').select('id, what, job_id, data, why, seen, revision, author, updated_at').is('decided_at', null).order('updated_at'));
-  const ids = [...new Set(rows.flatMap(({ job_id }) => job_id ?? []))];
-  if (!ids.length) return rows.map((row) => asProposal(row));
-  const [jobs, documents, answers] = await Promise.all([
-    read<Now[]>('Reading the jobs', supabase.from('jobs').select('id, title, company, url, location, status, reach, blockers, fit').in('id', ids)),
+/** What's drafted for each of these jobs. */
+export async function loadDrafts(ids: string[]): Promise<Map<string, Drafts>> {
+  const [documents, answers] = await Promise.all([
     read<{ document_id: string; job_id: string; slot: Drafts['documents'][number]['slot'] }[]>("Reading the jobs' drafts", supabase.from('job_documents').select('document_id, job_id, slot').in('job_id', ids).order('slot')),
-    read<{ job_id: string; question: string; answer: string; needs_input: string | null }[]>("Reading the jobs' answers", supabase.from('job_answers').select('job_id, question, answer, needs_input').in('job_id', ids).order('place')),
+    read<(Answer & { job_id: string })[]>("Reading the jobs' answers", supabase.from('job_answers').select(`job_id, ${ANSWER_COLUMNS}`).in('job_id', ids).order('place')),
   ]);
-  const drafts = new Map(
+  return new Map(
     ids.map((id) => [
       id,
       {
         documents: documents.filter(({ job_id }) => job_id === id).map(({ document_id, slot }) => ({ id: document_id, slot })),
-        answers: answers.filter(({ job_id }) => job_id === id).map(({ question, answer, needs_input }) => ({ question, answer, needs: needs_input })),
+        answers: answers.filter(({ job_id }) => job_id === id),
       },
     ]),
   );
+}
+
+export async function loadJobProposals(): Promise<JobProposal[]> {
+  const rows = await read<Row[]>('Reading what Claude proposed for the jobs', supabase.from('job_proposals').select('id, what, job_id, data, why, seen, revision, author, updated_at').is('decided_at', null).order('updated_at'));
+  const ids = [...new Set(rows.flatMap(({ job_id }) => job_id ?? []))];
+  if (!ids.length) return rows.map((row) => asProposal(row));
+  const [jobs, drafts] = await Promise.all([read<Now[]>('Reading the jobs', supabase.from('job_facts').select('id, title, company, url, location, status, reach, blockers, fit, finds, system').in('id', ids)), loadDrafts(ids)]);
   // A job deleted between the two reads takes its proposals along.
   const known = new Map(jobs.map((job) => [job.id, job]));
   return rows.filter(({ job_id }) => job_id === null || known.has(job_id)).map((row) => asProposal(row, known, drafts));
@@ -129,11 +134,11 @@ export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[]
   const added = proposals.flatMap(({ id, what, data, updatedAt }): ShownJob[] => {
     if (what !== 'add') return [];
     const { title, company, url, location = '', pay = '', posted_at = null } = data as Added;
-    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], waiting: 'add' }];
+    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, waiting: 'add' }];
   });
   const changed = jobs.map((job) =>
     (about.get(job.id) ?? []).reduce<ShownJob>((now, one) => {
-      if (one.what === 'fit') return { ...now, reach: one.data.reach ?? now.reach, blockers: one.data.blockers ?? now.blockers, waiting: now.waiting ?? 'fit' };
+      if (one.what === 'fit') return { ...now, fit: one.data.fit, fit_notes: one.data.fit_notes ?? '', reach: one.data.reach ?? now.reach, blockers: one.data.blockers ?? now.blockers, waiting: now.waiting ?? 'fit' };
       if (one.what !== 'status') return now;
       const { status, note = '', sent_on } = one.data;
       const moved = { ...now, status_at: one.updatedAt, status_note: note, waiting: 'status' as const };

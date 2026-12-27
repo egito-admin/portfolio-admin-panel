@@ -1,9 +1,22 @@
-/** What narrows the list of jobs down. Null, or no days, lets every job through. */
-import { roleOf, sourceName, type Job } from './stats.ts';
+/** Which pile a job is in, and what narrows a pile down. Null, or no days, lets every job through. */
+import { outcomeOf, roleOf, sourceName, type Job } from './stats.ts';
+
+/** Every job is in one of these. A favorite is one nobody decided about yet, so it leaves once someone applies or rejects it. */
+export type Pile = 'New' | 'Favorites' | 'Applied' | 'Rejected';
+export const pileOf = (job: Pick<Job, 'is_applied' | 'status' | 'is_favorite'>): Pile => {
+  const outcome = outcomeOf(job);
+  return outcome === 'applied' ? 'Applied' : outcome === 'rejected' ? 'Rejected' : job.is_favorite ? 'Favorites' : 'New';
+};
+
+/** The folders by how well a job fits, the best first. */
+export const FITS = [5, 4, 3, 2, 1];
+export const NOT_RATED = 0;
 
 export interface JobFilters {
   /** A category's name, or '' for the jobs without one. */
   category: string | null;
+  /** How well it fits, from 1 to 5, or NOT_RATED. */
+  fit: number | null;
   /** The kind of work, read from the title. */
   role: string | null;
   reach: string | null;
@@ -13,21 +26,22 @@ export interface JobFilters {
   /** Posted or edited in the last so many days. */
   editedDays: number | null;
 }
-export const NO_FILTERS: JobFilters = { category: null, role: null, reach: null, source: null, days: null, editedDays: null };
+export const NO_FILTERS: JobFilters = { category: null, fit: null, role: null, reach: null, source: null, days: null, editedDays: null };
 export const DAYS: Record<number, string> = { 1: 'The last day', 7: 'The last 7 days', 30: 'The last 30 days' };
 
 const DAY = 24 * 60 * 60 * 1000;
-type Shown = Pick<Job, 'title' | 'category' | 'reach' | 'finds' | 'posted_at' | 'edited_at' | 'found_at'>;
+type Shown = Pick<Job, 'title' | 'category' | 'fit' | 'reach' | 'finds' | 'posted_at' | 'edited_at' | 'found_at'>;
 
 /** When it was edited, if that was at least a day after it was posted. Many are touched up right away. */
 export const editedLater = ({ posted_at, edited_at }: Pick<Job, 'posted_at' | 'edited_at'>) => (edited_at && (!posted_at || Date.parse(edited_at) - Date.parse(posted_at) >= DAY) ? edited_at : null);
 
-export function passes(job: Shown, { category, role, reach, source, days, editedDays }: JobFilters, now: number): boolean {
+export function passes(job: Shown, { category, fit, role, reach, source, days, editedDays }: JobFilters, now: number): boolean {
   // One that doesn't say when it was posted was up at least when it was found.
   const postedAt = job.posted_at ?? job.found_at;
   const isWithin = (moment: string, most: number | null) => most === null || now - Date.parse(moment) <= most * DAY;
   return (
     (category === null || (job.category ?? '') === category) &&
+    (fit === null || (job.fit ?? NOT_RATED) === fit) &&
     (role === null || roleOf(job.title) === role) &&
     (reach === null || job.reach === reach) &&
     (source === null || job.finds.some(({ via }) => sourceName(via) === source)) &&

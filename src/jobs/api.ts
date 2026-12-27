@@ -5,7 +5,7 @@ import type { WordsChange } from '../cv/words.ts';
 import { supabase } from '../supabase.ts';
 import type { Alerts, Board, BoardPlace, Kind, SearchRules, Service } from './search.ts';
 import type { Quiet, Times } from './times.ts';
-import type { Job, Miss, MissCount } from './stats.ts';
+import type { Job, Miss, MissCount, Reason } from './stats.ts';
 
 const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what} didn't work: ${error.message}`);
@@ -144,12 +144,12 @@ export async function loadPost(id: string): Promise<string> {
 }
 export const loadMissCounts = () => readAll<MissCount>("Counting the jobs that didn't match", 'job_miss_counts', ['day', 'via', 'host', 'reason']);
 
-/** The newest jobs that didn't match, and whether there are more. */
-export async function loadMisses(count: number): Promise<{ misses: Miss[]; hasMore: boolean }> {
-  const { data, error } = await supabase.from('job_misses').select('id, via, url, company, title, location, reason, why, found_at, posted_at, edited_at').is('job_id', null).order('found_at', { ascending: false }).order('id', { ascending: false }).range(0, count);
+/** Of the jobs that didn't match and have these words: how many for each reason, and the newest `many`, of one reason or of all. */
+export async function findMisses(words: string, reason: Reason | null, many: number): Promise<{ counts: Partial<Record<Reason, number>>; misses: Miss[] }> {
+  const { data, error } = await supabase.rpc('job_find_misses', { words, reason, many });
   fail("Reading the jobs that didn't match", error);
-  const misses = (data as Miss[]).slice(0, count).map((miss) => ({ ...miss, posted_at: miss.posted_at && dayHere(miss.posted_at) }));
-  return { misses, hasMore: data!.length > count };
+  const { counts, misses } = data as { counts: Partial<Record<Reason, number>>; misses: Miss[] };
+  return { counts, misses: misses.map((miss) => ({ ...miss, posted_at: miss.posted_at && dayHere(miss.posted_at) })) };
 }
 
 /** Moves a job that wasn't sent to the rejected ones, or back from them. `seen` is where the page had it. */
@@ -165,6 +165,9 @@ export async function markApplied({ id }: Job): Promise<void> {
 /** Null takes it out of its category. */
 export async function setCategory({ id }: Job, category: string | null): Promise<void> {
   fail('Saving the category', (await supabase.from('jobs').update({ category_id: category }).eq('id', id)).error);
+}
+export async function setFavorite({ id }: Job, isFavorite: boolean): Promise<void> {
+  fail('Saving the favorite', (await supabase.from('jobs').update({ is_favorite: isFavorite }).eq('id', id)).error);
 }
 /** Puts a job that the filter left out with the new ones. */
 export async function keepMiss({ id }: Miss): Promise<void> {

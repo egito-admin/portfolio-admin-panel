@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 interface Props<Id extends string> {
   label: string;
-  options: { id: Id; label: ReactNode; count?: number; /** One that matters less, at the end of the row. */ isAside?: boolean }[];
+  options: { id: Id; label: ReactNode; count?: number | null; /** One that matters less, at the end of the row. */ isAside?: boolean }[];
   chosen: Id | null;
   onChoose: (id: Id) => void;
   /** Rounder and smaller, for a second choice under the first. */
@@ -13,7 +13,7 @@ interface Props<Id extends string> {
 export function Choices<Id extends string>({ label, options, chosen, onChoose, isSmall }: Props<Id>) {
   const button = (option: Props<Id>['options'][number]) => (
     <button key={option.id} type="button" className={`${isSmall ? 'chip' : ''}${chosen === option.id ? ' on' : ''}`} aria-pressed={chosen === option.id} onClick={() => onChoose(option.id)}>
-      {option.label} {option.count !== undefined && <small>{option.count}</small>}
+      {option.label} {typeof option.count === 'number' && <small>{option.count}</small>}
     </button>
   );
   const asides = options.filter(({ isAside }) => isAside);

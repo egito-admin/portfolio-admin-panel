@@ -100,8 +100,19 @@ export async function loadJobProposals(): Promise<JobProposal[]> {
 export async function approveJob({ id, revision }: JobProposal): Promise<void> {
   await read("That didn't work", supabase.rpc('job_approve', { proposal: id, expected: revision }));
 }
-export async function declineJob({ id, revision }: JobProposal): Promise<void> {
-  await read("That didn't work", supabase.rpc('job_decline', { proposal: id, expected: revision }));
+/** Turns it down. A job's drafts are thrown away with it, except the documents to `keep`. */
+export async function declineJob({ id, revision }: JobProposal, keep: string[] = []): Promise<void> {
+  await read("That didn't work", supabase.rpc('job_decline', { proposal: id, expected: revision, keep }));
+}
+
+const SLOT = { cv: 'CV', letter: 'cover letter', text: 'letter as text' };
+export const slotName = (slot: keyof typeof SLOT) => SLOT[slot].replace(/^./, (first) => first.toUpperCase());
+/** What discarding a card throws away and what it leaves in the library, in words. Null when it has no drafts of its own to throw away. */
+export function draftsGone(proposal: JobProposal, kept: ReadonlySet<string>): { gone: string[]; stays: string[] } | null {
+  if (proposal.what !== 'status' || proposal.data.status !== 'ready' || isStale(proposal)) return null;
+  const { documents, answers } = proposal.drafts;
+  const names = (isKept: boolean) => documents.filter(({ id }) => kept.has(id) === isKept).map(({ slot }) => `the ${SLOT[slot]}`);
+  return { gone: [...names(false), ...(answers.length ? [answers.length === 1 ? 'its answer' : `its ${answers.length} answers`] : [])], stays: names(true) };
 }
 
 /** Approves or discards all of these, or none if someone changed one since. */

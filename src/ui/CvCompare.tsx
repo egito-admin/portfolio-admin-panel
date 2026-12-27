@@ -33,7 +33,7 @@ export interface Side {
 /** A CV as it is now. */
 export function sideNow(document: CvDocument, label: string, documents: CvDocument[]): Side {
   const layout = documents.find((item) => item.id === document.layoutId);
-  return { key: `${document.id} ${document.version} ${layout?.id} ${layout?.version} ${document.role}`, label, content: document.content, load: () => presentSource(document, layout) };
+  return { key: `${document.id} ${document.version} ${layout?.id} ${layout?.version} ${document.role} ${document.job}`, label, content: document.content, load: () => presentSource(document, layout) };
 }
 
 interface Props {

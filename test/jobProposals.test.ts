@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardsOf, changesOf, isStale, withProposals, type JobProposal } from '../src/jobs/proposals.ts';
+import { cardsOf, changesOf, draftsGone, isStale, withProposals, type JobProposal } from '../src/jobs/proposals.ts';
 import type { Job } from '../src/jobs/stats.ts';
 
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, ...more });
@@ -50,5 +50,22 @@ describe('the jobs with what Claude proposed', () => {
       { label: 'Obstacles', before: 'C++ (just so you know)', after: 'Asks for German (pretty bad for you), C++ (just so you know)' },
     ]);
     expect(changesOf(add)).toEqual([{ label: 'Pay', after: '$10' }]);
+  });
+});
+
+describe("what discarding a job's drafts throws away", () => {
+  const documents = [{ id: 'c', slot: 'cv' }, { id: 'l', slot: 'letter' }];
+  const drafted = (of: Job, seen = 'new', answers = 3) => ({ ...status(of, { status: 'ready' }, seen), drafts: { documents, answers: Array(answers).fill({}) } }) as JobProposal;
+
+  it('is everything, except what someone unticked', () => {
+    expect(draftsGone(drafted(job('1')), new Set())).toEqual({ gone: ['the CV', 'the cover letter', 'its 3 answers'], stays: [] });
+    expect(draftsGone(drafted(job('1'), 'new', 1), new Set(['c']))).toEqual({ gone: ['the cover letter', 'its answer'], stays: ['the CV'] });
+    expect(draftsGone(drafted(job('1'), 'new', 0), new Set(['c', 'l']))).toEqual({ gone: [], stays: ['the CV', 'the cover letter'] });
+  });
+
+  it('is nothing for another card, or once someone moved the job', () => {
+    expect(draftsGone(add, new Set())).toBeNull();
+    expect(draftsGone(status(job('1'), { status: 'skipped', note: 'No' }), new Set())).toBeNull();
+    expect(draftsGone(drafted(job('1', { status: 'needs' })), new Set())).toBeNull();
   });
 });

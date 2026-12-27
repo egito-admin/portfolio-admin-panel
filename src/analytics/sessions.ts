@@ -27,6 +27,7 @@ export interface UmamiEvent {
   urlQuery: string | null;
   referrerDomain: string | null;
   utmSource: string | null;
+  utmCampaign: string | null;
   browser: string | null;
   os: string | null;
   device: string | null;
@@ -69,6 +70,8 @@ export interface Visit {
   /** The outside site this visit came from, or null for none. */
   referrer: string | null;
   source: string;
+  /** The job applications whose CV or letter had the link, by the ID in it (cv/jobLinks.ts). */
+  applications: string[];
 }
 
 export interface Session {
@@ -140,6 +143,7 @@ export function readEvents(records: CsvRecord[]): UmamiEvent[] {
       urlQuery: row.url_query || null,
       referrerDomain: row.referrer_domain || null,
       utmSource: row.utm_source || null,
+      utmCampaign: row.utm_campaign || null,
       browser: row.browser,
       os: row.os,
       device: row.device,
@@ -157,6 +161,8 @@ export function readEvents(records: CsvRecord[]): UmamiEvent[] {
     }));
 }
 
+/** What a job's ID in a link looks like. Any other campaign isn't an application. */
+const LINK_ID = /^[0-9a-f]{8}$/;
 const host = (domain: string) => domain.toLowerCase().replace(/^www\./, '');
 
 /**
@@ -351,6 +357,7 @@ export function buildSessions(events: UmamiEvent[], config: ReportConfig): Sessi
             pageviews: part.filter((event) => event.eventType === 1),
             referrer: part.map(outside).find(Boolean) ?? null,
             source: source ?? 'Direct',
+            applications: [...new Set(part.flatMap(({ utmCampaign }) => (utmCampaign && LINK_ID.test(utmCampaign) ? utmCampaign : [])))],
           })),
         )
         .sort((a, b) => a.start.getTime() - b.start.getTime());

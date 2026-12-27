@@ -9,6 +9,7 @@ import { noteOf, notesIn, type Note } from '../notes.ts';
 import { supabase } from '../supabase.ts';
 import type { Company, Rules } from './checks.ts';
 import { filesAt, LARGEST, packagePath, together, type CvFile, type Source } from './files.ts';
+import { jobLinkOf } from './jobLinks.ts';
 import { LiveText, type Missed, type Transport } from './live.ts';
 import type { WordsChange } from './words.ts';
 
@@ -47,6 +48,8 @@ export interface CvDocument {
   categoryId: string | null;
   /** The site's role page its links open, from its category. Null for the homepage. One that was sent keeps the role it had. */
   role: string | null;
+  /** The job it was made for. Null for any other. */
+  job: string | null;
   tags: string[];
   isTemplate: boolean;
   content: string;
@@ -98,7 +101,18 @@ const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
 };
 
-const asDocument = (row: Record<string, unknown>, categories: Category[]) =>
+/** What a document is with, by its own ID. */
+interface Around {
+  categories: Category[];
+  jobs: Map<string, string>;
+}
+const loadAround = async (): Promise<Around> => {
+  const [categories, { data, error }] = await Promise.all([loadCategories(), supabase.from('job_documents').select('document_id, job_id')]);
+  fail('Reading the jobs of the CVs', error);
+  return { categories, jobs: new Map((data ?? []).map((row) => [row.document_id, row.job_id])) };
+};
+
+const asDocument = (row: Record<string, unknown>, { categories, jobs }: Around) =>
   ({
     id: row.id,
     kind: row.kind,
@@ -108,6 +122,7 @@ const asDocument = (row: Record<string, unknown>, categories: Category[]) =>
     folderId: row.folder_id,
     categoryId: row.category_id,
     role: row.frozen_at ? row.frozen_role : (categories.find((category) => category.id === row.category_id)?.siteRole ?? null),
+    job: jobs.get(row.id as string) ?? null,
     tags: row.tags,
     isTemplate: row.is_template,
     content: row.content,
@@ -133,16 +148,16 @@ const asDocument = (row: Record<string, unknown>, categories: Category[]) =>
 
 /** Every CV and layout, the last edited first. */
 export async function loadCvs(): Promise<CvDocument[]> {
-  const [{ data, error }, categories] = await Promise.all([supabase.from('cv_documents').select(COLUMNS).order('updated_at', { ascending: false }), loadCategories()]);
+  const [{ data, error }, around] = await Promise.all([supabase.from('cv_documents').select(COLUMNS).order('updated_at', { ascending: false }), loadAround()]);
   fail('Reading the CVs', error);
-  return (data ?? []).map((row) => asDocument(row, categories));
+  return (data ?? []).map((row) => asDocument(row, around));
 }
 
 /** One CV or layout as the database has it now, or null when it's gone. */
 export async function loadCv(id: string): Promise<CvDocument | null> {
-  const [{ data, error }, categories] = await Promise.all([supabase.from('cv_documents').select(COLUMNS).eq('id', id).maybeSingle(), loadCategories()]);
+  const [{ data, error }, around] = await Promise.all([supabase.from('cv_documents').select(COLUMNS).eq('id', id).maybeSingle(), loadAround()]);
   fail('Reading the CV', error);
-  return data ? asDocument(data, categories) : null;
+  return data ? asDocument(data, around) : null;
 }
 
 export interface NewCv {
@@ -166,7 +181,7 @@ export async function createCv(cv: NewCv): Promise<CvDocument> {
     .select(COLUMNS)
     .single();
   fail(`Adding ${cv.name}`, error);
-  return asDocument(data!, await loadCategories());
+  return asDocument(data!, await loadAround());
 }
 
 export type Details = Partial<Pick<CvDocument, 'name' | 'folderId' | 'categoryId' | 'tags' | 'isTemplate' | 'purpose' | 'layoutId' | 'status'>>;
@@ -313,7 +328,7 @@ async function namesIn(folder: string): Promise<string[]> {
 export async function sentSource(cv: CvDocument): Promise<Source> {
   const [own, layouts, packages] = await Promise.all([loadFiles(cv.id), cv.layoutId ? loadFiles(cv.layoutId) : [], namesIn(`${cv.id}/packages`)]);
   const kept = packages.map((object) => ({ path: packagePath(object.split('/').at(-1)!.replace(/\.tar\.gz$/, '')), object }));
-  return { content: cv.content, layout: cv.frozenLayout || null, role: cv.role, files: [...together(filesAt(own), filesAt(layouts, cv.frozenLayoutVersion ?? 0)), ...kept] };
+  return { content: cv.content, layout: cv.frozenLayout || null, role: cv.role, job: jobLinkOf(cv), files: [...together(filesAt(own), filesAt(layouts, cv.frozenLayoutVersion ?? 0)), ...kept] };
 }
 
 // ── history and comments ────────────────────────────────────────────────────────────────
@@ -376,19 +391,19 @@ export const cvNotes = notesIn('cv_notes');
  * session, so the layout is the one its session at the time ended with. It doesn't keep the
  * role, so the links are the ones it would have now.
  */
-export async function pastSource({ id, role }: Pick<CvDocument, 'id' | 'role'>, version: Pick<CvVersion, 'content' | 'number' | 'layoutId' | 'layoutVersion'>): Promise<Source> {
+export async function pastSource({ id, role, ...cv }: Pick<CvDocument, 'id' | 'role' | 'job' | 'purpose'>, version: Pick<CvVersion, 'content' | 'number' | 'layoutId' | 'layoutVersion'>): Promise<Source> {
   const { layoutId } = version;
   const then = version.layoutVersion ?? 0;
   const [own, layouts, sessions] = await Promise.all([loadFiles(id), layoutId ? loadFiles(layoutId) : [], layoutId ? loadVersions(layoutId) : []]);
   const layout = sessions.filter((session) => session.number >= then).sort((a, b) => a.number - b.number)[0];
-  return { content: version.content, layout: layout?.content ?? null, role, files: together(filesAt(own, version.number), filesAt(layouts, then)) };
+  return { content: version.content, layout: layout?.content ?? null, role, job: jobLinkOf(cv), files: together(filesAt(own, version.number), filesAt(layouts, then)) };
 }
 
 /** What a CV is drawn from now. One that was sent is drawn as it was then. */
 export async function presentSource(cv: CvDocument, layout: CvDocument | undefined): Promise<Source> {
   if (cv.frozenAt) return sentSource(cv);
   const [own, theirs] = await Promise.all([loadFiles(cv.id), layout ? loadFiles(layout.id) : []]);
-  return { content: cv.content, layout: layout?.content ?? null, role: cv.role, files: together(filesAt(own), filesAt(theirs)) };
+  return { content: cv.content, layout: layout?.content ?? null, role: cv.role, job: jobLinkOf(cv), files: together(filesAt(own), filesAt(theirs)) };
 }
 
 /** The text of a CV that isn't open in this window, to change it as one edit among everyone's. */

@@ -26,12 +26,16 @@ export type Dimension =
   | 'language'
   | 'source'
   | 'referrer'
+  | 'application'
   | 'entry'
   | 'exit'
   | 'page'
   | 'event'
   | 'weekday'
   | 'hour';
+
+/** The value of a visit that has none. */
+export const NONE = '(none)';
 
 export const dimensionLabels: Record<Dimension, string> = {
   visitor: 'Visitor',
@@ -45,6 +49,7 @@ export const dimensionLabels: Record<Dimension, string> = {
   language: 'Language',
   source: 'Source',
   referrer: 'Referrer',
+  application: 'Application',
   entry: 'Entry page',
   exit: 'Exit page',
   page: 'Viewed page',
@@ -213,7 +218,7 @@ export function visitorLabel(session: ClassifiedSession) {
 /** The values a visit has for a dimension. Most have one; viewed pages and events can have many. */
 export function valuesOf(row: VisitRow, dimension: Dimension): string[] {
   const { visit, session } = row;
-  const one = (value: string | null | undefined) => [value || '(none)'];
+  const one = (value: string | null | undefined) => [value || NONE];
   switch (dimension) {
     case 'visitor': return [session.id];
     case 'country': return one(session.country);
@@ -226,6 +231,7 @@ export function valuesOf(row: VisitRow, dimension: Dimension): string[] {
     case 'language': return one(session.language);
     case 'source': return [visit.source];
     case 'referrer': return one(visit.referrer);
+    case 'application': return visit.applications.length ? visit.applications : [NONE];
     case 'entry': return one(visit.pageviews[0] && pathOf(visit.pageviews[0]));
     case 'exit': return one(visit.pageviews.at(-1) && pathOf(visit.pageviews.at(-1)!));
     case 'page': return [...new Set(visit.pageviews.map(pathOf))];

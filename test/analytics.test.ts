@@ -219,7 +219,7 @@ test('a session splits into its visits, each with its own source and duration', 
 const arrival = (minute: number, referrerDomain: string | null, utmSource: string | null, urlPath = '/') =>
   ({
     sessionId: 'roger', visitId: 'v1', eventId: `e${minute}`, createdAt: new Date(Date.UTC(2026, 10, 24, 12, minute)),
-    eventType: 1, eventName: null, urlPath, urlQuery: null, referrerDomain, utmSource, browser: 'Chrome', os: 'Windows 10',
+    eventType: 1, eventName: null, urlPath, urlQuery: null, referrerDomain, utmSource, utmCampaign: null as string | null, browser: 'Chrome', os: 'Windows 10',
     device: 'desktop', screen: '1920x1080', language: 'en', country: 'BR', region: 'RJ', city: null, flag: 'me',
     timeZone: null, ipTimeZone: null, network: null,
   }) satisfies Parameters<typeof buildSessions>[0][number];
@@ -231,6 +231,14 @@ test('arriving from somewhere else mid-visit starts a new visit with its own sou
   );
   assert.deepEqual(roger.visits.map((v) => [v.id, v.source, v.pageviews.length]), [['v1', 'LinkedIn', 2], ['v1~2', 'github.com', 1]]);
   assert.deepEqual(roger.sources, ['LinkedIn', 'github.com']);
+});
+
+test("a visit says which applications' links it came from, and no other campaign", () => {
+  const [roger] = buildSessions(
+    [{ ...arrival(0, null, 'cv'), utmCampaign: '3f2a91bc' }, arrival(1, null, null, '/games/hotel-77/'), { ...arrival(3, null, 'cv'), utmCampaign: '3f2a91bc' }, { ...arrival(9, 'github.com', 'github'), utmCampaign: 'spring' }],
+    reportConfig,
+  );
+  assert.deepEqual(roger.visits.map((v) => [v.source, v.applications]), [['cv', ['3f2a91bc']], ['github.com', []]]);
 });
 
 test('a direct start followed by an outside arrival is two visits', () => {
@@ -256,7 +264,7 @@ const dubai = (sessionId: string, visitId: string, minute: number, eventType: nu
   ({
     sessionId, visitId, eventId: `${sessionId}-${minute}-${eventType}`, createdAt: new Date(Date.UTC(2026, 10, 25, 5, minute)),
     eventType, eventName: eventType === CLICK ? 'play-build' : null, urlPath: '/games/covid-35/', urlQuery: 'utm_source=chatgpt.com',
-    referrerDomain: null, utmSource: 'chatgpt.com', browser: 'chrome', os: 'Mac OS', device: 'laptop', screen: '1470x956',
+    referrerDomain: null, utmSource: 'chatgpt.com', utmCampaign: null, browser: 'chrome', os: 'Mac OS', device: 'laptop', screen: '1470x956',
     language: 'en-US', country: 'AE', region: 'AE-DU', city: 'Dubai', flag: null, timeZone: null, ipTimeZone: null, network: null,
     ...change,
   }) satisfies Parameters<typeof buildSessions>[0][number];

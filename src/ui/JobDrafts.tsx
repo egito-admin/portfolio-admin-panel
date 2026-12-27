@@ -4,10 +4,8 @@
  */
 import { useState } from 'react';
 import { needsYou, saveAnswer, type Answer } from '../jobs/answers.ts';
-import type { Drafts } from '../jobs/proposals.ts';
+import { slotName, type Drafts } from '../jobs/proposals.ts';
 import { applyAt, type Posted } from '../jobs/search.ts';
-
-const SLOT: Record<Drafts['documents'][number]['slot'], string> = { cv: 'CV', letter: 'Cover letter', text: 'Letter as text' };
 
 /** What someone is writing, by the answer's id. `seen` is the answer they started from. */
 type Writing = Map<string, { text: string; seen: Answer }>;
@@ -22,9 +20,11 @@ interface Props {
   onSaved: () => Promise<void>;
   /** It was sent, so nothing in it can change. */
   isSent?: boolean;
+  /** The documents that stay when the card is discarded, on a card that takes the others along. */
+  keeping?: { kept: ReadonlySet<string>; onKeep: (id: string, keep: boolean) => void };
 }
 
-export function JobDrafts({ job, drafts: { documents, answers }, writing: [writing, setWriting], onSaved, isSent = false }: Props) {
+export function JobDrafts({ job, drafts: { documents, answers }, writing: [writing, setWriting], onSaved, isSent = false, keeping }: Props) {
   const form = applyAt(job);
   const write = (id: string, now: { text: string; seen: Answer } | null) =>
     setWriting((before) => {
@@ -43,11 +43,20 @@ export function JobDrafts({ job, drafts: { documents, answers }, writing: [writi
     <div className="job-drafts">
       {(documents.length > 0 || (form && !isSent)) && (
         <div className="row">
-          {documents.map(({ id, slot }) => (
-            <a key={id} className="button small" href={`#/cvs/${id}`}>
-              {SLOT[slot]}
-            </a>
-          ))}
+          {documents.map(({ id, slot }) => {
+            const link = (
+              <a key={id} className="button small" href={`#/cvs/${id}`}>
+                {slotName(slot)}
+              </a>
+            );
+            if (!keeping) return link;
+            return (
+              <span key={id} className="job-document">
+                <input type="checkbox" aria-label={`Discard the ${slotName(slot)} too`} title="Ticked: discarding this card throws it away too. Unticked: it stays in the library." checked={!keeping.kept.has(id)} onChange={(event) => keeping.onKeep(id, !event.target.checked)} />
+                {link}
+              </span>
+            );
+          })}
           {form && !isSent && (
             <a className="button small" href={form.url} target="_blank" rel="noreferrer">
               {form.isForm ? 'Open the form ↗' : 'Open the post to apply ↗'}
@@ -55,6 +64,7 @@ export function JobDrafts({ job, drafts: { documents, answers }, writing: [writi
           )}
         </div>
       )}
+      {keeping && documents.length > 0 && <p className="hint">Discarding this throws away what's ticked. The rest stays in the library.</p>}
       {open.length > 0 && (
         <section className="job-needs">
           <h4>{open.length === 1 ? '1 question needs you' : `${open.length} questions need you`}</h4>

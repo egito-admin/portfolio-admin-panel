@@ -3,6 +3,8 @@
  * Every change of the files makes a new version of the document, so what it had at any
  * version can be told.
  */
+import type { JobLink } from './jobLinks.ts';
+
 export interface CvFile {
   id: string;
   documentId: string;
@@ -24,6 +26,8 @@ export interface Source {
   layout: string | null;
   /** The site's role page its links open, like developer, or null for the homepage. The layout reads it as sys.inputs.role. */
   role: string | null;
+  /** The job it's for, which its links to the site say. Null for one that isn't for a job. */
+  job: JobLink | null;
   files: { path: string; object: string }[];
 }
 

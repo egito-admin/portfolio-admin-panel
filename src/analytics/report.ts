@@ -28,7 +28,7 @@ import {
   type ClassifiedSession, type Kind, type Session, type UmamiEvent,
 } from './sessions.ts';
 import {
-  ENGAGED_MS, addDays, applyFilters, autoGranularity, breakdown, classificationSummary, clock, dimensionLabels, durations,
+  ENGAGED_MS, NONE, addDays, applyFilters, autoGranularity, breakdown, classificationSummary, clock, dimensionLabels, durations,
   eventProperties, events, filterUsage, heatmap, kinds, noFilters, pages, personPages, searchUsage, timeline, totals,
   visitRows, visitors, weekdays,
   type Dimension, type Filters, type Metric, type VisitRow, type VisitorRow,
@@ -236,12 +236,16 @@ function pathWithQuery(path: string, query: string | null) {
 const personLabel = (s: ClassifiedSession) =>
   `#${numbers.get(s.id) ?? '?'} · ${s.city || s.country || 'Unknown place'} · ${s.browser ?? '?'} on ${s.os ?? '?'}`;
 
+/** The jobs that visits can come from, as "Title at Company", by the ID in their links. */
+let jobs = new Map<string, string>();
+
 function labelOf(dimension: Dimension, value: string) {
   if (dimension === 'visitor') {
     const session = byId.get(value);
     return session ? personLabel(session) : value.slice(0, 8);
   }
   if (dimension === 'hour') return `${value}:00`;
+  if (dimension === 'application' && value !== NONE) return jobs.get(value) ?? `Unknown application (${value})`;
   return value;
 }
 
@@ -640,7 +644,7 @@ function overview(rows: VisitRow[]) {
     el(
       'div',
       { class: 'cards' },
-      rankCard('sources', [['source', 'Sources'], ['referrer', 'Referrers']]),
+      rankCard('sources', [['source', 'Sources'], ['referrer', 'Referrers'], ['application', 'Applications']]),
       rankCard('pages', [['page', 'Top pages'], ['entry', 'Entry pages'], ['exit', 'Exit pages']]),
       engagedGamesCard(rows),
       rankCard('locations', [['country', 'Countries'], ['region', 'Regions'], ['city', 'Cities']]),
@@ -694,7 +698,7 @@ function engagedGamesCard(rows: VisitRow[]) {
 function rankCard(name: string, options: [Dimension, string][]) {
   const [dimension, nav] = cardTabs(name, options);
   const metric: Metric = view.count;
-  const data = breakdown(applyFilters(allRows, view.filters, dimension), dimension, metric).filter((r) => r[metric] > 0);
+  const data = breakdown(applyFilters(allRows, view.filters, dimension), dimension, metric).filter((r) => r[metric] > 0 && !(dimension === 'application' && r.value === NONE));
   const all = expanded.has(`${name}:${dimension}`);
   const shown = all ? data : data.slice(0, 9);
   const more = data.length > shown.length ? el('button', { type: 'button', class: 'more' }, `Show all ${data.length}`) : null;
@@ -910,6 +914,7 @@ function profile(session: ClassifiedSession) {
     )
   );
 
+  const applications = [...new Set(rows.flatMap(({ visit }) => visit.applications))];
   return el(
     'article',
     { class: 'profile card' },
@@ -933,6 +938,7 @@ function profile(session: ClassifiedSession) {
       fact('Device', deviceOf(session)),
       fact('Screen · language', `${session.screen ?? '?'} · ${session.language ?? '?'}`),
       fact('Came from', [...new Set(rows.map((r) => r.visit.source))].join(', ')),
+      applications.length > 0 && fact('Application', applications.map((id) => labelOf('application', id)).join(', ')),
       fact('Time zone', zoneFact(session)),
       fact('Network', session.network ?? 'Not recorded'),
       fact('First seen', momentFor(session.start, session)),
@@ -1156,7 +1162,9 @@ function drawMain() {
 /* --- loading --------------------------------------------------------------------- */
 
 /** The page the report is on now, and how it reads the data. Null while it's closed. */
-let opened: { load: LoadPage } | null = null;
+let opened: { load: LoadPage; loadJobs: LoadJobs } | null = null;
+/** Gives the jobs that have a CV or a letter, by the ID in its links. */
+type LoadJobs = () => Promise<Map<string, string>>;
 
 /** Reads everything the collector has and redraws. Says what went wrong in the status line. */
 async function refresh() {
@@ -1164,9 +1172,10 @@ async function refresh() {
   if (!page) return;
   status.textContent = 'Reading the visits…';
   try {
-    const { records, eventData } = await readAll(page.load);
+    const [{ records, eventData }, names] = await Promise.all([readAll(page.load), page.loadJobs()]);
     // Closed, or opened again, while it was reading: that answer is nobody's now.
     if (opened !== page) return;
+    jobs = names;
     const sessions = buildSessions(readEvents(records), reportConfig);
     const first = sessions[0]?.start;
     const last = sessions.reduce((latest, s) => (s.end > latest ? s.end : latest), first ?? new Date(0));
@@ -1229,9 +1238,9 @@ function listen(signal: AbortSignal) {
  * Puts the report in a shadow root and reads the data. Returns how to close it, which also
  * lets go of the data: visits are read again each time, and nothing outlives the page.
  */
-export function openReport(shadow: ShadowRoot, load: LoadPage): () => void {
+export function openReport(shadow: ShadowRoot, load: LoadPage, loadJobs: LoadJobs): () => void {
   const closing = new AbortController();
-  opened = { load };
+  opened = { load, loadJobs };
   shadow.append(root, tip);
   listen(closing.signal);
   void refresh();
@@ -1243,6 +1252,7 @@ export function openReport(shadow: ShadowRoot, load: LoadPage): () => void {
     allRows = [];
     byId = new Map();
     numbers = new Map();
+    jobs = new Map();
     menus.open = null;
     app.classList.add('waiting');
     main.replaceChildren();

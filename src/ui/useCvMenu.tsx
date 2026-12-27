@@ -6,6 +6,7 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { changeCv, copyCv, deleteCv, deleteFolder, loadCv, pinVersions, type CvDocument, type Folder } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
+import { asSent } from '../cv/jobLinks.ts';
 import { pathName, type List } from '../cv/library.ts';
 import { stamp } from '../cv/source.ts';
 import type { useLibrary } from '../cv/useLibrary.ts';
@@ -61,7 +62,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
       // The list's own text can be older than what was typed since.
       const now = (await loadCv(cv.id)) ?? cv;
       await pinVersions([now]);
-      if (now.isText) return download(fileNames([now.name], '.txt')[0]!, now.content);
+      if (now.isText) return download(fileNames([now.name], '.txt')[0]!, asSent(now, now.content));
       download(fileNames([now.name], '.typ')[0]!, stamp(now));
     });
 

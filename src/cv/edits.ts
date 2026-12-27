@@ -8,6 +8,7 @@ import { ApiError } from '../api.ts';
 import { supabase } from '../supabase.ts';
 import { loadCv, loadCvs, loadFiles, openText, presentSource, removeFile, setFile, type CvDocument, type Purpose } from './api.ts';
 import { filesAt, together, type CvFile, type Source } from './files.ts';
+import { jobLinkOf } from './jobLinks.ts';
 import { versionOf } from './site.ts';
 
 type FileChange = 'Added' | 'Replaced' | 'Removed';
@@ -102,7 +103,7 @@ export async function readEdits(id: string, layoutBefore?: string | null): Promi
   const { remove, put } = filesToUndo(own, now.approvedVersion);
   const loadThen = async () => {
     const theirs = layoutThen ? await loadFiles(layoutThen.id) : [];
-    return { content, layout: layoutThen?.content ?? null, role: now.role, files: together(filesAt(own, now.approvedVersion), filesAt(theirs)) };
+    return { content, layout: layoutThen?.content ?? null, role: now.role, job: jobLinkOf(now), files: together(filesAt(own, now.approvedVersion), filesAt(theirs)) };
   };
   return {
     document: now,

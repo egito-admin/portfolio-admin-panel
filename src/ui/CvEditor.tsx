@@ -21,6 +21,7 @@ import { draftOf, markAt, markOf, setActiveMark, setDraft, setDraftColor, setMar
 import { cursorOf } from '../content/cursors.ts';
 import { download, LETTER_PDF_NAME, PDF_NAME } from '../cv/download.ts';
 import { filesAt, together, type Source } from '../cv/files.ts';
+import { asSent, jobLinkOf } from '../cv/jobLinks.ts';
 import { definitionOf, definitions } from '../cv/functions.ts';
 import { pageImages, toPng } from '../cv/images.ts';
 import type { Explain, Snippet } from '../cv/language.ts';
@@ -142,12 +143,14 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   const missing = isText || own.files === null || others.files === null || (isLayout ? !sample : cv.layoutId !== null && !layoutDoc);
   const otherText = other?.content ?? null;
   const sampleRole = sample?.role ?? null;
+  const madeFor = (isLayout ? sample : cv)?.job ?? null;
   const source = useMemo<Source | null>(() => {
     if (cv.frozenAt) return sent;
     if (missing) return null;
     const [mine, theirs] = [filesAt(own.files!), filesAt(others.files!)];
-    return isLayout ? { content: otherText!, layout: doc.text, role: sampleRole, files: together(theirs, mine) } : { content: doc.text, layout: otherText, role: cv.role, files: together(mine, theirs) };
-  }, [cv.frozenAt, cv.role, sampleRole, sent, missing, isLayout, doc.text, otherText, own.files, others.files]);
+    const job = jobLinkOf({ job: madeFor, purpose: cv.purpose });
+    return isLayout ? { content: otherText!, layout: doc.text, role: sampleRole, job, files: together(theirs, mine) } : { content: doc.text, layout: otherText, role: cv.role, job, files: together(mine, theirs) };
+  }, [cv.frozenAt, cv.role, cv.purpose, madeFor, sampleRole, sent, missing, isLayout, doc.text, otherText, own.files, others.files]);
   const drawing = useDrawing(source);
   const history = useHistory();
   const sidebar = useSidebar('cvs');
@@ -372,7 +375,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
     save(async () => {
       const version = canEdit ? await live.flush() : cv.version;
       if (canEdit) await pinVersions([{ id: cv.id, version }]);
-      if (isText) return download(fileNames([cv.name], '.txt')[0]!, live.text);
+      if (isText) return download(fileNames([cv.name], '.txt')[0]!, asSent(cv, live.text));
       download(fileNames([cv.name], '.typ')[0]!, stamp({ id: cv.id, version, role: cv.role, content: live.text }));
     });
 
@@ -644,7 +647,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
             </div>
           )}
           {side === 'page' && pageView}
-          {side === 'words' && <LetterWords text={isText ? doc.text : null} source={source} versions={documents.filter((item) => item.isText && item.copiedFrom === cv.id && item.status !== 'trashed' && !isText)} onMake={isText ? undefined : makeVersion} />}
+          {side === 'words' && <LetterWords letter={cv} text={isText ? doc.text : null} source={source} versions={documents.filter((item) => item.isText && item.copiedFrom === cv.id && item.status !== 'trashed' && !isText)} onMake={isText ? undefined : makeVersion} />}
           {side === 'checks' && <Checks noun={noun} checks={checks} onGo={(line) => goTo((code) => code.goTo(code.lineStart(line)))} onWords={() => setForm('words')} />}
           {side === 'comments' && <Notes thing={noun} me={me} nameOf={nameOf} colorOf={colorOf} state={notes} changes={cvNotes} onAnswer={(to, { body, color }) => addNote(cv.id, body, { replyTo: to, color })} draft={draft} onDropDraft={dropDraft} written={written} onWrite={setWritten} box={noteBox} onAdd={addComment} active={active} onShow={showComment} />}
           {side === 'files' && (

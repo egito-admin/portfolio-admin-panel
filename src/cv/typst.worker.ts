@@ -17,6 +17,7 @@ import italic from './fonts/lmroman10-italic.otf?url';
 import regular from './fonts/lmroman10-regular.otf?url';
 import title from './fonts/lmroman12-bold.otf?url';
 import caps from './fonts/lmromancaps10-regular.otf?url';
+import { LINKED, LINKED_SOURCE } from './jobLinks.ts';
 import { readerFile, readerFiles, WORDS } from './plainText.ts';
 import type { Answer, Request } from './typst.ts';
 
@@ -145,7 +146,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
     // The layout refuses to build more than one page, except in the panel, which has to
     // show what runs over. The checks count the pages here instead. Its links to the
     // portfolio open the page of this role.
-    const inputs = { panel: '1', role: data.role ?? '' };
+    const inputs = { panel: '1', role: data.role ?? '', ...(data.job && { job: data.job.id, sent: data.job.sent }) };
     const problemsOf = (diagnostics: DiagnosticsData['full'][] | undefined) =>
       (diagnostics ?? []).map((item) => {
         const [line, column] = item.range.split('-')[0]!.split(':').map(Number);
@@ -164,8 +165,9 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
     }
     compiler.addSource('/main.typ', data.content);
     if (data.layout !== null) compiler.addSource('/layout.typ', data.layout);
+    if (data.job) compiler.addSource(LINKED, LINKED_SOURCE);
     const { result, diagnostics } = await compiler.compile({
-      mainFilePath: '/main.typ',
+      mainFilePath: data.job ? LINKED : '/main.typ',
       format: data.want === 'pdf' ? CompileFormatEnum.pdf : CompileFormatEnum.vector,
       inputs,
       diagnostics: 'full',

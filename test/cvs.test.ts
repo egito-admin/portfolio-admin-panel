@@ -43,7 +43,7 @@ const run = (change: Partial<Parameters<typeof checkCv>[0]> = {}) => checkCv({ c
 const ids = (checks: ReturnType<typeof run>) => checks.map((check) => check.id);
 
 const cv = (change: Partial<CvDocument>): CvDocument => ({
-  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', purpose: 'cv', isText: false, name: 'Designer', folderId: null, categoryId: null, role: null, tags: [], isTemplate: false, content: TEXT, version: 1, approvedVersion: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
+  id: '11111111-1111-1111-1111-111111111111', kind: 'cv', purpose: 'cv', isText: false, name: 'Designer', folderId: null, categoryId: null, role: null, job: null, tags: [], isTemplate: false, content: TEXT, version: 1, approvedVersion: 1, layoutId: 'layout', copiedFrom: null, copiedVersion: null,
   status: 'active', sitePath: null, siteVersion: null, siteLayoutId: null, siteLayoutVersion: null, frozenAt: null, frozenLayout: null, frozenLayoutVersion: null, sentTo: null, createdBy: null, createdAt: '2026-12-23T00:00:00Z', updatedBy: null, updatedAt: '2026-12-23T00:00:00Z', ...change,
 });
 

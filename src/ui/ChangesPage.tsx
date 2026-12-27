@@ -28,6 +28,7 @@ import { columnOf, sendBackOf, type Column } from '../content/review.ts';
 import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../content/tags.ts';
 import { ago } from '../content/time.ts';
 import { companiesOf, type FoundWord } from '../content/avoid.ts';
+import { cardsOf } from '../jobs/proposals.ts';
 import { useNews } from '../news.ts';
 import { useMoves } from '../useMoves.ts';
 import { BUILD_WAIT, useWorkspace } from '../workspace.tsx';
@@ -39,6 +40,7 @@ import { HeldCard } from './ClaudeHolds.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { JobProposalCard } from './JobProposals.tsx';
+import { JobRatingsCard } from './JobRatings.tsx';
 import { useCoverUrl } from './useCoverUrl.ts';
 import { useNarrow } from './useNarrow.ts';
 import { useUploadSizes } from './useUploadSizes.ts';
@@ -222,8 +224,8 @@ export function ChangesPage() {
           const claudes = claudesIn(column.id);
           const heldRequests = column.id === 'editing' ? waitingForYes : [];
           // They have only one step: approving one makes it so.
-          const jobs = column.id === 'review' ? ws.jobProposals : [];
-          const count = cards.length + claudes.length + heldRequests.length + jobs.length + (column.id === 'live' ? onDraft.length : 0);
+          const jobs = cardsOf(column.id === 'review' ? ws.jobProposals : []);
+          const count = cards.length + claudes.length + heldRequests.length + jobs.count + (column.id === 'live' ? onDraft.length : 0);
           const claudeCards = (asking: boolean) => claudes.filter((card) => isAsking(card.news) === asking).map((card) => <ClaudeCard key={card.id} news={card.news} onRead={setReading} />);
           return (
             <details key={column.id} className={`board-column ${column.id}`} open={!narrow || count > 0}>
@@ -241,7 +243,8 @@ export function ChangesPage() {
               {column.id !== 'live' && cards.map((group) => (
                 <Card key={group.id} group={group} who={who} busy={busy} roles={roles} canPick={mayPublish(group.id)} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} news={news.get(group.id)} onRead={setReading} />
               ))}
-              {jobs.map((proposal) => <JobProposalCard key={proposal.id} proposal={proposal} />)}
+              {jobs.ratings.length > 0 && <JobRatingsCard ratings={jobs.ratings} />}
+              {jobs.others.map((proposal) => <JobProposalCard key={proposal.id} proposal={proposal} />)}
               {claudeCards(false)}
               {column.id === 'live' && cards.map((group) => <LiveCard key={group.id} id={group.id} label={group.label} what={group.what} files={filesOf(group)} />)}
               {column.id === 'live' &&

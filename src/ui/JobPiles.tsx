@@ -22,6 +22,7 @@ import { Choices } from './Choices.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { CategoryIcon } from './CvList.tsx';
 import { isUndecided, JobDetails, recruitersAt } from './JobDetails.tsx';
+import { AskForStars } from './JobRatings.tsx';
 import { KindIcon } from './KindIcon.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
@@ -273,6 +274,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
               ]}
             />
           )}
+          {isUndecidedPile(pile) && fit === NOT_RATED && list.length > 0 && <AskForStars />}
           {list.length === 0 ? (
             <p className="empty">
               {wanted || isNarrowed ? 'Nothing here matches. ' : EMPTY[pile]}

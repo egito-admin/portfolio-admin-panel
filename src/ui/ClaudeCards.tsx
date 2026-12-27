@@ -11,6 +11,7 @@ import { actionFile, contextCard, editCard, groupChanges } from '../content/grou
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
+import { cardsOf } from '../jobs/proposals.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { Details } from './ClaudeActions.tsx';
@@ -33,7 +34,7 @@ export function useBoardNews() {
 /** How many changes wait on the board, Claude's own cards too, but not what's in Going live. */
 export function useWaiting() {
   const { changes, cvEdits, proposals, jobProposals } = useWorkspace();
-  return changes.length + cvEdits.filter((edit) => !edit.goingLiveAt).length + proposals.filter((proposal) => !proposal.going_live_at).length + jobProposals.length + useBoardNews().own.length + useHeld().length;
+  return changes.length + cvEdits.filter((edit) => !edit.goingLiveAt).length + proposals.filter((proposal) => !proposal.going_live_at).length + cardsOf(jobProposals).count + useBoardNews().own.length + useHeld().length;
 }
 
 export const useNameOf = () => {

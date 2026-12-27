@@ -351,8 +351,11 @@ export const CLAUDE_HISTORY = '/claude';
 export const requestText = (id: string) => `Use my "${CONNECTOR_NAME}" connector to open the request ${id} from my portfolio admin panel, and do what it asks.`;
 
 export type ClaudeApp = 'desktop' | 'web';
-/** A new chat with the request in its message box, for the person to send. */
-export const chatLink = (app: ClaudeApp, id: string) => `${app === 'desktop' ? 'claude://claude.ai/new' : 'https://claude.ai/new'}?q=${encodeURIComponent(requestText(id))}`;
+/** A new chat with this in its message box, for the person to send. */
+export const textLink = (app: ClaudeApp, text: string) => `${app === 'desktop' ? 'claude://claude.ai/new' : 'https://claude.ai/new'}?q=${encodeURIComponent(text)}`;
+export const chatLink = (app: ClaudeApp, id: string) => textLink(app, requestText(id));
+/** Asks for the stars of the jobs without any. The connector says how to go about it. */
+export const RATE_TEXT = `Use my "${CONNECTOR_NAME}" connector to rate the jobs in my portfolio admin panel that have no stars yet.`;
 
 /**
  * Claude's settings with the connector's name and address filled in. A link can't fill in the

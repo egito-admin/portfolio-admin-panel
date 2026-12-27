@@ -647,6 +647,14 @@ main { padding: 1.25rem; }
 .job-changes dt { color: var(--muted); }
 .job-changes dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .job-changes ins { text-decoration: none; }
+.job-ratings { display: grid; gap: 0.35rem; margin: 0.6rem 0; font-size: 0.9em; }
+.job-ratings > details { padding: 0.4rem 0.55rem; border-radius: 6px; background: rgb(255 255 255 / 0.04); }
+.job-ratings summary { cursor: pointer; overflow-wrap: anywhere; }
+.job-rating { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--line); }
+.job-rating .job-changes { font-size: 1em; }
+.ask-stars { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.9rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.ask-stars p { flex: 1 1 16rem; margin: 0; }
+.ask-stars small { display: block; color: var(--muted); }
 .job-text { margin: 0.4rem 0; font-size: 0.9em; }
 .job-drafts { display: grid; gap: 0.6rem; margin: 0.6rem 0; }
 .job-drafts :is(.row, p) { margin: 0; }

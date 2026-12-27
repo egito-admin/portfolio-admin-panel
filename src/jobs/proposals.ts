@@ -40,6 +40,16 @@ export type JobProposal = {
   updatedAt: string;
 } & ({ what: 'add'; data: Added } | { what: 'status'; data: Moved; job: Now; /** Its status when this was proposed. */ seen: string; drafts: Drafts } | { what: 'fit'; data: Fit; job: Now });
 
+/** How well one job fits. */
+export type Rating = Extract<JobProposal, { what: 'fit' }>;
+/** Several ratings share a card, to approve at once. One alone has a card like any other. */
+export function cardsOf(proposals: JobProposal[]): { ratings: Rating[]; others: JobProposal[]; count: number } {
+  const ratings = proposals.filter((one) => one.what === 'fit');
+  if (ratings.length < 2) return { ratings: [], others: proposals, count: proposals.length };
+  const others = proposals.filter((one) => one.what !== 'fit');
+  return { ratings, others, count: others.length + 1 };
+}
+
 const read = async <T>(what: string, query: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
   const { data, error } = await query;
   if (error) throw new ApiError(`${what}: ${error.message}`);
@@ -92,6 +102,11 @@ export async function approveJob({ id, revision }: JobProposal): Promise<void> {
 }
 export async function declineJob({ id, revision }: JobProposal): Promise<void> {
   await read("That didn't work", supabase.rpc('job_decline', { proposal: id, expected: revision }));
+}
+
+/** Approves or discards all of these, or none if someone changed one since. */
+export async function decideJobs(proposals: JobProposal[], isApproved: boolean): Promise<void> {
+  await read("That didn't work", supabase.rpc('job_decide_many', { proposals: Object.fromEntries(proposals.map(({ id, revision }) => [id, revision])), approve: isApproved }));
 }
 
 /** Where a job is, in the panel's words. */

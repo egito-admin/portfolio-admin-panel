@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changesOf, isStale, withProposals, type JobProposal } from '../src/jobs/proposals.ts';
+import { cardsOf, changesOf, isStale, withProposals, type JobProposal } from '../src/jobs/proposals.ts';
 import type { Job } from '../src/jobs/stats.ts';
 
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, ...more });
@@ -30,6 +30,13 @@ describe('the jobs with what Claude proposed', () => {
     const proposal = status(moved, { status: 'skipped', note: 'No' }, 'new');
     expect(isStale(proposal)).toBe(true);
     expect(withProposals([moved], [proposal])).toEqual([moved]);
+  });
+
+  it('puts several ratings on one card, and leaves one alone as it is', () => {
+    const [one, two] = [fit(job('1'), { fit: 4 }), fit(job('2'), { fit: 1 })];
+    expect(cardsOf([add, one, two])).toEqual({ ratings: [one, two], others: [add], count: 2 });
+    expect(cardsOf([add, one])).toEqual({ ratings: [], others: [add, one], count: 2 });
+    expect(cardsOf([])).toEqual({ ratings: [], others: [], count: 0 });
   });
 
   it('says what changes, with what was there', () => {

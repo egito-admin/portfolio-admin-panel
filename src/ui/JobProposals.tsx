@@ -1,5 +1,6 @@
 /** What Claude wants to change about a job, as a card of the Changes page. Approving it is the only step, and makes it final. */
 import { useState } from 'react';
+import { listed } from '../jobs/draft.ts';
 import { claudeFor } from '../content/claude.ts';
 import { ago } from '../content/time.ts';
 import { approveJob, changesOf, declineJob, draftsGone, isStale, type JobProposal } from '../jobs/proposals.ts';
@@ -11,8 +12,6 @@ import { JobDrafts, useWriting } from './JobDrafts.tsx';
 import { Person } from './Person.tsx';
 
 const WHAT: Record<JobProposal['what'], string> = { add: 'Add this job', status: "Change the job's status", fit: 'How well the job fits' };
-
-const listed = (names: string[]) => new Intl.ListFormat('en-US').format(names);
 
 export function JobProposalCard({ proposal }: { proposal: JobProposal }) {
   const { lookAtJobs } = useWorkspace();

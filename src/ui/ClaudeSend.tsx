@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { useClaudeApp } from '../claude.ts';
-import { chatLink, requestText, type ClaudeApp } from '../content/claude.ts';
+import { requestText, textLink, type ClaudeApp } from '../content/claude.ts';
 
 /** On phones and tablets there's no desktop app, and no link opens a chat in the phone app. */
 export const onComputer = () => !matchMedia('(pointer: coarse)').matches;
@@ -19,17 +19,17 @@ export function useAppHere(): ClaudeApp {
 
 export type SendBy = 'copy' | 'open';
 
-/** Takes a request to Claude. `save` runs first and gives its id. */
+/** Takes a request to Claude. `save` runs first and gives the message for its chat. */
 export async function sendToClaude(by: SendBy, app: ClaudeApp, save: () => Promise<string>): Promise<void> {
   // Opened in the click itself, since browsers block one that opens later.
   const tab = by === 'open' && app === 'web' ? window.open('', '_blank') : null;
   if (tab) tab.opener = null;
   try {
-    const id = await save();
-    if (by === 'copy') await navigator.clipboard.writeText(requestText(id));
-    else if (app === 'desktop') window.location.href = chatLink(app, id);
+    const text = await save();
+    if (by === 'copy') await navigator.clipboard.writeText(text);
+    else if (app === 'desktop') window.location.href = textLink(app, text);
     // Without a tab the browser blocked it, and copying still works.
-    else if (tab) tab.location.href = chatLink(app, id);
+    else if (tab) tab.location.href = textLink(app, text);
   } catch (failure) {
     tab?.close();
     throw failure;
@@ -57,7 +57,7 @@ export function SendButtons({ id, save, disabled, isReply, copied, onCopied }: S
     setBusy(true);
     setError(null);
     try {
-      await sendToClaude(by, app, async () => (await save?.(), id));
+      await sendToClaude(by, app, async () => (await save?.(), requestText(id)));
       onCopied(by === 'copy');
     } catch (failure) {
       setError((failure as Error).message);

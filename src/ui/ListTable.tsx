@@ -21,15 +21,31 @@ export interface Column<Item, By extends string> extends Heading<By> {
   show: (item: Item) => ReactNode;
 }
 
+/** Picking rows to do something with several at once. */
+interface Pick {
+  isOn: boolean;
+  label: string;
+  /** It keeps its place while it can't be picked. */
+  isOff?: boolean;
+  onChange: (isOn: boolean) => void;
+}
+const Tick = ({ isOn, label, isOff, onChange }: Pick) => (
+  <label className="list-pick" title={label}>
+    <input type="checkbox" className="tick" aria-label={label} disabled={isOff} checked={isOn} onChange={(event) => onChange(event.target.checked)} />
+  </label>
+);
+
 interface TableProps<By extends string> {
   /** The first one is the name's. */
   headings: Heading<By>[];
   sort: Sort<By>;
   onSort: (sort: Sort<By>) => void;
+  /** Picks all of the rows. */
+  pick?: Pick;
   children: ReactNode;
 }
 
-export function ListTable<By extends string>({ headings, sort, onSort, children }: TableProps<By>) {
+export function ListTable<By extends string>({ headings, sort, onSort, pick, children }: TableProps<By>) {
   const sortable = headings.filter((heading): heading is Heading<By> & { sort: By } => heading.sort !== undefined);
   return (
     <>
@@ -47,13 +63,14 @@ export function ListTable<By extends string>({ headings, sort, onSort, children 
       <table className="list-table">
         <thead>
           <tr>
-            {headings.map(({ label, sort: by, isNewestFirst = false }) =>
+            {headings.map(({ label, sort: by, isNewestFirst = false }, index) =>
               by === undefined ? (
                 <th key={label}>
                   <span>{label}</span>
                 </th>
               ) : (
                 <th key={label} aria-sort={sort.by !== by ? undefined : sort.down ? 'descending' : 'ascending'}>
+                  {index === 0 && pick && <Tick {...pick} />}
                   <button type="button" className="ghost" onClick={() => onSort({ by, down: sort.by === by ? !sort.down : isNewestFirst })}>
                     {label} <span aria-hidden="true">{sort.by !== by ? '' : sort.down ? '▼' : '▲'}</span>
                   </button>
@@ -82,13 +99,15 @@ interface RowProps extends ComponentProps<'tr'> {
   onMenu: (event: MouseEvent) => void;
   /** Buttons for what's done most, beside the menu's. */
   quick?: ReactNode;
+  pick?: Pick;
 }
 
-export function ListRow({ icon, isFolder, name, badges = [], children, menuFor, onMenu, quick, ...row }: RowProps) {
+export function ListRow({ icon, isFolder, name, badges = [], children, menuFor, onMenu, quick, pick, ...row }: RowProps) {
   return (
-    <tr {...row} onContextMenu={onMenu}>
+    <tr {...row} className={[row.className, pick?.isOn && 'picked'].filter(Boolean).join(' ') || undefined} onContextMenu={onMenu}>
       <td className="list-name">
         <div>
+          {pick && <Tick {...pick} />}
           <span className={isFolder ? 'list-icon folder' : 'list-icon'}>{icon}</span>
           <span>
             {name}

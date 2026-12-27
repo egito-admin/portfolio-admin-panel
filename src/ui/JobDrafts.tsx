@@ -52,7 +52,7 @@ export function JobDrafts({ job, drafts: { documents, answers }, writing: [writi
             if (!keeping) return link;
             return (
               <span key={id} className="job-document">
-                <input type="checkbox" aria-label={`Discard the ${slotName(slot)} too`} title="Ticked: discarding this card throws it away too. Unticked: it stays in the library." checked={!keeping.kept.has(id)} onChange={(event) => keeping.onKeep(id, !event.target.checked)} />
+                <input type="checkbox" className="tick" aria-label={`Discard the ${slotName(slot)} too`} title="Ticked: discarding this card throws it away too. Unticked: it stays in the library." checked={!keeping.kept.has(id)} onChange={(event) => keeping.onKeep(id, !event.target.checked)} />
                 {link}
               </span>
             );

@@ -102,7 +102,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
         await ready();
         await ask(id, subject, words.trim() || FROM_COMMENTS, files);
         setSent({ id, copied: how === 'copy' });
-        return id;
+        return requestText(id);
       });
     } catch (failure) {
       setError((failure as Error).message);

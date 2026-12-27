@@ -4,6 +4,7 @@
  * its window (JobDetails.tsx) and its menu.
  */
 import { useEffect, useState, type MouseEvent } from 'react';
+import { stop } from '../claude.ts';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
 import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
@@ -14,14 +15,17 @@ import { ago, madeOn } from '../content/time.ts';
 import { loadCategories, type Category } from '../cv/api.ts';
 import { keepMiss, markApplied, rejectJob, setCategory, setFavorite, takeBack } from '../jobs/api.ts';
 import { DAYS, editedLater, FITS, NO_FILTERS, NOT_RATED, passes, pileOf, rolesOf, sourcesOf, type JobFilters, type Pile } from '../jobs/filters.ts';
+import { ASK, MOST } from '../jobs/draft.ts';
 import { STATUS, type ShownJob } from '../jobs/proposals.ts';
 import { isAnswered, PLACES, REACH, REASONS, weightOf, type Job, type Miss, type Reason } from '../jobs/stats.ts';
-import type { useJobs } from '../jobs/useJobs.ts';
+import { useAsks, type useJobs } from '../jobs/useJobs.ts';
 import { useMisses } from '../jobs/useMisses.ts';
 import { usePeople } from '../people.ts';
 import { Choices } from './Choices.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { CategoryIcon } from './CvList.tsx';
+import { DraftJobs } from './DraftJobs.tsx';
 import { isUndecided, JobDetails, recruitersAt } from './JobDetails.tsx';
 import { KindIcon } from './KindIcon.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
@@ -96,6 +100,10 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   const [opened, setOpened] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Job | null>(null);
   const [filing, setFiling] = useState<Job | null>(null);
+  const { asks, readAsks } = useAsks();
+  const [isClaudeOnly, setIsClaudeOnly] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [drafting, setDrafting] = useState<ShownJob[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const names = new Map(usePeople().map(({ userId, displayName }) => [userId, displayName]));
@@ -127,7 +135,11 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   const wanted = text.trim().toLowerCase();
   const isWanted = ({ title, company, location }: Pick<Job, 'title' | 'company' | 'location'>) => `${title} ${company} ${location}`.toLowerCase().includes(wanted);
   const found = (jobs ?? []).filter(isWanted);
-  const inPile = found.filter((job) => pileOf(job) === pile);
+  const whole = found.filter((job) => pileOf(job) === pile);
+  const withClaude = whole.filter(({ id }) => asks.has(id));
+  // Once Claude has none left, all of them show again.
+  const isOnlyClaude = isClaudeOnly && withClaude.length > 0;
+  const inPile = isOnlyClaude ? withClaude : whole;
   const whenOf = (job: Job) => (isUndecidedPile(pile) ? job.found_at : pile === 'Applied' ? job.applied_at : job.status_at);
   const valueOf: Record<SortBy, (job: Job) => string | null> = {
     title: ({ title }) => title,
@@ -147,7 +159,8 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   // How many a category or a folder would show, with everything else that's picked.
   const countWith = (more: Partial<JobFilters>) => inPile.filter((job) => passes(job, { ...filters, ...more }, now)).length;
   const { category, fit, days, ...more } = filters;
-  const isNarrowed = filterCountOf(filters) > 0;
+  const isNarrowed = filterCountOf(filters) > 0 || isOnlyClaude;
+  const clear = () => (setFilters(NO_FILTERS), setIsClaudeOnly(false));
   const moreCount = filterCountOf(more);
   const narrow = (change: Partial<JobFilters>) => (setFilters({ ...filters, ...change }), setShown(PAGE));
   /** One of a filter's values, with how many it would leave. */
@@ -184,6 +197,11 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
           Waiting in Changes
         </span>
       ),
+      asks.has(job.id) && (
+        <span key="claude" className={`badge ${ASK[asks.get(job.id)!.state].look}`}>
+          {ASK[asks.get(job.id)!.state].label}
+        </span>
+      ),
       job.status === 'ready' && (
         <span key="ready" className="badge info">
           {STATUS.ready}
@@ -198,12 +216,21 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   const canDecide = (job: ShownJob) => busy !== job.id && !isUndecided(job);
   const canFavor = (job: ShownJob) => busy !== job.id && job.waiting !== 'add' && isUndecidedPile(pileOf(job));
   const favorLabel = (job: Job) => (job.is_favorite ? 'Not a favorite' : 'Favorite');
+  /** One that waits to be added isn't there for Claude yet, and one it's at has its request. */
+  const canDraft = (job: ShownJob) => canFavor(job) && asks.get(job.id)?.state !== 'working';
+  const draft = (jobs: ShownJob[]) => (setOpened(null), setDrafting(jobs));
+  const pickable = list.filter(canDraft);
+  const chosen = pickable.filter(({ id }) => picked.has(id));
+  const firsts = pickable.slice(0, MOST);
+  const pickOne = (id: string, isOn: boolean) => setPicked(new Set(isOn ? [...picked, id] : [...picked].filter((other) => other !== id)));
   const itemsOf = (job: ShownJob) => (): MenuItem[] => [
     { label: 'Open', run: () => setOpened(job.id) },
     ...(job.url ? [visit('Go to the post ↗', job.url)] : []),
     ...(job.waiting === 'add' ? [] : [{ label: 'Category', run: () => setFiling(job) }]),
     ...(pile === 'Rejected' ? [] : [null, ...job.people.map(({ name, url }) => visit(`See ${name}, who posted it ↗`, url)), visit('Find recruiters there ↗', recruitersAt(job.company))]),
     ...(canFavor(job) || (isUndecidedPile(pile) && canDecide(job)) ? [null] : []),
+    ...(canDraft(job) ? [{ label: 'Draft with Claude', run: () => draft([job]) }] : []),
+    ...(asks.get(job.id)?.state === 'asked' ? [{ label: "Don't draft it", run: () => void act(job, () => stop(asks.get(job.id)!.id).then(readAsks)) }] : []),
     ...(canFavor(job) ? [{ label: favorLabel(job), color: 'gold' as const, icon: faHeart, run: () => favor(job) }] : []),
     ...(isUndecidedPile(pile) && canDecide(job) ? [{ label: 'I applied', color: 'green' as const, icon: faCheck, run: () => void applied(job) }, { label: 'Reject', color: 'red' as const, icon: faXmark, run: () => reject(job) }] : []),
     ...(pile === 'Rejected' && canDecide(job) ? [null, { label: 'Put back', run: () => putBack(job) }] : []),
@@ -220,7 +247,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       <Choices
         label="Which jobs to show"
         chosen={pile}
-        onChoose={(id) => (setPile(id), setShown(PAGE), setFilters(NO_FILTERS), setSort(NEWEST), setMissed({ reason: null, many: PAGE }))}
+        onChoose={(id) => (setPile(id), setPicked(new Set()), setShown(PAGE), clear(), setSort(NEWEST), setMissed({ reason: null, many: PAGE }))}
         options={PILES.map((id) => ({
           id,
           label: id,
@@ -245,8 +272,14 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
                 <Icon of={faFilter} />
                 More filters {moreCount > 0 && <small>{moreCount}</small>}
               </button>
+              {withClaude.length > 0 && (
+                <button type="button" className={`chip${isOnlyClaude ? ' on' : withClaude.some(({ id }) => asks.get(id)!.state === 'needs') ? ' needs-you' : ''}`} aria-pressed={isOnlyClaude} onClick={() => (setIsClaudeOnly(!isOnlyClaude), setShown(PAGE))}>
+                  <ClaudeIcon />
+                  With Claude <small>{withClaude.length}</small>
+                </button>
+              )}
               {isNarrowed && (
-                <button type="button" className="chip ghost" onClick={() => setFilters(NO_FILTERS)}>
+                <button type="button" className="chip ghost" onClick={clear}>
                   Clear
                 </button>
               )}
@@ -268,13 +301,13 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
             <p className="empty">
               {wanted || isNarrowed ? 'Nothing here matches. ' : EMPTY[pile]}
               {isNarrowed && (
-                <button type="button" className="ghost" onClick={() => setFilters(NO_FILTERS)}>
+                <button type="button" className="ghost" onClick={clear}>
                   Clear the filters
                 </button>
               )}
             </p>
           ) : (
-            <ListTable headings={[{ label: 'Job', sort: 'title' }, ...columns]} sort={sort} onSort={setSort}>
+            <ListTable headings={[{ label: 'Job', sort: 'title' }, ...columns]} sort={sort} onSort={setSort} pick={firsts.length > 0 ? { isOn: chosen.length > 0 && firsts.every(({ id }) => picked.has(id)), label: pickable.length > MOST ? `Pick the first ${MOST}` : 'Pick all of them', onChange: (isOn) => setPicked(new Set(isOn ? firsts.map(({ id }) => id) : [])) } : undefined}>
               {list.slice(0, shown).map((job) => (
                 <ListRow
                   key={job.id}
@@ -285,6 +318,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
                     </button>
                   }
                   badges={badges(job)}
+                  pick={firsts.length > 0 ? { isOn: canDraft(job) && picked.has(job.id), isOff: !canDraft(job), label: `${canDraft(job) ? 'Pick' : "Can't pick"} ${job.title} at ${job.company}`, onChange: (isOn) => pickOne(job.id, isOn) } : undefined}
                   menuFor={`${job.title} at ${job.company}`}
                   onMenu={menuOf(job.title, itemsOf(job))}
                 >
@@ -298,10 +332,30 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
               Show more
             </button>
           )}
+          {chosen.length > 0 && (
+            <div className="list-bar" role="status">
+              <strong>{chosen.length} picked</strong>
+              <button type="button" className="claude-button primary" disabled={chosen.length > MOST} onClick={() => draft(chosen)}>
+                <ClaudeIcon />
+                Draft with Claude
+              </button>
+              <button type="button" className="ghost" onClick={() => setPicked(new Set())}>
+                Clear
+              </button>
+              {chosen.length > MOST && <small className="warning">{MOST} at most</small>}
+            </div>
+          )}
         </>
       )}
+      {drafting && <DraftJobs key={drafting.map(({ id }) => id).join()} jobs={drafting} onAsked={() => (setPicked(new Set()), void readAsks())} onClose={() => setDrafting(null)} />}
       {open && (
         <JobDetails job={open} nameOf={nameOf} onClose={() => setOpened(null)}>
+          {canDraft(open) && (
+            <button type="button" className="claude-button" onClick={() => draft([open])}>
+              <ClaudeIcon />
+              Draft with Claude
+            </button>
+          )}
           {canFavor(open) && (
             <button type="button" className="with-icon solid gold" onClick={() => favor(open)}>
               <Icon of={faHeart} />

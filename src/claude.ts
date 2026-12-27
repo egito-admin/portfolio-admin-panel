@@ -33,7 +33,8 @@ const asAction = (row: Row) =>
   }) as Action;
 const asHold = (row: Row) => ({ id: row.id, what: row.what, kind: row.kind, item: row.item, name: row.name, affects: row.affects, decidedAt: row.decided_at }) as Hold;
 const asProposed = (row: Row) => ({ id: row.id, path: row.path, status: row.status, what: row.what, updatedAt: row.updated_at }) as Proposed;
-const asRequest = (row: Row) =>
+/** A request as the database gives it. */
+export const asRequest = (row: Row) =>
   ({
     id: row.id, documentId: row.document_id, game: row.game, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
     startedAt: row.started_at, heardAt: row.heard_at, finishedAt: row.finished_at, summary: row.summary, outcome: row.outcome, saves: row.saves, stoppedAt: row.stopped_at,

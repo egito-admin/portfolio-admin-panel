@@ -30,8 +30,8 @@ const APIFY = {
   how: 'One token is for the whole Apify account, so both of its tools use it. It stops working after 90 days, unless you pick another expiration when you create it.',
 };
 const ABOUT: Record<string, About> = {
-  bebity: { what: 'Every new job at games companies on LinkedIn, once a day', cost: 'A job costs $0.0015. It shares the $5 a month that Apify gives for free with Fantastic Jobs. Their limits of 1800 and 300 stay under it.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
-  fantastic: { what: "The filter's titles at any company on LinkedIn, once a day", cost: 'A job costs $0.005, and each search $0.01. It shares the $5 a month that Apify gives for free with LinkedIn Jobs Scraper. Their limits of 300 and 1800 stay under it, unless you start many searches by hand.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
+  bebity: { what: 'Jobs at games companies on LinkedIn. Keep it off while LinkedIn ignores its industry filter', cost: 'A job costs $0.0015. It shares the $5 a month that Apify gives for free with Fantastic Jobs, so only use one of them.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
+  fantastic: { what: 'New jobs at games companies on LinkedIn, once a day', cost: 'A job costs $0.005, and each of its two searches a day $0.01. A limit of 850 stays under the $5 a month that Apify gives for free, with LinkedIn Jobs Scraper off and few searches by hand.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
   theirstack: { what: 'Many sites, Indeed and LinkedIn among them, every 3 hours', cost: 'It gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key' },
 };
 

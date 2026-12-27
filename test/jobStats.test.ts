@@ -1,6 +1,6 @@
 /** What the job report counts. Every job, company and person here is made up. */
 import { describe, expect, test } from 'vitest';
-import { compare, counts, entriesOf, filterEntries, noFilters, roleOf, sharesOf, siteOf, slicesOf, sum, type Job, type MissCount } from '../src/jobs/stats.ts';
+import { compare, counts, entriesOf, filterEntries, noFilters, roleOf, sharesOf, siteOf, slicesOf, sum, weightOf, worstFirst, type Job, type MissCount } from '../src/jobs/stats.ts';
 
 const job = (over: Partial<Job> = {}): Job => ({ id: '1', company: 'Tidepool', title: 'Game Tester', url: 'https://tidepool.test/1', location: 'Oslo', pay: '', found_at: '2026-12-20T15:00:00Z', posted_at: null, edited_at: null, reach: 'open', reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-20T15:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: 'games', finds: [{ via: 'studios', url: 'https://jobs.lever.co/tidepool/1', at: '2026-12-20T15:00:00Z' }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, ...over });
 const indeed = { via: 'theirstack', url: 'https://uk.indeed.com/viewjob?jk=1', at: '2026-12-20T18:00:00Z' };
@@ -14,6 +14,13 @@ const JOBS = [
 const MISSES: MissCount[] = [{ day: '2026-12-20', via: 'studios', host: 'jobs.lever.co', reason: 'title', jobs: 40 }, { day: '2026-12-21', via: 'theirstack', host: 'no.linkedin.com', reason: 'place', jobs: 5 }];
 const ALL = entriesOf(JOBS, MISSES, (user) => ({ a: 'Ann', b: 'Ben' })[user]!, 'America/Sao_Paulo');
 const of = (count: Parameters<typeof counts>[0], entries = ALL) => entries.filter((entry) => counts(count, entry));
+
+test('obstacles go from the worst, and one bad one weighs more than several small ones', () => {
+  const [low, medium, high] = (['low', 'medium', 'high'] as const).map((level) => ({ text: level, level }));
+  expect(worstFirst([low!, high!, medium!])).toEqual([high, medium, low]);
+  const jobs = [[high!], [low!, low!, low!], [], [medium!, low!], [medium!]];
+  expect(jobs.sort((a, b) => weightOf(a).localeCompare(weightOf(b)))).toEqual([[], [low, low, low], [medium], [medium, low], [high]]);
+});
 
 describe('the job report', () => {
   test('counts each thing on the day it happened', () => {

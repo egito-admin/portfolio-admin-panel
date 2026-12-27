@@ -9,6 +9,7 @@ import { PLACES, REACH, sourceName } from '../jobs/stats.ts';
 import { useConfirm } from './Confirm.tsx';
 import { JobDrafts, useWriting } from './JobDrafts.tsx';
 import { Modal } from './Modal.tsx';
+import { Obstacles } from './Obstacles.tsx';
 import { LocalTimes } from './Place.tsx';
 
 /** LinkedIn's own search, which opens signed in as whoever clicks. */
@@ -57,7 +58,7 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
     ['Fit', job.fit !== null && `${'★'.repeat(job.fit)} ${job.fit} of 5${job.fit_notes && `. ${job.fit_notes}`}`],
     ['Eligibility', REACH[job.reach ?? ''] && `${REACH[job.reach!]}${job.reach_why && `. ${job.reach_why}`}`],
     ['Where', PLACES[String(job.is_remote)]],
-    ['Obstacles', job.blockers.join(' · ')],
+    ['Obstacles', job.blockers.length > 0 && <Obstacles all={job.blockers} />],
     ['Posted', job.posted_at ? `${madeOn(job.posted_at)}, ${ago(job.posted_at)}` : 'Not said'],
     ['Last edited', edited && `${madeOn(edited)}, ${ago(edited)}`],
     ['Local time', timesAt(job.location).length > 0 && <LocalTimes location={job.location} />],

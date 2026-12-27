@@ -117,6 +117,7 @@ The Jobs page (`src/ui/JobsPage.tsx`) has a view for each of its parts, with an 
 The jobs are in piles: new, favorites, applied, rejected, and the ones that didn't match
 (`src/ui/JobPiles.tsx`). A favorite leaves New, and everyone who works on the jobs shares them. The stars
 are how well Claude said a job fits. The ones that didn't match are thousands, so the database searches and counts them (`src/jobs/useMisses.ts`).
+The search and Claude say how serious each obstacle is, which is its color (`src/ui/Obstacles.tsx`).
 A row only has what decides whether to open the job: its title, company, category, stars, obstacles,
 where it is, whether it's remote, and when it was posted, last edited and found. Pointing at the place says what time it is
 there (`src/jobs/places.ts`, which gives no answer for a place that could be in several zones). The post,

@@ -6,7 +6,7 @@
 import { ApiError } from '../api.ts';
 import { supabase } from '../supabase.ts';
 import { ANSWER_COLUMNS, type Answer } from './answers.ts';
-import { REACH, type Job } from './stats.ts';
+import { LEVELS, REACH, worstFirst, type Job, type Obstacle } from './stats.ts';
 
 /** The job as it is now. */
 type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system'>;
@@ -20,7 +20,7 @@ interface Moved {
 interface Fit {
   fit: number;
   fit_notes?: string;
-  blockers?: string[];
+  blockers?: Obstacle[];
   reach?: string;
   category?: string;
 }
@@ -117,6 +117,8 @@ export const STATUS: Record<string, string> = {
 const statusName = (status: string) => STATUS[status] ?? status;
 const reachName = (reach: string) => (reach === 'closed' ? "Can't take it" : (REACH[reach] ?? reach));
 
+const obstaclesText = (obstacles: Obstacle[] = []) => worstFirst(obstacles).map(({ text, level }) => `${text} (${LEVELS[level].toLowerCase()})`).join(', ');
+
 /** What it changes, one line each, with what's there now when there's something. */
 export function changesOf(proposal: JobProposal): { label: string; before?: string; after: string }[] {
   const line = (label: string, after: string | null | undefined, before?: string | null) => (after ? [{ label, after, ...(before && before !== after ? { before } : {}) }] : []);
@@ -133,7 +135,7 @@ export function changesOf(proposal: JobProposal): { label: string; before?: stri
     ...line('Fit', `${data.fit} of 5`, job.fit === null ? null : `${job.fit} of 5`),
     ...line('Eligibility', data.reach && reachName(data.reach), job.reach && reachName(job.reach)),
     ...line('Category', data.category),
-    ...line('Obstacles', data.blockers?.join(', '), job.blockers.join(', ')),
+    ...line('Obstacles', obstaclesText(data.blockers), obstaclesText(job.blockers)),
     ...line('Why', data.fit_notes),
   ];
 }

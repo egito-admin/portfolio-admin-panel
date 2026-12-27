@@ -5,7 +5,7 @@ import type { Job } from '../src/jobs/stats.ts';
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, ...more });
 const base = { why: '', revision: 1, author: 'me', updatedAt: '2026-12-20T10:00:00Z' };
 const status = (of: Job, data: { status: string; note?: string; sent_on?: string }, seen = of.status) => ({ ...base, id: `s${of.id}`, what: 'status', data, seen, job: { ...of, fit: null }, drafts: { documents: [], answers: [] } }) as JobProposal;
-const fit = (of: Job, data: { fit: number; reach?: string; blockers?: string[]; category?: string }) => ({ ...base, id: `f${of.id}`, what: 'fit', data, job: { ...of, fit: 2 } }) as JobProposal;
+const fit = (of: Job, data: { fit: number; reach?: string; blockers?: Job['blockers']; category?: string }) => ({ ...base, id: `f${of.id}`, what: 'fit', data, job: { ...of, fit: 2 } }) as JobProposal;
 const add: JobProposal = { ...base, id: 'a', what: 'add', data: { title: 'Game Designer', company: 'Driftwood', url: 'https://driftwood.test/1', pay: '$10' } };
 
 describe('the jobs with what Claude proposed', () => {
@@ -44,10 +44,10 @@ describe('the jobs with what Claude proposed', () => {
       { label: 'Status', before: 'New', after: 'Applied' },
       { label: 'Sent on', after: '2026-12-19' },
     ]);
-    expect(changesOf(fit(job('1', { blockers: ['C++'] }), { fit: 4, reach: 'closed', blockers: ['C++'] }))).toEqual([
+    expect(changesOf(fit(job('1', { blockers: [{ text: 'C++', level: 'low' }] }), { fit: 4, reach: 'closed', blockers: [{ text: 'C++', level: 'low' }, { text: 'Asks for German', level: 'high' }] }))).toEqual([
       { label: 'Fit', before: '2 of 5', after: '4 of 5' },
       { label: 'Eligibility', after: "Can't take it" },
-      { label: 'Obstacles', after: 'C++' },
+      { label: 'Obstacles', before: 'C++ (just so you know)', after: 'Asks for German (pretty bad for you), C++ (just so you know)' },
     ]);
     expect(changesOf(add)).toEqual([{ label: 'Pay', after: '$10' }]);
   });

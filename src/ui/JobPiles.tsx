@@ -15,7 +15,7 @@ import { loadCategories, type Category } from '../cv/api.ts';
 import { keepMiss, markApplied, rejectJob, setCategory, setFavorite, takeBack } from '../jobs/api.ts';
 import { DAYS, editedLater, FITS, NO_FILTERS, NOT_RATED, passes, pileOf, rolesOf, sourcesOf, type JobFilters, type Pile } from '../jobs/filters.ts';
 import { STATUS, type ShownJob } from '../jobs/proposals.ts';
-import { isAnswered, PLACES, REACH, REASONS, type Job, type Miss, type Reason } from '../jobs/stats.ts';
+import { isAnswered, PLACES, REACH, REASONS, weightOf, type Job, type Miss, type Reason } from '../jobs/stats.ts';
 import type { useJobs } from '../jobs/useJobs.ts';
 import { useMisses } from '../jobs/useMisses.ts';
 import { usePeople } from '../people.ts';
@@ -27,6 +27,7 @@ import { KindIcon } from './KindIcon.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
 import { Modal } from './Modal.tsx';
+import { Obstacles } from './Obstacles.tsx';
 import { Place } from './Place.tsx';
 import { Popover } from './Popover.tsx';
 import { RateJobs } from './RateJobs.tsx';
@@ -74,19 +75,6 @@ export function Posted({ job, isMarked }: { job: Pick<Job, 'posted_at' | 'edited
       <When at={job.posted_at} isMarked={isMarked} />
       {edited && <small className="edited" title={madeOn(edited)}>Edited {ago(edited)}</small>}
     </>
-  );
-}
-
-/** The first ones, and how many more there are. All of them are in its window. */
-function Obstacles({ all }: { all: string[] }) {
-  if (!all.length) return <span className="none">None found</span>;
-  return (
-    <span className="job-obstacles" title={all.join('\n')}>
-      {all.slice(0, 2).map((one) => (
-        <span key={one}>{one}</span>
-      ))}
-      {all.length > 2 && <small>and {all.length - 2} more</small>}
-    </span>
   );
 }
 
@@ -145,8 +133,8 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
     title: ({ title }) => title,
     company: ({ company }) => company,
     fit: ({ fit }) => (fit === null ? null : String(fit)),
-    // The fewest first.
-    obstacles: ({ blockers }) => String(blockers.length).padStart(3, '0'),
+    // The least in the way first.
+    obstacles: ({ blockers }) => weightOf(blockers),
     posted: ({ posted_at }) => posted_at,
     when: whenOf,
     status: ({ status }) => STATUS[status] ?? status,
@@ -187,13 +175,13 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
         );
       },
     },
-    { label: 'Rating', sort: 'fit', isNewestFirst: true, show: ({ fit }) => (fit === null ? <span className="none">Not rated</span> : <span className="job-stars">{ratingName(fit)}</span>) },
+    { label: 'Rating', sort: 'fit', isNewestFirst: true, show: ({ fit }) => (fit === null ? <span className="none">Not rated</span> : ratingName(fit)) },
     ...(pile === 'Applied'
       ? [{ label: 'Status', sort: 'status' as const, show: (job: ShownJob) => <span className={`badge${isAnswered(job) && job.status !== 'rejected' ? ' good' : ''}`}>{STATUS[job.status] ?? job.status}</span> }]
       : pile === 'Rejected'
         ? [{ label: 'Why', show: ({ status_note }: ShownJob) => status_note || <span className="none">Not said</span> }]
         : [
-            { label: 'Obstacles', sort: 'obstacles' as const, show: ({ blockers }: ShownJob) => <Obstacles all={blockers} /> },
+            { label: 'Obstacles', sort: 'obstacles' as const, show: ({ blockers }: ShownJob) => (blockers.length ? <Obstacles all={blockers} most={3} /> : <span className="none">None found</span>) },
           ]),
     { label: 'Posted', sort: 'posted', isNewestFirst: true, show: (job) => <Posted job={job} isMarked={isUndecidedPile(pile)} /> },
     { label: { New: 'Found', Favorites: 'Found', Applied: 'Sent', Rejected: 'Rejected', [MISSED]: '' }[pile], sort: 'when', isNewestFirst: true, show: (job) => <When at={whenOf(job)} by={isUndecidedPile(pile) ? undefined : nameOf(pile === 'Applied' ? job.applied_by : job.rejected_by)} /> },

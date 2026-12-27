@@ -12,6 +12,18 @@ export interface Find {
   url: string | null;
   at: string;
 }
+/** Something in the way of a job, and how serious it is. The search and Claude say so. */
+export interface Obstacle {
+  text: string;
+  level: 'high' | 'medium' | 'low';
+}
+/** From the worst. */
+export const LEVELS: Record<Obstacle['level'], string> = { high: 'Pretty bad for you', medium: 'Complicated, but reasonable', low: 'Just so you know' };
+const ORDER = Object.keys(LEVELS);
+export const worstFirst = (obstacles: Obstacle[]) => [...obstacles].sort((a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level));
+/** Sorts by how much is in the way: a single bad one weighs more than any number of the others. */
+export const weightOf = (obstacles: Obstacle[]) => ORDER.map((level) => String(obstacles.filter((one) => one.level === level).length).padStart(2, '0')).join('');
+
 /** A row of the database's job_facts. */
 export interface Job {
   id: string;
@@ -28,7 +40,7 @@ export interface Job {
   reach_why: string;
   /** Null when nobody knows. */
   is_remote: boolean | null;
-  blockers: string[];
+  blockers: Obstacle[];
   status: string;
   status_at: string;
   status_note: string;

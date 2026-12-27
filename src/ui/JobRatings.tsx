@@ -38,7 +38,7 @@ export function JobRatingsCard({ ratings }: { ratings: Rating[] }) {
               some.length > 0 && (
                 <details key={stars}>
                   <summary>
-                    <span className="badge stars" aria-label={stars === 1 ? '1 star' : `${stars} stars`}>
+                    <span className="badge" aria-label={stars === 1 ? '1 star' : `${stars} stars`}>
                       {stars}★
                     </span>{' '}
                     {some.length} {some.length === 1 ? 'job' : 'jobs'}

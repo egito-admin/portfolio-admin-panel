@@ -5,7 +5,7 @@ import { loadPost } from '../jobs/api.ts';
 import { editedLater } from '../jobs/filters.ts';
 import { timesAt } from '../jobs/places.ts';
 import { loadDrafts, STATUS, type Drafts, type ShownJob } from '../jobs/proposals.ts';
-import { REACH, sourceName } from '../jobs/stats.ts';
+import { PLACES, REACH, sourceName } from '../jobs/stats.ts';
 import { useConfirm } from './Confirm.tsx';
 import { JobDrafts, useWriting } from './JobDrafts.tsx';
 import { Modal } from './Modal.tsx';
@@ -55,8 +55,9 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
   const edited = editedLater(job);
   const facts: [string, ReactNode][] = [
     ['Fit', job.fit !== null && `${'★'.repeat(job.fit)} ${job.fit} of 5${job.fit_notes && `. ${job.fit_notes}`}`],
-    ['Can I take it', REACH[job.reach ?? ''] && `${REACH[job.reach!]}${job.reach_why && `. ${job.reach_why}`}`],
-    ['Watch out for', job.blockers.length > 0 && <span className="warning">{job.blockers.join(' · ')}</span>],
+    ['Eligibility', REACH[job.reach ?? ''] && `${REACH[job.reach!]}${job.reach_why && `. ${job.reach_why}`}`],
+    ['Where', PLACES[String(job.is_remote)]],
+    ['Obstacles', job.blockers.join(' · ')],
     ['Posted', job.posted_at ? `${madeOn(job.posted_at)}, ${ago(job.posted_at)}` : 'Not said'],
     ['Last edited', edited && `${madeOn(edited)}, ${ago(edited)}`],
     ['Local time', timesAt(job.location).length > 0 && <LocalTimes location={job.location} />],

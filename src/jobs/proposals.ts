@@ -122,7 +122,7 @@ export function changesOf(proposal: JobProposal): { label: string; before?: stri
   const line = (label: string, after: string | null | undefined, before?: string | null) => (after ? [{ label, after, ...(before && before !== after ? { before } : {}) }] : []);
   if (proposal.what === 'add') {
     const { location, pay, posted_at, source, type } = proposal.data;
-    return [...line('Place', location), ...line('Pay', pay), ...line('Type', type), ...line('Found on', source), ...line('Posted', posted_at?.slice(0, 10))];
+    return [...line('Place', location), ...line('Pay', pay), ...line('Category', type), ...line('Found on', source), ...line('Posted', posted_at?.slice(0, 10))];
   }
   if (proposal.what === 'status') {
     const { status, note, sent_on } = proposal.data;
@@ -131,9 +131,9 @@ export function changesOf(proposal: JobProposal): { label: string; before?: stri
   const { data, job } = proposal;
   return [
     ...line('Fit', `${data.fit} of 5`, job.fit === null ? null : `${job.fit} of 5`),
-    ...line('Can I take it', data.reach && reachName(data.reach), job.reach && reachName(job.reach)),
-    ...line('Type', data.category),
-    ...line('Could rule it out', data.blockers?.join(', '), job.blockers.join(', ')),
+    ...line('Eligibility', data.reach && reachName(data.reach), job.reach && reachName(job.reach)),
+    ...line('Category', data.category),
+    ...line('Obstacles', data.blockers?.join(', '), job.blockers.join(', ')),
     ...line('Why', data.fit_notes),
   ];
 }
@@ -148,12 +148,12 @@ export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[]
   const about = Map.groupBy(proposals.filter((one) => one.what !== 'add' && !isStale(one)), (one) => (one as Extract<JobProposal, { job: Now }>).job.id);
   const added = proposals.flatMap(({ id, what, data, updatedAt }): ShownJob[] => {
     if (what !== 'add') return [];
-    const { title, company, url, location = '', pay = '', posted_at = null } = data as Added;
-    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, waiting: 'add' }];
+    const { title, company, url, location = '', pay = '', posted_at = null, type = null } = data as Added;
+    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: type, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, waiting: 'add' }];
   });
   const changed = jobs.map((job) =>
     (about.get(job.id) ?? []).reduce<ShownJob>((now, one) => {
-      if (one.what === 'fit') return { ...now, fit: one.data.fit, fit_notes: one.data.fit_notes ?? '', reach: one.data.reach ?? now.reach, blockers: one.data.blockers ?? now.blockers, waiting: now.waiting ?? 'fit' };
+      if (one.what === 'fit') return { ...now, fit: one.data.fit, fit_notes: one.data.fit_notes ?? '', reach: one.data.reach ?? now.reach, blockers: one.data.blockers ?? now.blockers, category: one.data.category ?? now.category, waiting: now.waiting ?? 'fit' };
       if (one.what !== 'status') return now;
       const { status, note = '', sent_on } = one.data;
       const moved = { ...now, status_at: one.updatedAt, status_note: note, waiting: 'status' as const };

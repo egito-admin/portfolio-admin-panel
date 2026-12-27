@@ -6,11 +6,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { useCloseOutside } from './outside.ts';
 import { Icon } from './Sidebar.tsx';
 
-/** Something to do, or a page to go to. Null is a line between two groups of them. */
-export type MenuItem = { label: string; run: () => void; danger?: boolean } | { label: string; href: string; icon: IconDefinition; isCurrent: boolean } | null;
+/** Something to do, or a page to go to. `color` makes it a solid button, for what's done most, and `isOn` for one of a few to pick from. Null is a line between two groups of them. */
+export type MenuItem = { label: string; run: () => void; danger?: boolean; color?: 'gold' | 'green' | 'red'; icon?: IconDefinition; isOn?: boolean } | { label: string; href: string; icon: IconDefinition; isCurrent: boolean } | null;
 export interface Point {
   x: number;
   y: number;
@@ -61,7 +62,7 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
   }, [onClose]);
 
   const onKey = (event: KeyboardEvent) => {
-    const entries = [...list.current!.querySelectorAll<HTMLElement>('[role=menuitem]')];
+    const entries = [...list.current!.querySelectorAll<HTMLElement>('[role^=menuitem]')];
     const now = entries.indexOf(document.activeElement as HTMLElement);
     const next = { ArrowDown: now + 1, ArrowUp: now < 0 ? -1 : now - 1, Home: 0, End: -1 }[event.key];
     if (next !== undefined) {
@@ -82,8 +83,10 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
             {item.label}
           </a>
         ) : item ? (
-          <button key={item.label} type="button" role="menuitem" className={item.danger ? 'danger' : ''} onClick={() => (onClose(), item.run())}>
+          <button key={item.label} type="button" role={item.isOn === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.isOn} className={item.color ? `solid ${item.color}` : item.danger ? 'danger' : ''} onClick={() => (onClose(), item.run())}>
+            {item.icon && <Icon of={item.icon} />}
             {item.label}
+            {item.isOn && <Icon of={faCheck} />}
           </button>
         ) : (
           <hr key={index} />

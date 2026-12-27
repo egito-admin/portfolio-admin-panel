@@ -6,9 +6,9 @@ import { editedLater, NO_FILTERS, NOT_RATED, passes, pileOf, rolesOf, sourcesOf,
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 const find = (via: string) => ({ via, url: null, at: '2026-12-20T12:00:00Z' });
 const JOBS = [
-  { title: 'Game Tester', category: 'Developer', fit: 4, reach: 'open', finds: [find('studios'), find('linkedin')], posted_at: '2026-12-25T12:00:00Z', edited_at: '2026-12-25T13:00:00Z', found_at: '2026-12-26T12:00:00Z' },
-  { title: 'Narrative Designer', category: null, fit: null, reach: 'ask', finds: [find('studios')], posted_at: '2026-10-01T12:00:00Z', edited_at: '2026-12-24T12:00:00Z', found_at: '2026-12-26T12:00:00Z' },
-  { title: 'Office Manager', category: 'Writer', fit: 1, reach: null, finds: [find('theirstack')], posted_at: null, edited_at: null, found_at: '2026-12-22T12:00:00Z' },
+  { title: 'Game Tester', category: 'Developer', fit: 4, reach: 'open', is_remote: true, finds: [find('studios'), find('linkedin')], posted_at: '2026-12-25T12:00:00Z', edited_at: '2026-12-25T13:00:00Z', found_at: '2026-12-26T12:00:00Z' },
+  { title: 'Narrative Designer', category: null, fit: null, reach: 'ask', is_remote: false, finds: [find('studios')], posted_at: '2026-10-01T12:00:00Z', edited_at: '2026-12-24T12:00:00Z', found_at: '2026-12-26T12:00:00Z' },
+  { title: 'Office Manager', category: 'Writer', fit: 1, reach: null, is_remote: null, finds: [find('theirstack')], posted_at: null, edited_at: null, found_at: '2026-12-22T12:00:00Z' },
 ];
 const kept = (filters: Partial<JobFilters>) => JOBS.filter((job) => passes(job, { ...NO_FILTERS, ...filters }, NOW)).map(({ title }) => title);
 
@@ -21,6 +21,8 @@ test.each<[Partial<JobFilters>, string[]]>([
   [{ fit: NOT_RATED }, ['Narrative Designer']],
   [{ role: 'QA and testing' }, ['Game Tester']],
   [{ reach: 'ask' }, ['Narrative Designer']],
+  [{ isRemote: true }, ['Game Tester']],
+  [{ isRemote: false }, ['Narrative Designer']],
   [{ source: "Studios' own boards" }, ['Game Tester', 'Narrative Designer']],
   // An old post that was only found today isn't new. Without a day of its own, the day it was found counts.
   [{ days: 7 }, ['Game Tester', 'Office Manager']],

@@ -26,6 +26,8 @@ export interface Job {
   edited_at: string | null;
   reach: string | null;
   reach_why: string;
+  /** Null when nobody knows. */
+  is_remote: boolean | null;
   blockers: string[];
   status: string;
   status_at: string;
@@ -71,7 +73,9 @@ export interface MissCount {
 const SOURCES: Record<string, string> = { studios: "Studios' own boards", linkedin: 'LinkedIn emails', theirstack: 'TheirStack', fantastic: 'Fantastic Jobs', bebity: 'LinkedIn Jobs Scraper', hand: 'Added by hand', import: 'Imported' };
 export const sourceName = (via: string) => SOURCES[via] ?? via;
 export const REASONS: Record<Reason, string> = { title: 'Its title', place: "Doesn't say I can take it", closed: "Says I can't take it" };
-export const REACH: Record<string, string> = { open: 'Possible from home', helps: 'Helps with moving', ask: "Doesn't say" };
+export const REACH: Record<string, string> = { open: 'Possible from Brazil', helps: 'Helps with moving', ask: "Doesn't say" };
+/** Where the work is done, by `is_remote`. */
+export const PLACES: Record<string, string> = { true: 'Remote', false: 'On-site' };
 const KINDS: Record<string, string> = { games: 'Games', ai: 'AI' };
 
 const STUDIO = "The studio's own page";
@@ -111,7 +115,7 @@ export const isAnswered = ({ is_applied, status }: Pick<Job, 'is_applied' | 'sta
 export const COUNTS = { found: 'Found', matched: 'Matched', applied: 'Applied', rejected: 'Rejected' } as const;
 export type Count = keyof typeof COUNTS;
 
-export const DIMENSIONS = { source: 'Source', site: 'Site', role: 'Role', kind: 'Kind of company', company: 'Company', reach: 'Can I take it', person: 'Who', reason: "Why it didn't match" } as const;
+export const DIMENSIONS = { source: 'Source', site: 'Site', role: 'Role', kind: 'Kind of company', company: 'Company', reach: 'Eligibility', person: 'Who', reason: "Why it didn't match" } as const;
 export type Dimension = keyof typeof DIMENSIONS;
 
 export interface Entry {

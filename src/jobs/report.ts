@@ -193,7 +193,7 @@ export function openJobReport(shadow: ShadowRoot, load: () => Promise<JobData>):
       { class: 'cards' },
       shares([['source', 'Sources'], ['site', 'Sites']]),
       shares([['role', 'Roles'], ['kind', 'Kinds of company'], ['company', 'Companies']]),
-      shares([['person', 'Who'], ['reach', 'Can I take it']]),
+      shares([['person', 'Who'], ['reach', 'Eligibility']]),
       shares([['reason', 'Why they didn’t match']])
     );
 

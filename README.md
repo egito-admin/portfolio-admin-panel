@@ -115,11 +115,10 @@ The Jobs page (`src/ui/JobsPage.tsx`) has a view for each of its parts, with an 
 (`#/jobs/studios`). What's used most is in sight, and the rest is in the `⋯` menu, like in the top bar.
 
 The jobs are in piles: new, favorites, applied, rejected, and the ones that didn't match
-(`src/ui/JobPiles.tsx`). A favorite leaves New, and everyone who works on the jobs shares them. New and
-Favorites have a folder for each number of stars, from how well Claude said a job fits. The ones that
-didn't match are thousands, so the database searches and counts them (`src/jobs/useMisses.ts`).
-A row only has what decides whether to open the job: its title, company, category, whether I can take it,
-where it is, and when it was posted, last edited and found. Pointing at the place says what time it is
+(`src/ui/JobPiles.tsx`). A favorite leaves New, and everyone who works on the jobs shares them. The stars
+are how well Claude said a job fits. The ones that didn't match are thousands, so the database searches and counts them (`src/jobs/useMisses.ts`).
+A row only has what decides whether to open the job: its title, company, category, stars, obstacles,
+where it is, whether it's remote, and when it was posted, last edited and found. Pointing at the place says what time it is
 there (`src/jobs/places.ts`, which gives no answer for a place that could be in several zones). The post,
 who posted it, the sources and the pay are in its window (`src/ui/JobDetails.tsx`). Its categories are
 the ones of Documents, and the other filters are in `src/jobs/filters.ts`. Rejecting one asks why, and it

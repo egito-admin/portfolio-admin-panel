@@ -55,7 +55,7 @@ export function JobAlerts({ alerts, rater, times, quiet, isOn, onSendTo, onTest,
     <>
       <section className="panel words">
         <h2>Which jobs</h2>
-        <p className="hint">Claude rates new jobs once an hour at most, outside the quiet time, and the ones with 4 or 5 stars go out. The stars still wait for a yes on the Changes page.</p>
+        <p className="hint">When there are new jobs, Claude rates them 10 minutes past the hour, outside the quiet time, and the ones with 4 or 5 stars go out. The stars still wait for a yes on the Changes page.</p>
         <p className={rater.error ? 'error' : 'hint'}>{raterState(rater)}</p>
         <div className="row">
           <button type="button" className={rater.fire_url ? '' : 'primary'} onClick={() => setConnecting('task')}>

@@ -1,7 +1,8 @@
 /**
  * When each source of jobs is read: its first and last run of a day, the quiet time when none is read,
- * and searches by hand. The times are Brazil's, whatever the clock here says. The database has the same
- * rules (`*_job_times.sql` in egito-backend). These are for showing only what it takes.
+ * and searches by hand. The times are Brazil's, whatever the clock here says. The database picks the random
+ * minutes and says when the next read is, and it has the same rules (`*_job_shared_times.sql` in
+ * egito-backend). These are for showing only what it takes.
  */
 import type { Service } from './search.ts';
 
@@ -15,8 +16,12 @@ export interface Times {
   /** "09:00". Null for both is all day, and one that runs once a day has no last run. */
   first_run: string | null;
   last_run: string | null;
-  /** It runs once at a random time this long after the first run, and never by hand. Null for the others. */
+  /** How long after its time a run can be, at random. Null for the ones read every few minutes. */
   window_minutes: number | null;
+  /** Its owner agreed to one read a day, so it's never searched by hand. */
+  is_limited: boolean;
+  /** When it's next read. Null when nothing is planned. */
+  next_at: string | null;
   /** When someone asked for a search that didn't start yet. */
   asked_at: string | null;
   /** The last search was asked for, and it isn't over. */
@@ -51,26 +56,35 @@ export function lastRuns(first: string, every: number, quiet: Quiet | null): str
   return runs;
 }
 
-/** Every run of a day. */
-export function runsOf({ every_minutes: every, first_run, last_run }: Pick<Times, 'every_minutes' | 'first_run' | 'last_run'>, quiet: Quiet | null): string[] {
-  const first = first_run ?? '00:00';
-  const all = [first, ...lastRuns(first, every, quiet)].filter((time) => !isQuiet(time, quiet));
-  return last_run ? all.filter((time) => time <= last_run) : all;
-}
-
 /** When a window that starts then is over. */
 const endOf = (first: string, window: number) => timeOf(minutesOf(first) + window);
+/** Read once or twice a day, at a random time in a window of hours. They all start at the same time. */
+export const isDaily = ({ window_minutes }: Pick<Times, 'window_minutes'>) => (window_minutes ?? 0) > 60;
+/** The windows of a day of one of those, as "08:00 to 12:00". */
+export function windowsOf({ every_minutes: every, window_minutes: window }: Pick<Times, 'every_minutes' | 'window_minutes'>, first: string): string[] {
+  return [first, ...(every < DAY ? [timeOf(minutesOf(first) + every)] : [])].map((start) => `${start} to ${endOf(start, window!)}`);
+}
 
-/** The next run, as "18:00", "Tomorrow, 09:00" or "Tomorrow, 04:00 to 08:00". `readAt` is when it was last read. */
-export function nextRun(times: Times, quiet: Quiet | null, readAt: string | null = null, now = new Date()): string | null {
-  if (times.window_minutes && times.first_run) {
-    const end = endOf(times.first_run, times.window_minutes);
-    const isToday = timeInBrazil(now) < end && (!readAt || dayInBrazil(new Date(readAt)) !== dayInBrazil(now));
-    return `${isToday ? '' : 'Tomorrow, '}${times.first_run} to ${end}`;
-  }
-  const runs = runsOf(times, quiet);
-  const today = runs.find((time) => time > timeInBrazil(now));
-  return today ? today : runs[0] ? `Tomorrow, ${runs[0]}` : null;
+/** Every hour that's out of the quiet time. */
+export const hoursOf = (quiet: Quiet | null) => Array.from({ length: 24 }, (_, hour) => timeOf(hour * 60)).filter((time) => !isQuiet(time, quiet));
+
+/** The next read, as "18:42", "Tomorrow, 10:06" or "Any minute now". */
+export function nextRead({ next_at }: Pick<Times, 'next_at'>, now = new Date()): string | null {
+  if (!next_at) return null;
+  const at = new Date(next_at);
+  if (at <= now) return 'Any minute now';
+  const day = dayInBrazil(at);
+  if (day === dayInBrazil(now)) return timeInBrazil(at);
+  const isTomorrow = day === dayInBrazil(new Date(now.getTime() + DAY * 60_000));
+  return `${isTomorrow ? 'Tomorrow' : at.toLocaleDateString('en-US', { timeZone: ZONE, month: 'short', day: 'numeric' })}, ${timeInBrazil(at)}`;
+}
+
+/** The times after a change of one. The ones read as often, or once or twice a day, change together. */
+export function withTimes(all: Times[], via: string, { first_run, last_run }: Pick<Times, 'first_run' | 'last_run'>): Times[] {
+  const own = all.find((one) => one.via === via);
+  if (!own) return all;
+  const isSame = (one: Times) => one.via === via || (!!own.window_minutes && (one.every_minutes === own.every_minutes || (isDaily(own) && isDaily(one))));
+  return all.map((one) => (isSame(one) ? { ...one, first_run, last_run: isDaily(one) && one.every_minutes < DAY ? timeOf(minutesOf(first_run!) + one.every_minutes) : last_run, next_at: null } : one));
 }
 
 /** Whether any of a window is in the quiet time. */
@@ -78,13 +92,14 @@ const isCut = (first: string, window: number, quiet: Quiet) => isQuiet(first, qu
 
 /** Why the database wouldn't take these times, or null. */
 export function timesProblem({ every_minutes: every, first_run: first, last_run: last, window_minutes: window }: Pick<Times, 'every_minutes' | 'first_run' | 'last_run' | 'window_minutes'>, quiet: Quiet | null): string | null {
-  if (window && first) {
-    if (minutesOf(first) + window > DAY) return `It needs ${window / 60} hours that day, so it can start until ${timeOf(DAY - window)}.`;
-    if (quiet && isCut(first, window, quiet)) return `Some of the time from ${first} to ${endOf(first, window)} is in the quiet time, from ${quiet.from} to ${quiet.to}.`;
+  if (isDaily({ window_minutes: window })) {
+    if (!first) return 'Pick when it can start.';
+    if (minutesOf(first) > DAY / 2) return 'It can start until 12:00, so the second read of the day fits.';
+    const cut = [first, ...(every < DAY ? [timeOf(minutesOf(first) + every)] : [])].find((start) => quiet && isCut(start, window!, quiet));
+    return cut ? `Some of the time from ${cut} to ${endOf(cut, window!)} is in the quiet time, from ${quiet!.from} to ${quiet!.to}.` : null;
   }
   const inQuiet = [first, last].find((time) => time && isQuiet(time, quiet));
   if (inQuiet) return `${inQuiet} is in the quiet time, from ${quiet!.from} to ${quiet!.to}.`;
-  if (every === DAY) return first ? null : 'Pick when it runs.';
   if (!first) return last ? 'Pick a first run too.' : null;
   const runs = lastRuns(first, every, quiet);
   if (!runs.length) return "There's no second run that day. Pick an earlier first run.";
@@ -95,7 +110,7 @@ export function timesProblem({ every_minutes: every, first_run: first, last_run:
 }
 
 /** The sources whose first or last run would be in a quiet time, which have to move first. */
-export const inTheWay = (quiet: Quiet, all: Times[]) => all.filter(({ first_run, last_run, window_minutes }) => [first_run, last_run].some((time) => time && isQuiet(time, quiet)) || (!!window_minutes && !!first_run && isCut(first_run, window_minutes, quiet)));
+export const inTheWay = (quiet: Quiet, all: Times[]) => all.filter((times) => [times.first_run, times.last_run].some((time) => time && (isDaily(times) ? isCut(time, times.window_minutes!, quiet) : isQuiet(time, quiet))));
 
 /** Whether a search someone asked for is waiting or going on, or one that takes long is. */
 export const isSearching = ({ asked_at, is_by_hand }: Times, service?: Service, now = Date.now()) =>

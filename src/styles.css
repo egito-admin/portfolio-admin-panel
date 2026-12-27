@@ -1049,6 +1049,7 @@ main:has(> .analytics) { padding: 0; }
 .list-table tr.drop { outline: 1px dashed var(--accent); outline-offset: -2px; }
 .list-table tr.drop.over { outline-style: solid; }
 .list-table td small { display: block; }
+.next-read { white-space: nowrap; }
 .list-table td:is([data-label='Category'], [data-label='Edited'], [data-label='Created'], [data-label='Rating'], [data-label='Posted'], [data-label='Found'], [data-label='Sent']) { white-space: nowrap; }
 .list-table td[data-label='Obstacles'] { width: 38%; }
 /* A bigger place to press than the box itself. */

@@ -145,7 +145,8 @@ of its jobs (`src/jobs/search.ts`). What's on these lists is private, so it's on
 Each source has a first and a last run, in its own settings (`src/ui/JobTimes.tsx`), and "Search now",
 which `Search all now` in the `⋯` menu does for all of them. The Quiet time view sets when none is read.
 The times are Brazil's, and `src/jobs/times.ts` has their rules for the page. The database has the same
-ones. Admins only get the studios' part.
+ones, picks the random minutes and tells when the next read of each is. Sources read as often as each other
+share their times. Admins only get the studios' part.
 
 New jobs that Claude gives 4 or 5 stars go out by email. The Alerts view, which only the Owner sees, has the
 Claude task that rates them, who gets the emails and the Google account that sends them. The Services view, also only for the Owner, turns

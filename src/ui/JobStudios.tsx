@@ -4,7 +4,7 @@ import { orderBy } from '../content/order.ts';
 import { ago } from '../content/time.ts';
 import { addBoard } from '../jobs/api.ts';
 import { boardOf, careersPage, KINDS, READABLE, SHOWN, systemLabel, type Board, type Kind, type Shown } from '../jobs/search.ts';
-import { isQuiet, isSearching, type Quiet, type Times } from '../jobs/times.ts';
+import { isQuiet, isSearching, nextRead, type Quiet, type Times } from '../jobs/times.ts';
 import { Choices } from './Choices.tsx';
 import { TimesForm, type Runs } from './JobTimes.tsx';
 import { KindIcon } from './KindIcon.tsx';
@@ -103,6 +103,7 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
           <Choices label="Which studios to show" chosen={shown} onChoose={setShown} options={shows} />
         </>
       )}
+      {isOn && times?.next_at && <p className="hint">Next read: {nextRead(times)}</p>}
       {list.length === 0 ? (
         <p className="empty">{boards.length ? 'No studio here.' : 'No studios yet.'}</p>
       ) : (

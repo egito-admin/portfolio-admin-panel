@@ -59,7 +59,7 @@ export interface Alerts {
   /** Jobs in the last day's emails that couldn't be read. */
   linkedin_unread: number;
 }
-/** The Claude task that rates new jobs by itself. The database starts it 10 minutes past the hour, when there are some. */
+/** The Claude task that rates new jobs by itself. The database starts it a few minutes after they're found. */
 export interface Rater {
   /** Null until it's connected. */
   fire_url: string | null;

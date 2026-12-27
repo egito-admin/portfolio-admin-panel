@@ -4,7 +4,7 @@ import { ago } from '../content/time.ts';
 import type { WordsChange } from '../cv/words.ts';
 import { connectRater, connectScript } from '../jobs/api.ts';
 import type { Alerts, Rater } from '../jobs/search.ts';
-import { isSearching, type Quiet, type Times } from '../jobs/times.ts';
+import { isSearching, nextRead, type Quiet, type Times } from '../jobs/times.ts';
 import { TimesForm, type Runs } from './JobTimes.tsx';
 import { Modal } from './Modal.tsx';
 import { Switch } from './Switch.tsx';
@@ -55,7 +55,7 @@ export function JobAlerts({ alerts, rater, times, quiet, isOn, onSendTo, onTest,
     <>
       <section className="panel words">
         <h2>Which jobs</h2>
-        <p className="hint">When there are new jobs, Claude rates them 10 minutes past the hour, outside the quiet time, and the ones with 4 or 5 stars go out. The stars still wait for a yes on the Changes page.</p>
+        <p className="hint">Claude rates new jobs a few minutes after they're found, at most once every 2 hours and outside the quiet time. The ones with 4 or 5 stars go out. The stars still wait for a yes on the Changes page.</p>
         <p className={rater.error ? 'error' : 'hint'}>{raterState(rater)}</p>
         <div className="row">
           <button type="button" className={rater.fire_url ? '' : 'primary'} onClick={() => setConnecting('task')}>
@@ -86,6 +86,7 @@ export function JobAlerts({ alerts, rater, times, quiet, isOn, onSendTo, onTest,
         <div className="setting">
           <Switch label="Read LinkedIn's job alerts" isOn={alerts.reads_linkedin} disabled={!alerts.script_url} onChange={onReadsLinkedIn} />
           <small className={linkedIn.isBad ? 'error' : ''}>{linkedIn.text}</small>
+          {isOn && alerts.reads_linkedin && times?.next_at && <small>Next read: {nextRead(times)}</small>}
         </div>
         {times && alerts.reads_linkedin && (
           <div className="row">

@@ -20,7 +20,7 @@ import { changeBoard, changeQuiet, changeRules, changeSendTo, changeService, cha
 import type { Board } from '../jobs/search.ts';
 import { groupOf, isApplication } from '../jobs/stages.ts';
 import { sourceName } from '../jobs/stats.ts';
-import { isSearching } from '../jobs/times.ts';
+import { isSearching, withTimes } from '../jobs/times.ts';
 import { summaryOf } from '../jobs/track.ts';
 import { useJobs } from '../jobs/useJobs.ts';
 import { useNews } from '../news.ts';
@@ -40,7 +40,7 @@ type Loaded = Awaited<ReturnType<typeof loadSearch>>;
 const VIEWS = {
   jobs: { path: '/jobs', label: 'Jobs', icon: faBriefcase, isMore: false, about: 'The jobs that passed the filter. Open one to read its post and decide.' },
   applications: { path: '/jobs/applications', label: 'Applications', icon: faPaperPlane, isMore: false, about: 'What was sent, what to do next, and who to write to.' },
-  studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read every 10 minutes.' },
+  studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read about every 10 minutes.' },
   filter: { path: '/jobs/filter', label: 'Filter', icon: faSliders, isMore: false, about: 'Which jobs count. Changes save right away, for the jobs found from then on.' },
   services: { path: '/jobs/services', label: 'Services', icon: faPlug, isMore: true, about: 'They look for jobs on other sites. The ones with a limit stop there.' },
   alerts: { path: '/jobs/alerts', label: 'Alerts', icon: faBell, isMore: true, about: 'New jobs with 4 or 5 stars go out by email.' },
@@ -73,6 +73,15 @@ export function JobsPage({ view: asked }: { view: View }) {
   const look = useCallback(() => void read().catch((failure: Error) => setError(failure.message)), [read]);
   useEffect(look, [look]);
   useNews('search', look);
+  // Some reads bring no news, so after each planned one it looks for the next. The schedule takes up to 2 minutes.
+  useEffect(() => {
+    if (!search?.isOn) return;
+    const isOff = new Set(search.services.filter(({ is_on, has_key }) => !is_on || !has_key).map(({ via }) => via));
+    const next = Math.min(...search.times.flatMap(({ via, next_at }) => (next_at && !isOff.has(via) && (via !== 'linkedin' || search.alerts?.reads_linkedin) ? [Date.parse(next_at)] : [])));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(look, Math.max(next - Date.now(), 0) + 150_000);
+    return () => clearTimeout(timer);
+  }, [search, look]);
 
   /** Shows a change at once and saves it. If that fails, what's shown goes back to what's saved. */
   const save = (show: (now: Loaded) => Loaded, work: () => Promise<void>) => {
@@ -99,8 +108,7 @@ export function JobsPage({ view: asked }: { view: View }) {
 
   const setLooking = (isOn: boolean) => save((now) => ({ ...now, isOn }), () => setSearching(isOn));
 
-  const saveTimes = (via: string, { first_run, last_run }: Runs) =>
-    save((now) => ({ ...now, times: now.times.map((one) => (one.via === via ? { ...one, first_run, last_run } : one)) }), () => changeTimes(via, first_run, last_run));
+  const saveTimes = (via: string, runs: Runs) => save((now) => ({ ...now, times: withTimes(now.times, via, runs) }), () => changeTimes(via, runs.first_run, runs.last_run));
   /** Null for every source that's on. */
   const start = (via: string | null) => {
     setError(null);

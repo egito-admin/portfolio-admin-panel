@@ -6,7 +6,7 @@ import { ago } from '../content/time.ts';
 import { connectService } from '../jobs/api.ts';
 import { usedNow, type Service } from '../jobs/search.ts';
 import { sourceName } from '../jobs/stats.ts';
-import { isSearching, nextRun, timesProblem, type Quiet, type Times } from '../jobs/times.ts';
+import { isDaily, isSearching, nextRead, timesProblem, type Quiet, type Times } from '../jobs/times.ts';
 import { TimeFields, type Runs } from './JobTimes.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
@@ -36,7 +36,7 @@ const ABOUT: Record<string, About> = {
   gamesjobsindex: { what: 'Every open job at about 1,600 games studios, once a day. Only the start of each post is read', cost: "Its file is free. Its owner agreed to one read a day at a random time, so you can't search it by hand.", site: 'https://gamesjobsindex.com' },
   reddit: { what: 'Posts that hire or pay in r/gameDevClassifieds and r/gameDevJobs, once a day', cost: 'A post costs $0.00115, also the ones that offer work, and each search $0.003. A limit of 1000 is $1.25 a month at most, from the $5 that Apify gives for free.', site: 'https://apify.com/automation-lab/reddit-scraper', ...APIFY },
   remotegamejobs: { what: 'Remote jobs in games, every hour', cost: 'Its feed is free.', site: 'https://remotegamejobs.com' },
-  workwithindies: { what: "Jobs at indie studios, every hour. Only the feed's short text is read, because the site doesn't let scripts read its posts", cost: 'Its feed is free.', site: 'https://www.workwithindies.com' },
+  workwithindies: { what: "Jobs at indie studios, twice a day. Only the feed's short text is read, because the site doesn't let scripts read its posts", cost: 'Its feed is free.', site: 'https://www.workwithindies.com' },
   theirstack: { what: 'Many sites, Indeed and LinkedIn among them, every 3 hours', cost: 'It gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key' },
 };
 
@@ -94,11 +94,11 @@ export function JobServices({ services, times, quiet, onChange, onTimes, onConne
       isNewestFirst: true,
       show: ({ via, read_at, is_on, has_key }) => {
         const own = timesOf(via);
-        const next = onSearch && is_on && has_key && own && nextRun(own, quiet, read_at);
+        const next = onSearch && is_on && has_key && own && nextRead(own);
         return (
           <>
             {read_at ? ago(read_at) : <span className="none">Not yet</span>}
-            {next && <small>Next: {next}</small>}
+            {next && <small className="next-read">Next: {next}</small>}
           </>
         );
       },
@@ -116,7 +116,7 @@ export function JobServices({ services, times, quiet, onChange, onTimes, onConne
     },
   ];
   const itemsOf = ({ via, has_key, is_on, monthly_limit }: Service) => (): MenuItem[] => [
-    ...(onSearch && has_key && is_on && !timesOf(via)?.window_minutes ? [{ label: 'Search now', run: () => onSearch(via) }] : []),
+    ...(onSearch && has_key && is_on && !timesOf(via)?.is_limited ? [{ label: 'Search now', run: () => onSearch(via) }] : []),
     { label: monthly_limit === null ? 'Times' : has_key ? 'Times, limit and key' : 'Connect', run: () => setOpened(via) },
     null,
     { label: 'Go to its page ↗', run: () => void window.open(ABOUT[via]?.site, '_blank', 'noopener') },
@@ -164,7 +164,7 @@ function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: pro
   const [key, setKey] = useState('');
   const isFree = monthly_limit === null;
   const [limit, setLimit] = useState(String(monthly_limit ?? ''));
-  const [runs, setRuns] = useState<Runs>({ first_run: times?.first_run ?? null, last_run: times?.last_run ?? null });
+  const [runs, setRuns] = useState<Runs>({ first_run: times?.first_run ?? null, last_run: times && !isDaily(times) ? times.last_run : null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const about = ABOUT[via];
@@ -177,7 +177,7 @@ function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: pro
         onConnected();
       }
       if (!isFree && Number(limit) !== monthly_limit) onChange(via, { monthly_limit: Number(limit) });
-      if (times && (runs.first_run !== times.first_run || runs.last_run !== times.last_run)) onTimes(via, runs);
+      if (times && (runs.first_run !== times.first_run || (!isDaily(times) && runs.last_run !== times.last_run))) onTimes(via, runs);
       onClose();
     } catch (failure) {
       setError((failure as Error).message);
@@ -189,7 +189,7 @@ function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: pro
       <form onSubmit={(event) => (event.preventDefault(), void save())}>
         <p className="hint">{isFree ? about?.cost : `${about?.cost} Without a card on the account, it can never charge.`}</p>
         {is_on && problem && <p className="error">Not working: {problem}</p>}
-        {times && <TimeFields every={times.every_minutes} window={times.window_minutes} quiet={quiet} runs={runs} onChange={setRuns} />}
+        {times && <TimeFields times={times} quiet={quiet} runs={runs} onChange={setRuns} />}
         {!isFree && (
           <>
             <label className="field">

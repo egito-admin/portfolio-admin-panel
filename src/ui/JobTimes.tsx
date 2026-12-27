@@ -1,37 +1,50 @@
 /** The fields for when a source is read, their window, and the quiet time when none is. */
 import { useState } from 'react';
 import { sourceName } from '../jobs/stats.ts';
-import { inTheWay, lastRuns, timesProblem, type Quiet, type Times } from '../jobs/times.ts';
+import { hoursOf, inTheWay, isDaily, lastRuns, timesProblem, windowsOf, type Quiet, type Times } from '../jobs/times.ts';
 import { Modal } from './Modal.tsx';
 
 export interface Runs {
   first_run: string | null;
   last_run: string | null;
 }
-const ONCE_A_DAY = 24 * 60;
-/** From here on there are few enough runs in a day to list them. */
-const LISTED = 60;
+type Every = Pick<Times, 'every_minutes' | 'window_minutes'>;
 
-export function TimeFields({ every, window = null, quiet, runs: { first_run, last_run }, onChange }: { every: number; window?: number | null; quiet: Quiet | null; runs: Runs; onChange: (runs: Runs) => void }) {
-  const isOnce = every === ONCE_A_DAY;
+export function TimeFields({ times: { every_minutes: every, window_minutes }, quiet, runs: { first_run, last_run }, onChange }: { times: Every; quiet: Quiet | null; runs: Runs; onChange: (runs: Runs) => void }) {
+  const isOnceOrTwice = isDaily({ window_minutes });
+  // The ones with a random minute only pick the hour.
+  const isByHour = window_minutes !== null;
+  const hours = hoursOf(quiet).filter((time) => !isOnceOrTwice || time <= '12:00');
   const lasts = first_run ? lastRuns(first_run, every, quiet) : [];
   // A last run that isn't one of the new ones moves to the latest there is.
   const start = (time: string) => {
     const now = time ? lastRuns(time, every, quiet) : [];
-    onChange({ first_run: time || null, last_run: isOnce || !time ? null : last_run && now.includes(last_run) ? last_run : (now.at(-1) ?? null) });
+    onChange({ first_run: time || null, last_run: isOnceOrTwice || !time ? null : last_run && now.includes(last_run) ? last_run : (now.at(-1) ?? null) });
   };
-  const problem = timesProblem({ every_minutes: every, first_run, last_run, window_minutes: window }, quiet);
+  const problem = timesProblem({ every_minutes: every, first_run, last_run, window_minutes }, quiet);
   return (
     <>
       <div className="row time-fields">
         <label className="field">
-          <span>{window ? 'Runs every day from' : isOnce ? 'Runs every day at' : 'First run'}</span>
-          <input type="time" required={isOnce} value={first_run ?? ''} onChange={(event) => start(event.target.value)} />
+          <span>{isOnceOrTwice ? 'Not before' : 'First run'}</span>
+          {isByHour ? (
+            <select value={first_run ?? ''} onChange={(event) => start(event.target.value)}>
+              {!isOnceOrTwice && <option value="">All day</option>}
+              {first_run && !hours.includes(first_run) && <option value={first_run}>{first_run}</option>}
+              {hours.map((time) => (
+                <option key={time} value={time}>
+                  {time}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input type="time" value={first_run ?? ''} onChange={(event) => start(event.target.value)} />
+          )}
         </label>
-        {!isOnce && (
+        {!isOnceOrTwice && (
           <label className="field">
             <span>Last run</span>
-            {every >= LISTED ? (
+            {isByHour ? (
               <select disabled={!lasts.length} value={last_run ?? ''} onChange={(event) => onChange({ first_run, last_run: event.target.value })}>
                 {!last_run && <option value="">{first_run ? 'None that day' : 'All day'}</option>}
                 {lasts.map((time) => (
@@ -47,7 +60,11 @@ export function TimeFields({ every, window = null, quiet, runs: { first_run, las
         )}
       </div>
       <small className={problem ? 'error' : 'hint'}>
-        {problem ?? `In Brazil's time.${window ? ` It runs once, at a random time in the ${window / 60} hours after that.` : isOnce ? '' : first_run ? ' Clear the first run to read it all day.' : ' With no first run, it runs all day.'} A change doesn't start a run.`}
+        {problem ??
+          (isOnceOrTwice
+            ? `It's read at a random time from ${windowsOf({ every_minutes: every, window_minutes }, first_run!).join(', and again from ')}, in Brazil's time. All that's read once or twice a day starts together, so this changes it for the others too.`
+            : `In Brazil's time.${isByHour ? ' Each run is at a random minute of its hour, the same for all the sources, and the ones read as often as this one share these times.' : first_run ? ' Clear the first run to read it all day.' : ' With no first run, it runs all day.'}`)}{' '}
+        A change doesn't start a run.
       </small>
     </>
   );
@@ -59,8 +76,8 @@ export function TimesForm({ title, times, quiet, onSave, onClose }: { title: str
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={(event) => (event.preventDefault(), onSave(runs), onClose())}>
-        <p className="hint">Every {times.every_minutes} minutes between these times.</p>
-        <TimeFields every={times.every_minutes} quiet={quiet} runs={runs} onChange={setRuns} />
+        <p className="hint">About every {times.every_minutes} minutes between these times, a little more or less each time.</p>
+        <TimeFields times={times} quiet={quiet} runs={runs} onChange={setRuns} />
         <div className="row modal-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -102,7 +119,7 @@ export function JobQuiet({ quiet, times, onSave }: { quiet: Quiet | null; times:
             <ul className="blocked">
               {blocked.map(({ via, first_run, last_run }) => (
                 <li key={via}>
-                  {sourceName(via)}, {last_run ? `from ${first_run} to ${last_run}` : `at ${first_run}`}
+                  {sourceName(via)}, {last_run ? `from ${first_run} to ${last_run}` : `from ${first_run}`}
                 </li>
               ))}
             </ul>

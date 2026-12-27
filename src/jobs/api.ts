@@ -28,21 +28,24 @@ async function readSearch() {
 
 /** The alerts and the rater are null for anyone but the Owner, there are no services, and only the studios' times. */
 export async function loadSearch(): Promise<Search & { boards: Board[]; alerts: Alerts | null; rater: Rater | null; services: Service[]; times: Times[] }> {
-  const [search, boards, alerts, rater, services, times] = await Promise.all([
+  const [search, boards, alerts, rater, services, times, next] = await Promise.all([
     readSearch(),
     supabase.from('job_boards').select('id, system, slug, region, name, field, is_on, is_new, read_at, last_error').order('name'),
     supabase.from('job_alerts').select('script_url, send_to, test_asked_at, sent_at, error, reads_linkedin, linkedin_read_at, linkedin_error, linkedin_unread').maybeSingle(),
     supabase.from('job_rater').select('fire_url, started_at, error').maybeSingle(),
     supabase.from('job_services').select('via, has_key, is_on, monthly_limit, used_on, used_month, read_at, error, pending, busy_until').order('via'),
-    supabase.from('job_times').select('via, every_minutes, first_run, last_run, window_minutes, asked_at, is_by_hand, result, result_at').order('via'),
+    supabase.from('job_times').select('via, every_minutes, first_run, last_run, window_minutes, is_limited, asked_at, is_by_hand, result, result_at').order('via'),
+    supabase.rpc('job_next_reads'),
   ]);
   fail('Reading the studios', boards.error);
   fail('Reading the alerts', alerts.error);
   fail('Reading what rates the jobs', rater.error);
   fail('Reading the services', services.error);
   fail('Reading the times', times.error);
+  fail('Reading the next reads', next.error);
+  const nextOf = new Map((next.data as Pick<Times, 'via' | 'next_at'>[]).map(({ via, next_at }) => [via, next_at]));
   const short = (time: string | null) => time && time.slice(0, 5);
-  return { rules: search.rules, isOn: search.isOn, quiet: search.quiet, boards: boards.data as Board[], alerts: alerts.data as Alerts | null, rater: rater.data as Rater | null, services: services.data as Service[], times: (times.data as Times[]).map((one) => ({ ...one, first_run: short(one.first_run), last_run: short(one.last_run) })) };
+  return { rules: search.rules, isOn: search.isOn, quiet: search.quiet, boards: boards.data as Board[], alerts: alerts.data as Alerts | null, rater: rater.data as Rater | null, services: services.data as Service[], times: (times.data as Times[]).map((one) => ({ ...one, first_run: short(one.first_run), last_run: short(one.last_run), next_at: nextOf.get(one.via) ?? null })) };
 }
 
 export type RulesChange = (rules: SearchRules) => SearchRules;

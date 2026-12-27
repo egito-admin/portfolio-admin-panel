@@ -1,12 +1,12 @@
 /** Asking Claude to draft the applications of one job or several: what to draft, anything to know, and the message for its chat. */
 import { useState, type FormEvent } from 'react';
 import { useConnection } from '../claude.ts';
-import { textLink } from '../content/claude.ts';
 import { askDrafts, askedText, DRAFTS, draftWords, type Asked, type Draft } from '../jobs/draft.ts';
 import type { ShownJob } from '../jobs/proposals.ts';
 import { ConnectDialog } from './ClaudeButton.tsx';
 import { AppSwitch, ClaudeFrame } from './ClaudeFrame.tsx';
 import { APP_LABEL, sendToClaude, useAppHere, type SendBy } from './ClaudeSend.tsx';
+import { TextSend } from './TextSend.tsx';
 
 const ALL = Object.keys(DRAFTS) as Draft[];
 
@@ -40,7 +40,6 @@ export function DraftJobs({ jobs, onAsked, onClose }: { jobs: ShownJob[]; onAske
   };
 
   if (isConnecting) return <ConnectDialog onClose={() => (isFirst ? onClose() : setIsConnecting(false))} />;
-  const text = sent && askedText(jobs.length, sent.asked);
   return (
     <ClaudeFrame id="claude-draft-box" title={`Draft ${name}`} label={`Draft ${name} with Claude`} isShort onClose={onClose}>
       {sent ? (
@@ -52,14 +51,7 @@ export function DraftJobs({ jobs, onAsked, onClose }: { jobs: ShownJob[]; onAske
           {jobs.length > 1 && before > 0 && <p>It also drafts the {before === 1 ? 'one' : before} you asked for before.</p>}
           {jobs.length > 1 && <p className="hint">If the chat stops halfway, send the same message again. Claude goes on with the ones that are left.</p>}
           <p>{sent.by === 'copy' ? 'Need it again?' : "Didn't open?"}</p>
-          <div className="row claude-send">
-            <button type="button" title="To paste in a chat yourself, in any of Claude's apps" onClick={() => navigator.clipboard.writeText(text!).then(() => (setSent({ ...sent, by: 'copy' }), setError(null)), () => setError('The browser blocked copying. The other button works without it.'))}>
-              Copy
-            </button>
-            <a className="button" href={textLink(app, text!)} target={app === 'web' ? '_blank' : undefined} rel="noreferrer" onClick={() => setSent({ ...sent, by: 'open' })}>
-              {APP_LABEL[app]}
-            </a>
-          </div>
+          <TextSend text={askedText(jobs.length, sent.asked)} isSent onSent={(by) => (setSent({ ...sent, by }), setError(null))} onError={setError} />
         </>
       ) : (
         <form onSubmit={(event: FormEvent) => (event.preventDefault(), void send('copy'))}>

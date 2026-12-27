@@ -24,6 +24,20 @@ export const worstFirst = (obstacles: Obstacle[]) => [...obstacles].sort((a, b) 
 /** Sorts by how much is in the way: a single bad one weighs more than any number of the others. */
 export const weightOf = (obstacles: Obstacle[]) => ORDER.map((level) => String(obstacles.filter((one) => one.level === level).length).padStart(2, '0')).join('');
 
+/** Someone at a company to write to about a job. */
+export interface Contact {
+  id: string;
+  name: string;
+  role: string;
+  url: string | null;
+  state: 'todo' | 'written' | 'answered';
+  state_at: string | null;
+  /** What to write to them, or what was written. */
+  note: string;
+  /** Goes up with each change, so nobody saves over one they haven't seen. */
+  version: number;
+}
+
 /** A row of the database's job_facts. */
 export interface Job {
   id: string;
@@ -51,14 +65,23 @@ export interface Job {
   field: string | null;
   finds: Find[];
   rejected_by: string | null;
-  /** Who posted it, when the source says so. */
-  people: { name: string; role: string; url: string }[];
+  /** Who to write to there: whoever posted it, when the source says so, and who a person added. */
+  people: Contact[];
   /** How well it fits, from 1 to 5, and why. Null until Claude looked. */
   fit: number | null;
   fit_notes: string;
   is_favorite: boolean;
   /** What its studio posts jobs on. */
   system: string | null;
+  /** What to do next. A day without words is for what its status asks for by itself, like following up. */
+  next_step: string;
+  next_on: string | null;
+  /** The moment, for one with a time. */
+  next_at: string | null;
+  /** What to write to them when they don't answer. */
+  follow_up: string;
+  /** Who helped, as far as whoever reads it may know. */
+  helpers: string[];
 }
 export type Reason = 'title' | 'place' | 'closed';
 export interface Miss {
@@ -82,7 +105,7 @@ export interface MissCount {
   jobs: number;
 }
 
-const SOURCES: Record<string, string> = { studios: "Studios' own boards", linkedin: 'LinkedIn emails', theirstack: 'TheirStack', fantastic: 'Fantastic Jobs', bebity: 'LinkedIn Jobs Scraper', hand: 'Added by hand', import: 'Imported' };
+const SOURCES: Record<string, string> = { studios: "Studios' own boards", linkedin: 'LinkedIn emails', theirstack: 'TheirStack', fantastic: 'Fantastic Jobs', bebity: 'LinkedIn Jobs Scraper', reddit: 'Reddit', remotegamejobs: 'Remote Game Jobs', workwithindies: 'Work With Indies', gamejobs: 'GameJobs.co', hand: 'Added by hand', import: 'Imported' };
 export const sourceName = (via: string) => SOURCES[via] ?? via;
 export const REASONS: Record<Reason, string> = { title: 'Its title', place: "Doesn't say I can take it", closed: "Says I can't take it" };
 export const REACH: Record<string, string> = { open: 'Possible from Brazil', helps: 'Helps with moving', ask: "Doesn't say" };
@@ -91,7 +114,7 @@ export const PLACES: Record<string, string> = { true: 'Remote', false: 'On-site'
 const KINDS: Record<string, string> = { games: 'Games', ai: 'AI' };
 
 const STUDIO = "The studio's own page";
-const SITES: [RegExp, string][] = [[/(^|\.)linkedin\./, 'LinkedIn'], [/(^|\.)indeed\./, 'Indeed'], [/(^|\.)glassdoor\./, 'Glassdoor']];
+const SITES: [RegExp, string][] = [[/(^|\.)linkedin\./, 'LinkedIn'], [/(^|\.)indeed\./, 'Indeed'], [/(^|\.)glassdoor\./, 'Glassdoor'], [/(^|\.)reddit\./, 'Reddit']];
 /** The site a post was on, which isn't always who found it: a service reads many. */
 export function siteOf(via: string, host: string | null | undefined): string {
   if (via === 'studios') return STUDIO;
@@ -121,7 +144,7 @@ export type Outcome = keyof typeof OUTCOMES;
 export const outcomes = Object.keys(OUTCOMES) as Outcome[];
 export const outcomeOf = ({ is_applied, status }: Pick<Job, 'is_applied' | 'status'>): Outcome => (is_applied ? 'applied' : status === 'skipped' ? 'rejected' : 'open');
 /** Where a company answered something, even no. */
-const ANSWERED = ['talking', 'interview', 'interviewed', 'hired', 'rejected'];
+const ANSWERED = ['talking', 'interview', 'interviewed', 'hired', 'finished', 'rejected'];
 export const isAnswered = ({ is_applied, status }: Pick<Job, 'is_applied' | 'status'>) => is_applied && ANSWERED.includes(status);
 
 export const COUNTS = { found: 'Found', matched: 'Matched', applied: 'Applied', rejected: 'Rejected' } as const;
@@ -162,8 +185,9 @@ export function entriesOf(jobs: Job[], misses: MissCount[], nameOf: (user: strin
     };
     const words = [job.title, job.company, job.location, ...values.source, ...values.site].join(' ').toLowerCase();
     const add = (what: Entry['what'], moment: string, by: string | null) => entries.push({ what, day: dayOf(moment), jobs: 1, outcome, values: by ? { ...values, person: [nameOf(by)] } : values, words, job });
-    add('matched', job.found_at, null);
-    if (outcome === 'applied') add('applied', job.applied_at ?? job.status_at, job.applied_by);
+    // The old spreadsheet's weren't found by the search, and one without a date goes on the day it was posted.
+    if (job.finds.some(({ via }) => via !== 'import')) add('matched', job.found_at, null);
+    if (outcome === 'applied') add('applied', job.applied_at ?? job.posted_at ?? job.status_at, job.applied_by);
     if (outcome === 'rejected') add('rejected', job.status_at, job.rejected_by);
   }
   return entries.sort((a, b) => a.day.localeCompare(b.day));

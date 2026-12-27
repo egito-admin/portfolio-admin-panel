@@ -11,7 +11,7 @@ import { useConfirm } from './Confirm.tsx';
 import { JobDrafts, useWriting } from './JobDrafts.tsx';
 import { Person } from './Person.tsx';
 
-const WHAT: Record<JobProposal['what'], string> = { add: 'Add this job', status: "Change the job's status", fit: 'How well the job fits' };
+const WHAT: Record<JobProposal['what'], string> = { add: 'Add this job', status: "Change the job's status", fit: 'How well the job fits', message: 'What to write to them' };
 
 export function JobProposalCard({ proposal }: { proposal: JobProposal }) {
   const { lookAtJobs } = useWorkspace();

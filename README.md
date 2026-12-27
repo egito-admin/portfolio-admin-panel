@@ -114,7 +114,7 @@ A new page that shows shared data needs a `useNews` for it, and its table a trig
 The Jobs page (`src/ui/JobsPage.tsx`) has a view for each of its parts, with an address of its own
 (`#/jobs/studios`). What's used most is in sight, and the rest is in the `⋯` menu, like in the top bar.
 
-The jobs are in piles: new, favorites, applied, rejected, and the ones that didn't match
+The jobs are in piles: new, favorites, rejected, and the ones that didn't match
 (`src/ui/JobPiles.tsx`). A favorite leaves New, and everyone who works on the jobs shares them. The stars
 are how well Claude said a job fits. The ones that didn't match are thousands, so the database searches and counts them (`src/jobs/useMisses.ts`).
 The search and Claude say how serious each obstacle is, which is its color (`src/ui/Obstacles.tsx`).
@@ -128,6 +128,14 @@ can come back.
 The lists here and in Documents are the same table (`src/ui/ListTable.tsx`), which sorts by any column and
 turns into cards on a phone.
 
+A job is an application from when its drafts are ready, and moves to the Applications view
+(`src/ui/JobTracker.tsx`): what to do next on top, then all of them as a list or a board. The stages are in
+`src/jobs/stages.ts`, and what's due and what happened are worked out in `src/jobs/track.ts`. An application
+has a window of its own (`src/ui/JobWindow.tsx`), with who to write to and what to tell them. Nothing is sent
+from there: a person copies the message. The Owner also sees who helped and marks who was paid
+(`src/ui/JobPay.tsx`), and a helper only sees their own part. `src/ui/JobImport.tsx` brings in the old
+spreadsheet, which `src/jobs/sheet.ts` reads in the browser.
+
 The other views are the settings: the studios whose job boards are read every 10 minutes
 (`src/ui/JobStudios.tsx`), and the filter their new jobs go through (`src/ui/JobFilter.tsx`). The reading
 is the `discover` function in egito-backend. A studio is added by the address of its job board, or of one
@@ -139,8 +147,8 @@ The times are Brazil's, and `src/jobs/times.ts` has their rules for the page. Th
 ones. Admins only get the studios' part.
 
 The matches worth a look go out by email. The Alerts view, which only the Owner sees, has who gets them
-and the Google account that sends them. The Services view, also only for the Owner, has the keys and the
-limits of the services that sell job posts. egito-backend's README says how to set both up.
+and the Google account that sends them. The Services view, also only for the Owner, turns
+job sites on and off, and has the keys and the limits of the services that sell job posts. egito-backend's README says how to set both up.
 
 The Analytics page has a tab for each report, and each one reads only its own data: the site's visits
 (`#/analytics`) and the job search (`#/analytics/jobs`, `src/jobs/report.ts`). The job one counts what

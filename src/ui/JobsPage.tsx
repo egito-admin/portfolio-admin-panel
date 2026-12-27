@@ -1,5 +1,6 @@
 /**
- * The jobs that were found, and the settings of the job search: which studios' job boards are read, which
+ * The jobs that were found, the applications to them, and the settings of the job search:
+ * which studios' job boards are read, which
  * of their jobs count, and what only the Owner sees: the services that sell job posts, and who gets an email.
  * The top bar's way of showing pages: what's used most is in sight, and the rest is in a ... menu.
  * Each change is saved right away, and open panels see it. What's here is private, so it all comes
@@ -12,12 +13,15 @@ import { faBuilding } from '@fortawesome/free-solid-svg-icons/faBuilding';
 import { faChartLine } from '@fortawesome/free-solid-svg-icons/faChartLine';
 import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
 import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon';
+import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
 import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders';
 import { changeBoard, changeQuiet, changeRules, changeSendTo, changeService, changeTimes, loadSearch, removeBoard, searchNow, sendTest, setReadsLinkedIn, setSearching, type RulesChange } from '../jobs/api.ts';
 import type { Board } from '../jobs/search.ts';
-import { outcomeOf, sourceName } from '../jobs/stats.ts';
+import { groupOf, isApplication } from '../jobs/stages.ts';
+import { sourceName } from '../jobs/stats.ts';
 import { isSearching } from '../jobs/times.ts';
+import { summaryOf } from '../jobs/track.ts';
 import { useJobs } from '../jobs/useJobs.ts';
 import { useNews } from '../news.ts';
 import { useConfirm } from './Confirm.tsx';
@@ -27,6 +31,7 @@ import { JobPiles } from './JobPiles.tsx';
 import { JobServices } from './JobServices.tsx';
 import { JobStudios } from './JobStudios.tsx';
 import { JobQuiet, type Runs } from './JobTimes.tsx';
+import { JobTracker } from './JobTracker.tsx';
 import { Menu, type Point } from './Menu.tsx';
 import { Icon } from './Sidebar.tsx';
 
@@ -34,9 +39,10 @@ type Loaded = Awaited<ReturnType<typeof loadSearch>>;
 
 const VIEWS = {
   jobs: { path: '/jobs', label: 'Jobs', icon: faBriefcase, isMore: false, about: 'The jobs that passed the filter. Open one to read its post and decide.' },
+  applications: { path: '/jobs/applications', label: 'Applications', icon: faPaperPlane, isMore: false, about: 'What was sent, what to do next, and who to write to.' },
   studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read every 10 minutes.' },
   filter: { path: '/jobs/filter', label: 'Filter', icon: faSliders, isMore: false, about: 'Which jobs count. Changes save right away, for the jobs found from then on.' },
-  services: { path: '/jobs/services', label: 'Services', icon: faPlug, isMore: true, about: 'They look for jobs on other sites, and stop at their limit.' },
+  services: { path: '/jobs/services', label: 'Services', icon: faPlug, isMore: true, about: 'They look for jobs on other sites. The ones with a limit stop there.' },
   alerts: { path: '/jobs/alerts', label: 'Alerts', icon: faBell, isMore: true, about: 'The best matches go out by email.' },
   quiet: { path: '/jobs/quiet', label: 'Quiet time', icon: faMoon, isMore: true, about: 'When no source is read.' },
 };
@@ -108,7 +114,7 @@ export function JobsPage({ view: asked }: { view: View }) {
   const canSee = (id: View) => (id !== 'alerts' || !!search?.alerts) && (id !== 'services' || !!search?.services.length) && (id !== 'quiet' || !!search?.alerts);
   const view = canSee(asked) ? asked : 'jobs';
   const views = (Object.keys(VIEWS) as View[]).filter(canSee).map((id) => ({ id, ...VIEWS[id] }));
-  const counts: Partial<Record<View, number>> = { jobs: list.jobs?.filter((job) => outcomeOf(job) === 'open').length, studios: search?.boards.length };
+  const counts: Partial<Record<View, number>> = { jobs: list.jobs?.filter(({ status }) => status === 'new').length, applications: list.jobs?.filter((job) => isApplication(job) && groupOf(job) !== 'ended').length, studios: search?.boards.length };
   const broken = search?.isOn ? search.services.filter((service) => service.is_on && service.error) : [];
 
   return (
@@ -142,7 +148,7 @@ export function JobsPage({ view: asked }: { view: View }) {
             <Icon of={faEllipsis} />
           </button>
         </nav>
-        <p>{VIEWS[view].about}</p>
+        <p>{view === 'applications' && list.jobs ? summaryOf(list.jobs) : VIEWS[view].about}</p>
       </div>
       {moreAt && (
         <Menu
@@ -192,6 +198,8 @@ export function JobsPage({ view: asked }: { view: View }) {
       )}
       {view === 'jobs' ? (
         <JobPiles list={list} />
+      ) : view === 'applications' ? (
+        <JobTracker list={list} />
       ) : !search ? (
         !error && <p className="empty">Loading…</p>
       ) : (

@@ -42,24 +42,28 @@ interface TableProps<By extends string> {
   onSort: (sort: Sort<By>) => void;
   /** Picks all of the rows. */
   pick?: Pick;
+  /** The page has its own way to sort it on a phone. */
+  isSortedElsewhere?: boolean;
   children: ReactNode;
 }
 
-export function ListTable<By extends string>({ headings, sort, onSort, pick, children }: TableProps<By>) {
+export function ListTable<By extends string>({ headings, sort, onSort, pick, isSortedElsewhere, children }: TableProps<By>) {
   const sortable = headings.filter((heading): heading is Heading<By> & { sort: By } => heading.sort !== undefined);
   return (
     <>
       {/* In place of the headings, which a phone has no room for. */}
-      <label className="list-sort">
-        Sort by
-        <select value={sort.by} onChange={(event) => onSort({ by: event.target.value as By, down: !!sortable.find((heading) => heading.sort === event.target.value)?.isNewestFirst })}>
-          {sortable.map((heading) => (
-            <option key={heading.sort} value={heading.sort}>
-              {heading.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {!isSortedElsewhere && (
+        <label className="list-sort">
+          Sort by
+          <select value={sort.by} onChange={(event) => onSort({ by: event.target.value as By, down: !!sortable.find((heading) => heading.sort === event.target.value)?.isNewestFirst })}>
+            {sortable.map((heading) => (
+              <option key={heading.sort} value={heading.sort}>
+                {heading.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <table className="list-table">
         <thead>
           <tr>

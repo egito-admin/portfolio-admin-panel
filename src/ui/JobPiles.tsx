@@ -1,6 +1,7 @@
 /**
- * The jobs in piles: new, favorites, applied, rejected, and the ones that didn't match, which are there
- * to see whether the filter is too strict. A row only has what decides whether to open the job. The rest is in
+ * The jobs in piles: new, favorites, rejected, and the ones that didn't match, which are there to see
+ * whether the filter is too strict. The applications have a list of their own (JobTracker.tsx).
+ * A row only has what decides whether to open the job. The rest is in
  * its window (JobDetails.tsx) and its menu.
  */
 import { useEffect, useState, type MouseEvent } from 'react';
@@ -16,8 +17,9 @@ import { loadCategories, type Category } from '../cv/api.ts';
 import { keepMiss, markApplied, rejectJob, setCategory, setFavorite, takeBack } from '../jobs/api.ts';
 import { DAYS, editedLater, FITS, NO_FILTERS, NOT_RATED, passes, pileOf, rolesOf, sourcesOf, type JobFilters, type Pile } from '../jobs/filters.ts';
 import { ASK, MOST } from '../jobs/draft.ts';
-import { STATUS, type ShownJob } from '../jobs/proposals.ts';
-import { isAnswered, PLACES, REACH, REASONS, weightOf, type Job, type Miss, type Reason } from '../jobs/stats.ts';
+import type { ShownJob } from '../jobs/proposals.ts';
+import { isUndecided } from '../jobs/track.ts';
+import { PLACES, REACH, REASONS, weightOf, type Job, type Miss, type Reason } from '../jobs/stats.ts';
 import { useAsks, type useJobs } from '../jobs/useJobs.ts';
 import { useMisses } from '../jobs/useMisses.ts';
 import { usePeople } from '../people.ts';
@@ -26,7 +28,7 @@ import { useConfirm } from './Confirm.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { CategoryIcon } from './CvList.tsx';
 import { DraftJobs } from './DraftJobs.tsx';
-import { isUndecided, JobDetails, recruitersAt } from './JobDetails.tsx';
+import { JobDetails, recruitersAt } from './JobDetails.tsx';
 import { KindIcon } from './KindIcon.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
@@ -41,16 +43,15 @@ import { useStored } from './useStored.ts';
 
 const MISSED = "Didn't match";
 type Shown = Pile | typeof MISSED;
-const PILES: Shown[] = ['New', 'Favorites', 'Applied', 'Rejected', MISSED];
+const PILES: Shown[] = ['New', 'Favorites', 'Rejected', MISSED];
 /** Where nobody decided yet, so what fits best matters. */
-const isUndecidedPile = (pile: Shown) => pile === 'New' || pile === 'Favorites';
-type SortBy = 'title' | 'company' | 'fit' | 'obstacles' | 'posted' | 'when' | 'status';
+const isUndecidedPile = (pile: Shown | null) => pile === 'New' || pile === 'Favorites';
+type SortBy = 'title' | 'company' | 'fit' | 'obstacles' | 'posted' | 'when';
 const NEWEST: Sort<SortBy> = { by: 'when', down: true };
 const PAGE = 100;
 const EMPTY: Record<Pile, string> = {
   New: 'No new jobs. What the search finds shows up here by itself.',
   Favorites: 'No favorites yet. The heart on a new job puts it here.',
-  Applied: 'No applications yet. "I applied" on a new job puts it here.',
   Rejected: 'Nothing was rejected.',
 };
 
@@ -89,7 +90,9 @@ const visit = (label: string, url: string): MenuItem => ({ label, run: () => ope
 export function JobPiles({ list: { jobs, error: failure, read } }: { list: ReturnType<typeof useJobs> }) {
   const [confirmDialog, confirm] = useConfirm();
   const [menu, menuOf] = useMenu();
-  const [pile, setPile] = useStored<Shown>('job-pile', 'New');
+  const [kept, setPile] = useStored<Shown>('job-pile', 'New');
+  // The one that was chosen before can be gone.
+  const pile = PILES.includes(kept) ? kept : 'New';
   const [filters, setFilters] = useState<JobFilters>(NO_FILTERS);
   const [filtering, setFiltering] = useState<DOMRect | null>(null);
   const [text, setText] = useState('');
@@ -124,7 +127,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
     setBusy(null);
   };
   const applied = async (job: Job) => {
-    const yes = await confirm({ title: 'Did you send this application?', body: <p>{job.title} at {job.company} goes to Applied under your name, from today. It can't go back to New.</p>, action: 'I sent it' });
+    const yes = await confirm({ title: 'Did you send this application?', body: <p>{job.title} at {job.company} goes to Applications under your name, from today. It can't go back to New.</p>, action: 'I sent it' });
     if (yes) await act(job, () => markApplied(job));
   };
   const reject = (job: Job) => (setOpened(null), setRejecting(job));
@@ -140,7 +143,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   // Once Claude has none left, all of them show again.
   const isOnlyClaude = isClaudeOnly && withClaude.length > 0;
   const inPile = isOnlyClaude ? withClaude : whole;
-  const whenOf = (job: Job) => (isUndecidedPile(pile) ? job.found_at : pile === 'Applied' ? job.applied_at : job.status_at);
+  const whenOf = (job: Job) => (isUndecidedPile(pile) ? job.found_at : job.status_at);
   const valueOf: Record<SortBy, (job: Job) => string | null> = {
     title: ({ title }) => title,
     company: ({ company }) => company,
@@ -149,7 +152,6 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
     obstacles: ({ blockers }) => weightOf(blockers),
     posted: ({ posted_at }) => posted_at,
     when: whenOf,
-    status: ({ status }) => STATUS[status] ?? status,
   };
   const now = Date.now();
   // Among equals, like the ones with 5 stars, the newest go first.
@@ -180,15 +182,11 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       show: ({ id, company, location, is_remote }) => <Company name={company} location={location} workplace={PLACES[String(is_remote)]} onOpen={() => setOpened(id)} />,
     },
     { label: 'Rating', sort: 'fit', isNewestFirst: true, show: ({ fit }) => (fit === null ? <span className="none">Not rated</span> : ratingName(fit)) },
-    ...(pile === 'Applied'
-      ? [{ label: 'Status', sort: 'status' as const, show: (job: ShownJob) => <span className={`badge${isAnswered(job) && job.status !== 'rejected' ? ' good' : ''}`}>{STATUS[job.status] ?? job.status}</span> }]
-      : pile === 'Rejected'
-        ? [{ label: 'Why', show: ({ status_note }: ShownJob) => status_note || <span className="none">Not said</span> }]
-        : [
-            { label: 'Obstacles', sort: 'obstacles' as const, show: ({ blockers }: ShownJob) => (blockers.length ? <Obstacles all={blockers} most={3} /> : <span className="none">None found</span>) },
-          ]),
+    pile === 'Rejected'
+      ? { label: 'Why', show: ({ status_note }: ShownJob) => status_note || <span className="none">Not said</span> }
+      : { label: 'Obstacles', sort: 'obstacles' as const, show: ({ blockers }: ShownJob) => (blockers.length ? <Obstacles all={blockers} most={3} /> : <span className="none">None found</span>) },
     { label: 'Posted', sort: 'posted', isNewestFirst: true, show: (job) => <Posted job={job} isMarked={isUndecidedPile(pile)} /> },
-    { label: { New: 'Found', Favorites: 'Found', Applied: 'Sent', Rejected: 'Rejected', [MISSED]: '' }[pile], sort: 'when', isNewestFirst: true, show: (job) => <When at={whenOf(job)} by={isUndecidedPile(pile) ? undefined : nameOf(pile === 'Applied' ? job.applied_by : job.rejected_by)} /> },
+    { label: { New: 'Found', Favorites: 'Found', Rejected: 'Rejected', [MISSED]: '' }[pile], sort: 'when', isNewestFirst: true, show: (job) => <When at={whenOf(job)} by={isUndecidedPile(pile) ? undefined : nameOf(job.rejected_by)} /> },
   ];
   const badges = (job: ShownJob) =>
     [
@@ -200,11 +198,6 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       asks.has(job.id) && (
         <span key="claude" className={`badge ${ASK[asks.get(job.id)!.state].look}`}>
           {ASK[asks.get(job.id)!.state].label}
-        </span>
-      ),
-      job.status === 'ready' && (
-        <span key="ready" className="badge info">
-          {STATUS.ready}
         </span>
       ),
       job.category && (
@@ -227,7 +220,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
     { label: 'Open', run: () => setOpened(job.id) },
     ...(job.url ? [visit('Go to the post ↗', job.url)] : []),
     ...(job.waiting === 'add' ? [] : [{ label: 'Category', run: () => setFiling(job) }]),
-    ...(pile === 'Rejected' ? [] : [null, ...job.people.map(({ name, url }) => visit(`See ${name}, who posted it ↗`, url)), visit('Find recruiters there ↗', recruitersAt(job.company))]),
+    ...(pile === 'Rejected' ? [] : [null, ...job.people.flatMap(({ name, url }) => (url ? [visit(`See ${name} ↗`, url)] : [])), visit('Find recruiters there ↗', recruitersAt(job.company))]),
     ...(canFavor(job) || (isUndecidedPile(pile) && canDecide(job)) ? [null] : []),
     ...(canDraft(job) ? [{ label: 'Draft with Claude', run: () => draft([job]) }] : []),
     ...(asks.get(job.id)?.state === 'asked' ? [{ label: "Don't draft it", run: () => void act(job, () => stop(asks.get(job.id)!.id).then(readAsks)) }] : []),
@@ -448,7 +441,7 @@ function ChooseCategory({ job, categories, onClose, onChoose }: { job: Job; cate
 
 const WHYS = ['Not what I want to do', 'Asks for too much experience', 'The place or the visa', 'The pay', 'The company'];
 
-function Reject({ job, onClose, onReject }: { job: Job; onClose: () => void; onReject: (why: string) => void }) {
+export function Reject({ job, onClose, onReject }: { job: Job; onClose: () => void; onReject: (why: string) => void }) {
   const [why, setWhy] = useState('');
   return (
     <Modal title={`Reject ${job.title} at ${job.company}?`} onClose={onClose}>
@@ -478,6 +471,8 @@ function Reject({ job, onClose, onReject }: { job: Job; onClose: () => void; onR
   );
 }
 
+type MissSort = 'title' | 'company' | 'why' | 'posted' | 'when';
+
 interface MissProps extends Omit<ReturnType<typeof useMisses>, 'read'> {
   reason: Reason | null;
   many: number;
@@ -487,11 +482,11 @@ interface MissProps extends Omit<ReturnType<typeof useMisses>, 'read'> {
 
 function MissList({ found, error, reason, many, onAsk, onKeep }: MissProps) {
   const [menu, menuOf] = useMenu();
-  const [sort, setSort] = useState(NEWEST);
-  const valueOf: Record<SortBy, (miss: Miss) => string | null> = { title: ({ title }) => title, company: ({ company }) => company, fit: () => null, obstacles: () => null, posted: ({ posted_at }) => posted_at, when: ({ found_at }) => found_at, status: ({ reason }) => REASONS[reason] };
+  const [sort, setSort] = useState<Sort<MissSort>>({ by: 'when', down: true });
+  const valueOf: Record<MissSort, (miss: Miss) => string | null> = { title: ({ title }) => title, company: ({ company }) => company, posted: ({ posted_at }) => posted_at, when: ({ found_at }) => found_at, why: ({ reason }) => REASONS[reason] };
   const all = found && (reason ? (found.counts[reason] ?? 0) : sumOf(found.counts));
   const list = found?.list && orderBy(found.list, sort.down, valueOf[sort.by]);
-  const columns: Column<Miss, SortBy>[] = [
+  const columns: Column<Miss, MissSort>[] = [
     {
       label: 'Company',
       sort: 'company',
@@ -499,7 +494,7 @@ function MissList({ found, error, reason, many, onAsk, onKeep }: MissProps) {
     },
     {
       label: "Why it didn't match",
-      sort: 'status',
+      sort: 'why',
       show: ({ reason, why }) => (
         <>
           {REASONS[reason]}

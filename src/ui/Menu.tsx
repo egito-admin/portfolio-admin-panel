@@ -12,7 +12,7 @@ import { Icon } from './Sidebar.tsx';
 import { useCloseRequest } from './useCloseRequest.ts';
 
 /** Something to do, or a page to go to. `color` makes it a solid button, for what's done most, and `isOn` for one of a few to pick from. Null is a line between two groups of them. */
-export type MenuItem = { label: string; run: () => void; danger?: boolean; color?: 'gold' | 'green' | 'red'; icon?: IconDefinition; isOn?: boolean } | { label: string; href: string; icon: IconDefinition; isCurrent: boolean } | null;
+export type MenuItem = { label: string; run: () => void; danger?: boolean; color?: 'gold' | 'green' | 'red'; icon?: IconDefinition; isOn?: boolean; /** The color of the dot before it, as one of the stage-* classes. */ dot?: string } | { label: string; href: string; icon: IconDefinition; isCurrent: boolean } | null;
 export interface Point {
   x: number;
   y: number;
@@ -87,6 +87,7 @@ export function Menu({ label, at, items, onClose }: { label: string; at: Point; 
         ) : item ? (
           <button key={item.label} type="button" role={item.isOn === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.isOn} className={item.color ? `solid ${item.color}` : item.danger ? 'danger' : ''} onClick={() => (onClose(), item.run())}>
             {item.icon && <Icon of={item.icon} />}
+            {item.dot && <i className={`stage-dot ${item.dot}`} />}
             {item.label}
             {item.isOn && <Icon of={faCheck} />}
           </button>

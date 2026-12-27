@@ -33,9 +33,9 @@ test.each<[Partial<JobFilters>, string[]]>([
   expect(kept(filters)).toEqual(titles);
 });
 
-test('a favorite has its own pile until someone decides', () => {
-  const pile = (is_favorite: boolean, status = 'new', is_applied = false) => pileOf({ is_favorite, status, is_applied });
-  expect([pile(false), pile(true), pile(true, 'ready'), pile(true, 'skipped'), pile(true, 'waiting', true)]).toEqual(['New', 'Favorites', 'Favorites', 'Rejected', 'Applied']);
+test('a favorite has its own pile until someone decides, and an application is in none', () => {
+  const pile = (is_favorite: boolean, status = 'new') => pileOf({ is_favorite, status });
+  expect([pile(false), pile(true), pile(true, 'skipped'), pile(true, 'ready'), pile(true, 'waiting')]).toEqual(['New', 'Favorites', 'Rejected', null, null]);
 });
 
 test('an edit on the day it was posted says nothing', () => {

@@ -1011,6 +1011,14 @@ main:has(> .analytics) { padding: 0; }
 .check-field input { flex: none; width: auto; min-height: 0; }
 .list-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
 .list-tools input[type='search'] { flex: 1 1 14rem; width: auto; }
+/* On a phone: the search and two buttons, for the filters and the rest (CvFilter.tsx). */
+.list-tools.is-short { flex-wrap: nowrap; }
+.list-tools.is-short input[type='search'] { flex-basis: 0; min-width: 0; }
+.list-tools.is-short > button { flex: none; display: grid; place-items: center; width: 2.75rem; padding: 0; }
+.list-tools.is-short > button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
+.filter-group { margin: 0.6rem 0 1rem; }
+.filter-group button { display: inline-flex; gap: 0.4em; align-items: center; }
+.filter-group h3 { margin: 0 0 0.4rem; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .view-switch { margin: 0.4rem 0 0; }
 .list-asides { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; margin-left: auto; }
 .cv-folder-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }

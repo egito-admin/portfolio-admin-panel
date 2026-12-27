@@ -358,6 +358,10 @@ export const chatLink = (app: ClaudeApp, id: string) => textLink(app, requestTex
 export const rateText = (many: number, unrated: number) =>
   `Use my "${CONNECTOR_NAME}" connector to rate ${many >= unrated ? `all ${unrated} jobs` : many === 1 ? '1 of the jobs' : `${many} of the jobs`} in my portfolio admin panel that have no stars yet.`;
 
+/** Asks for a message about an application, for a person to send: a follow-up, or a note to someone there. */
+export const messageText = (job: string, to: { id: string; name: string } | null) =>
+  `Use my "${CONNECTOR_NAME}" connector to write ${to ? `a note to ${to.name} (person ${to.id}) about` : 'a follow-up for'} the application ${job} in my portfolio admin panel.`;
+
 /**
  * Claude's settings with the connector's name and address filled in. A link can't fill in the
  * client ID (claude.com/docs/connectors/custom/add-unlisted), so the panel shows it to copy.

@@ -1,12 +1,10 @@
 /** Which pile a job is in, and what narrows a pile down. Null, or no days, lets every job through. */
-import { outcomeOf, roleOf, sourceName, type Job } from './stats.ts';
+import { roleOf, sourceName, type Job } from './stats.ts';
 
-/** Every job is in one of these. A favorite is one nobody decided about yet, so it leaves once someone applies or rejects it. */
-export type Pile = 'New' | 'Favorites' | 'Applied' | 'Rejected';
-export const pileOf = (job: Pick<Job, 'is_applied' | 'status' | 'is_favorite'>): Pile => {
-  const outcome = outcomeOf(job);
-  return outcome === 'applied' ? 'Applied' : outcome === 'rejected' ? 'Rejected' : job.is_favorite ? 'Favorites' : 'New';
-};
+/** A favorite is one nobody decided about yet, so it leaves once someone applies or rejects it. */
+export type Pile = 'New' | 'Favorites' | 'Rejected';
+/** Null for an application, which has a list of its own (stages.ts). */
+export const pileOf = ({ status, is_favorite }: Pick<Job, 'status' | 'is_favorite'>): Pile | null => (status === 'skipped' ? 'Rejected' : status !== 'new' ? null : is_favorite ? 'Favorites' : 'New');
 
 /** The folders by how well a job fits, the best first. */
 export const FITS = [5, 4, 3, 2, 1];

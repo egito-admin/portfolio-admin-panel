@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { compare, counts, entriesOf, filterEntries, noFilters, roleOf, sharesOf, siteOf, slicesOf, sum, weightOf, worstFirst, type Job, type MissCount } from '../src/jobs/stats.ts';
 
-const job = (over: Partial<Job> = {}): Job => ({ id: '1', company: 'Tidepool', title: 'Game Tester', url: 'https://tidepool.test/1', location: 'Oslo', pay: '', found_at: '2026-12-20T15:00:00Z', posted_at: null, edited_at: null, reach: 'open', reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-20T15:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: 'games', finds: [{ via: 'studios', url: 'https://jobs.lever.co/tidepool/1', at: '2026-12-20T15:00:00Z' }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, ...over });
+const job = (over: Partial<Job> = {}): Job => ({ id: '1', company: 'Tidepool', title: 'Game Tester', url: 'https://tidepool.test/1', location: 'Oslo', pay: '', found_at: '2026-12-20T15:00:00Z', posted_at: null, edited_at: null, reach: 'open', reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-20T15:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: 'games', finds: [{ via: 'studios', url: 'https://jobs.lever.co/tidepool/1', at: '2026-12-20T15:00:00Z' }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], ...over });
 const indeed = { via: 'theirstack', url: 'https://uk.indeed.com/viewjob?jk=1', at: '2026-12-20T18:00:00Z' };
 const linkedIn = { via: 'linkedin', url: 'https://www.linkedin.com/jobs/view/1', at: '2026-12-21T15:00:00Z' };
 const JOBS = [
@@ -29,7 +29,7 @@ describe('the job report', () => {
     expect((['found', 'applied', 'rejected'] as const).map((count) => sum(of(count, filterEntries(ALL, { ...noFilters(), from: '2026-12-22' }))))).toEqual([0, 1, 1]);
   });
   test('knows the site a post was on, whoever found it', () => {
-    expect([siteOf('studios', 'careers.tidepool.test'), siteOf('theirstack', 'jobs.lever.co'), siteOf('theirstack', 'uk.indeed.com'), siteOf('fantastic', 'no.linkedin.com'), siteOf('theirstack', 'www.notindeed.test'), siteOf('hand', null)]).toEqual(["The studio's own page", "The studio's own page", 'Indeed', 'LinkedIn', 'notindeed.test', 'No address']);
+    expect([siteOf('studios', 'careers.tidepool.test'), siteOf('theirstack', 'jobs.lever.co'), siteOf('theirstack', 'uk.indeed.com'), siteOf('fantastic', 'no.linkedin.com'), siteOf('reddit', 'www.reddit.com'), siteOf('theirstack', 'www.notindeed.test'), siteOf('hand', null)]).toEqual(["The studio's own page", "The studio's own page", 'Indeed', 'LinkedIn', 'Reddit', 'notindeed.test', 'No address']);
   });
   test('shares by source count a job for each one that had it', () => {
     expect(sharesOf(of('matched'), 'source').map(({ value, jobs, byKind }) => [value, jobs, byKind.applied, byKind.rejected])).toEqual([['LinkedIn emails', 2, 0, 1], ['TheirStack', 2, 1, 0], ["Studios' own boards", 1, 0, 0]]);

@@ -22,13 +22,13 @@ import { Choices } from './Choices.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { CategoryIcon } from './CvList.tsx';
 import { isUndecided, JobDetails, recruitersAt } from './JobDetails.tsx';
-import { AskForStars } from './JobRatings.tsx';
 import { KindIcon } from './KindIcon.tsx';
 import { Cells, ListRow, ListTable, type Column, type Sort } from './ListTable.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
 import { Modal } from './Modal.tsx';
 import { Place } from './Place.tsx';
 import { Popover } from './Popover.tsx';
+import { RateJobs } from './RateJobs.tsx';
 import { Icon } from './Sidebar.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { useStored } from './useStored.ts';
@@ -139,6 +139,8 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
   };
   const now = Date.now();
   const list = orderBy(inPile.filter((job) => passes(job, filters, now)), sort.down, valueOf[sort.by]);
+  /** One that waits to be added isn't there for Claude to rate yet. */
+  const isUnrated = (job: ShownJob) => job.fit === null && isUndecidedPile(pileOf(job)) && job.waiting !== 'add';
   // How many a category or a folder would show, with everything else that's picked.
   const countWith = (more: Partial<JobFilters>) => inPile.filter((job) => passes(job, { ...filters, ...more }, now)).length;
   const { category, fit, ...others } = filters;
@@ -241,7 +243,9 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
           count: id === MISSED ? misses.found && sumOf(misses.found.counts) : jobs && found.filter((job) => pileOf(job) === id).length,
           isAside: id === 'Rejected' || id === MISSED,
         }))}
-      />
+      >
+        <RateJobs unrated={jobs && jobs.filter(isUnrated).length} />
+      </Choices>
       {(error ?? failure) && <p className="error">{error ?? failure}</p>}
       {pile === MISSED ? (
         <MissList {...misses} {...missed} onAsk={setMissed} onKeep={keep} />
@@ -274,7 +278,6 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
               ]}
             />
           )}
-          {isUndecidedPile(pile) && fit === NOT_RATED && list.length > 0 && <AskForStars />}
           {list.length === 0 ? (
             <p className="empty">
               {wanted || isNarrowed ? 'Nothing here matches. ' : EMPTY[pile]}

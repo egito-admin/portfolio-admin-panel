@@ -5,15 +5,14 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { dropClips, MAX_FILES } from '../attachments.ts';
-import { ask, stop, useClaudeApp, useConnection, useRequests } from '../claude.ts';
+import { ask, stop, useConnection, useRequests } from '../claude.ts';
 import { CLAUDE_CLIENT_ID, CONNECTOR_NAME } from '../config.ts';
 import { chatLink, CONNECT_LINK, requestText, type SentFile, type Subject } from '../content/claude.ts';
 import { useAttachments } from './Attachments.tsx';
+import { AppSwitch, ClaudeFrame } from './ClaudeFrame.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
-import { APP_LABEL, onComputer, sendToClaude, type SendBy } from './ClaudeSend.tsx';
-import { Menu, pointOf, type Point } from './Menu.tsx';
+import { APP_LABEL, sendToClaude, useAppHere, type SendBy } from './ClaudeSend.tsx';
 import { Modal } from './Modal.tsx';
-import { useFloating } from './useFloating.tsx';
 import { useNarrow } from './useNarrow.ts';
 
 interface Props {
@@ -47,7 +46,7 @@ export function ClaudeButton({ onOpen, isWorking }: { onOpen: (step: ClaudeStep)
 const FROM_COMMENTS = 'Do what the open comments ask for.';
 
 /**
- * The request to Claude, in a corner of the editor until it's dragged elsewhere. The text and its
+ * The request to Claude, in a box over the editor (ClaudeFrame.tsx). The text and its
  * preview stay in reach, to read them and copy from them. What's written in it stays until Claude starts, also while
  * it's closed.
  */
@@ -60,12 +59,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
   const [failure, setError] = useState<string | null>(null);
   /** The saved request, and whether it was copied rather than opened. */
   const [sent, setSent] = useState<{ id: string; copied: boolean } | null>(null);
-  const [picked, pick] = useClaudeApp();
-  /** Where the menu that changes the app is open. */
-  const [switching, setSwitching] = useState<Point | null>(null);
-  const [folded, setFolded] = useState(false);
-  const floating = useFloating({ key: 'claude-box', initial: { side: 'right', x: 16, end: 'bottom', y: 16, width: 368, height: null }, least: { width: 352, height: 220 }, isShort: folded || sent !== null });
-  const other = floating.place.side === 'right' ? 'left' : 'right';
+  const app = useAppHere();
   const attached = useAttachments({
     files,
     most: MAX_FILES,
@@ -79,8 +73,6 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
   });
   const busy = isSending || attached.busy;
   const error = failure ?? attached.error;
-  const canSwitch = onComputer();
-  const app = canSwitch ? picked : 'web';
   const canSend = !busy && (words.trim() !== '' || comments > 0);
 
   const requests = useRequests();
@@ -122,11 +114,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
   if (!step) return null;
 
   /** At the bottom right of both steps. */
-  const switcher = canSwitch && (
-    <button type="button" className="ghost small claude-switch" aria-haspopup="menu" onClick={(event) => setSwitching(pointOf(event))}>
-      {app === 'desktop' ? 'Prefer working on claude.ai?' : 'Prefer working in the app?'}
-    </button>
-  );
+  const switcher = <AppSwitch onError={setError} />;
 
   const asking = (
     <form onSubmit={(event: FormEvent) => (event.preventDefault(), void send('copy'))}>
@@ -192,43 +180,19 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
   );
 
   return (
-    <section
-      data-floating=""
-      style={narrow ? undefined : floating.style}
-      className={`claude-box${narrow ? ' sheet' : floating.isInCorner ? ` at-${floating.place.side}` : ''}${folded ? ' folded' : ''}${attached.isOver ? ' over' : ''}`}
-      aria-label={`Edit ${name} with Claude`}
-      // Keys pressed in what opens from it come through here too, and are for that.
-      onKeyDown={(event) => event.key === 'Escape' && event.currentTarget.contains(event.target as Node) && onStep(null)}
-      {...attached.drop}
+    <ClaudeFrame
+      id="claude-box"
+      title={`Edit ${name}`}
+      label={`Edit ${name} with Claude`}
+      closeTitle="Close. What you wrote stays."
+      isShort={sent !== null}
+      onClose={() => onStep(null)}
+      popups={attached.popups}
+      isOver={attached.isOver}
+      drop={attached.drop}
     >
-      <header {...(narrow ? {} : floating.header)}>
-        <ClaudeIcon />
-        <strong title={name}>Edit {name}</strong>
-        {!narrow && (
-          <button type="button" className="ghost small" aria-label={`Move it to the ${other} corner`} title={`Move it to the ${other} corner. You can also drag it from here, and resize it from its edges.`} onClick={() => floating.toCorner(other)}>
-            {other === 'left' ? '←' : '→'}
-          </button>
-        )}
-        <button type="button" className="ghost small" aria-expanded={!folded} aria-label={folded ? 'Open it again' : 'Make it small'} title={folded ? 'Open it again' : 'Make it small'} onClick={() => setFolded(!folded)}>
-          {folded ? '▴' : '▾'}
-        </button>
-        <button type="button" className="ghost small" aria-label="Close" title="Close. What you wrote stays." onClick={() => onStep(null)}>
-          ✕
-        </button>
-      </header>
-      {/* Hidden and not gone, so the cursor and the scrolling stay where they were. */}
-      <div hidden={folded}>{sending ?? asking}</div>
-      {!narrow && floating.grips}
-      {attached.popups}
-      {switching && (
-        <Menu
-          label="Where you work with Claude"
-          at={switching}
-          items={[{ label: app === 'desktop' ? 'Switch the app button to claude.ai' : 'Switch the claude.ai button to the app', run: () => void pick(app === 'desktop' ? 'web' : 'desktop').catch((failure: Error) => setError(failure.message)) }]}
-          onClose={() => setSwitching(null)}
-        />
-      )}
-    </section>
+      {sending ?? asking}
+    </ClaudeFrame>
   );
 }
 

@@ -217,8 +217,8 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
 - **Jobs:** what Claude wants to change about a job is a card in review (`src/ui/JobProposals.tsx`). The
   Jobs page shows it as if it was done, marked as waiting (`src/jobs/proposals.ts`), and it's only final
   once it's approved.
-- **Stars for many jobs** (`src/ui/JobRatings.tsx`) are one card, to approve all at once. The "Not rated"
-  folder has the message that asks Claude for them.
+- **Stars for many jobs** (`src/ui/JobRatings.tsx`) are one card, to approve all at once. "Rate ★ with
+  Claude" on the Jobs page (`src/ui/RateJobs.tsx`) asks for them, in the same box as an edit (`src/ui/ClaudeFrame.tsx`).
 - **A job's drafts** (`src/ui/JobDrafts.tsx`) are on its card and in its window: the CV and the letter, a
   link to the form, and the answers. The questions Claude couldn't answer come first, and what a person
   writes there is saved right away. `applyAt` in `src/jobs/search.ts` knows where each job board has its

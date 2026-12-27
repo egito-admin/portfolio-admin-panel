@@ -8,9 +8,11 @@ interface Props<Id extends string> {
   onChoose: (id: Id) => void;
   /** Rounder and smaller, for a second choice under the first. */
   isSmall?: boolean;
+  /** Something to do with the list, before the ones at the end. */
+  children?: ReactNode;
 }
 
-export function Choices<Id extends string>({ label, options, chosen, onChoose, isSmall }: Props<Id>) {
+export function Choices<Id extends string>({ label, options, chosen, onChoose, isSmall, children }: Props<Id>) {
   const button = (option: Props<Id>['options'][number]) => (
     <button key={option.id} type="button" className={`${isSmall ? 'chip' : ''}${chosen === option.id ? ' on' : ''}`} aria-pressed={chosen === option.id} onClick={() => onChoose(option.id)}>
       {option.label} {typeof option.count === 'number' && <small>{option.count}</small>}
@@ -20,7 +22,12 @@ export function Choices<Id extends string>({ label, options, chosen, onChoose, i
   return (
     <div className={isSmall ? 'chips list-chips' : 'media-filter'} role="group" aria-label={label}>
       {options.filter(({ isAside }) => !isAside).map(button)}
-      {asides.length > 0 && <span className="list-asides">{asides.map(button)}</span>}
+      {(children || asides.length > 0) && (
+        <span className="list-asides">
+          {children}
+          {asides.map(button)}
+        </span>
+      )}
     </div>
   );
 }

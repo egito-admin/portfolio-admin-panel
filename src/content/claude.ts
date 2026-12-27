@@ -354,8 +354,9 @@ export type ClaudeApp = 'desktop' | 'web';
 /** A new chat with this in its message box, for the person to send. */
 export const textLink = (app: ClaudeApp, text: string) => `${app === 'desktop' ? 'claude://claude.ai/new' : 'https://claude.ai/new'}?q=${encodeURIComponent(text)}`;
 export const chatLink = (app: ClaudeApp, id: string) => textLink(app, requestText(id));
-/** Asks for the stars of the jobs without any. The connector says how to go about it. */
-export const RATE_TEXT = `Use my "${CONNECTOR_NAME}" connector to rate the jobs in my portfolio admin panel that have no stars yet.`;
+/** Asks for the stars of so many of the jobs without any. The connector says how to go about it. */
+export const rateText = (many: number, unrated: number) =>
+  `Use my "${CONNECTOR_NAME}" connector to rate ${many >= unrated ? `all ${unrated} jobs` : many === 1 ? '1 of the jobs' : `${many} of the jobs`} in my portfolio admin panel that have no stars yet.`;
 
 /**
  * Claude's settings with the connector's name and address filled in. A link can't fill in the

@@ -1,7 +1,7 @@
 /** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
 import { describe, expect, test } from 'vitest';
 import { mediaReference, readAttachment } from '../src/attachments.ts';
-import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, countDone, detailsOf, isAbout, isAnswered, isInPortfolio, isRevertible, isUndecided, itemPath, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, textKey, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
+import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, countDone, detailsOf, isAbout, isAnswered, isInPortfolio, rateText, isRevertible, isUndecided, itemPath, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, textKey, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -95,6 +95,13 @@ describe('the links', () => {
     expect(words).toContain(ID);
     expect(words).toContain('Portfolio Context');
     expect(Object.fromEntries(new URL(CONNECT_LINK).searchParams)).toEqual({ modal: 'add-custom-connector', connectorName: 'Portfolio Context', connectorUrl: 'https://afoxmfmhwgrfhogeyvbh.supabase.co/functions/v1/career' });
+  });
+
+  test('the request for stars says how many', () => {
+    expect(rateText(50, 161)).toContain('to rate 50 of the jobs in my');
+    expect(rateText(1, 161)).toContain('to rate 1 of the jobs in my');
+    expect(rateText(161, 161)).toContain('to rate all 161 jobs in my');
+    expect(rateText(500, 161)).toContain('to rate all 161 jobs in my');
   });
 
   test('the comparison is found by its address', () => {

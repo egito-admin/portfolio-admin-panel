@@ -244,6 +244,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .grip:is(.e, .ne, .se) { right: -4px; }
 .grip:is(.w, .nw, .sw) { left: -4px; }
 .claude-box p { margin: 0.5rem 0; }
+.rate-many input { flex: 1; min-width: 0; }
 .claude-box p:last-child { margin-bottom: 0; }
 .claude-box .row { align-items: center; margin-top: 0.5rem; }
 .claude-foot { justify-content: space-between; }
@@ -652,9 +653,6 @@ main { padding: 1.25rem; }
 .job-ratings summary { cursor: pointer; overflow-wrap: anywhere; }
 .job-rating { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--line); }
 .job-rating .job-changes { font-size: 1em; }
-.ask-stars { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.9rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.ask-stars p { flex: 1 1 16rem; margin: 0; }
-.ask-stars small { display: block; color: var(--muted); }
 .job-text { margin: 0.4rem 0; font-size: 0.9em; }
 .job-drafts { display: grid; gap: 0.6rem; margin: 0.6rem 0; }
 .job-drafts :is(.row, p) { margin: 0; }
@@ -974,7 +972,7 @@ main:has(> .analytics) { padding: 0; }
 .list-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
 .list-tools input[type='search'] { flex: 1 1 14rem; width: auto; }
 .view-switch { margin: 0.4rem 0 0; }
-.list-asides { display: flex; gap: 0.4rem; margin-left: auto; }
+.list-asides { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; margin-left: auto; }
 .cv-folder-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
 .cv-folder-bar nav { margin-right: auto; overflow-wrap: anywhere; }
 .list-page .drop { border-style: dashed; border-color: var(--accent); }

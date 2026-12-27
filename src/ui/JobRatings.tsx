@@ -1,14 +1,11 @@
-/** The stars Claude gave to several jobs, on one card of the Changes page, to approve all at once. And the way to ask for them. */
-import { useState } from 'react';
-import { useConnection } from '../claude.ts';
-import { claudeFor, RATE_TEXT, textLink } from '../content/claude.ts';
+/** The stars Claude gave to several jobs, on one card of the Changes page, to approve all at once. RateJobs.tsx asks for them. */
+import { claudeFor } from '../content/claude.ts';
 import { ago } from '../content/time.ts';
 import { FITS } from '../jobs/filters.ts';
 import { changesOf, decideJobs, type Rating } from '../jobs/proposals.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { RefusalBox, useStep } from './CardSteps.tsx';
-import { APP_LABEL, useAppHere } from './ClaudeSend.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { Person } from './Person.tsx';
 
@@ -102,32 +99,5 @@ export function JobRatingsCard({ ratings }: { ratings: Rating[] }) {
         </div>
       </div>
     </article>
-  );
-}
-
-/** Asks Claude to rate the jobs without stars. It opens a chat with the message typed in, for the person to send. */
-export function AskForStars() {
-  const { connected } = useConnection();
-  const app = useAppHere();
-  const [said, setSaid] = useState<string | null>(null);
-  if (!connected) return null;
-  const copy = () =>
-    navigator.clipboard.writeText(RATE_TEXT).then(
-      () => setSaid('Now paste it in Claude and send it.'),
-      () => setSaid('The browser blocked copying. Open Claude with the other button.'),
-    );
-  return (
-    <div className="ask-stars">
-      <p>
-        <strong>Ask Claude for their stars</strong>
-        <small>{said ?? 'It reads the posts and rates about 50 at a time. They wait in Changes for you to approve.'}</small>
-      </p>
-      <button type="button" onClick={() => void copy()}>
-        Copy the message
-      </button>
-      <a className="button" href={textLink(app, RATE_TEXT)} target={app === 'web' ? '_blank' : undefined} rel="noreferrer">
-        {APP_LABEL[app]}
-      </a>
-    </div>
   );
 }

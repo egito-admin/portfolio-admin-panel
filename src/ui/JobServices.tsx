@@ -33,6 +33,7 @@ const ABOUT: Record<string, About> = {
   bebity: { what: 'Jobs at games companies on LinkedIn. Keep it off while LinkedIn ignores its industry filter', cost: 'A job costs $0.0015. It shares the $5 a month that Apify gives for free with Fantastic Jobs and Reddit, which use all of it.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
   fantastic: { what: 'New jobs at games companies on LinkedIn, once a day', cost: 'A job costs $0.005, and each of its two searches a day $0.01. A limit of 600 leaves room for Reddit in the $5 a month that Apify gives for free, with LinkedIn Jobs Scraper off and few searches by hand.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
   gamejobs: { what: 'New jobs at games companies everywhere, every hour', cost: 'Its feed is free.', site: 'https://gamejobs.co' },
+  gamesjobsindex: { what: 'Every open job at about 1,600 games studios, once a day. Only the start of each post is read', cost: "Its file is free. Its owner agreed to one read a day at a random time, so you can't search it by hand.", site: 'https://gamesjobsindex.com' },
   reddit: { what: 'Posts that hire or pay in r/gameDevClassifieds and r/gameDevJobs, once a day', cost: 'A post costs $0.00115, also the ones that offer work, and each search $0.003. A limit of 1000 is $1.25 a month at most, from the $5 that Apify gives for free.', site: 'https://apify.com/automation-lab/reddit-scraper', ...APIFY },
   remotegamejobs: { what: 'Remote jobs in games, every hour', cost: 'Its feed is free.', site: 'https://remotegamejobs.com' },
   workwithindies: { what: "Jobs at indie studios, every hour. Only the feed's short text is read, because the site doesn't let scripts read its posts", cost: 'Its feed is free.', site: 'https://www.workwithindies.com' },
@@ -93,7 +94,7 @@ export function JobServices({ services, times, quiet, onChange, onTimes, onConne
       isNewestFirst: true,
       show: ({ via, read_at, is_on, has_key }) => {
         const own = timesOf(via);
-        const next = onSearch && is_on && has_key && own && nextRun(own, quiet);
+        const next = onSearch && is_on && has_key && own && nextRun(own, quiet, read_at);
         return (
           <>
             {read_at ? ago(read_at) : <span className="none">Not yet</span>}
@@ -115,7 +116,7 @@ export function JobServices({ services, times, quiet, onChange, onTimes, onConne
     },
   ];
   const itemsOf = ({ via, has_key, is_on, monthly_limit }: Service) => (): MenuItem[] => [
-    ...(onSearch && has_key && is_on ? [{ label: 'Search now', run: () => onSearch(via) }] : []),
+    ...(onSearch && has_key && is_on && !timesOf(via)?.window_minutes ? [{ label: 'Search now', run: () => onSearch(via) }] : []),
     { label: monthly_limit === null ? 'Times' : has_key ? 'Times, limit and key' : 'Connect', run: () => setOpened(via) },
     null,
     { label: 'Go to its page ↗', run: () => void window.open(ABOUT[via]?.site, '_blank', 'noopener') },
@@ -188,7 +189,7 @@ function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: pro
       <form onSubmit={(event) => (event.preventDefault(), void save())}>
         <p className="hint">{isFree ? about?.cost : `${about?.cost} Without a card on the account, it can never charge.`}</p>
         {is_on && problem && <p className="error">Not working: {problem}</p>}
-        {times && <TimeFields every={times.every_minutes} quiet={quiet} runs={runs} onChange={setRuns} />}
+        {times && <TimeFields every={times.every_minutes} window={times.window_minutes} quiet={quiet} runs={runs} onChange={setRuns} />}
         {!isFree && (
           <>
             <label className="field">
@@ -213,7 +214,7 @@ function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: pro
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={busy || (!!times && !!timesProblem({ every_minutes: times.every_minutes, ...runs }, quiet))}>
+          <button type="submit" className="primary" disabled={busy || (!!times && !!timesProblem({ ...times, ...runs }, quiet))}>
             {has_key ? 'Save' : 'Connect'}
           </button>
         </div>

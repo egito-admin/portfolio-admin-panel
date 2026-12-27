@@ -43,7 +43,7 @@ const VIEWS = {
   studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read every 10 minutes.' },
   filter: { path: '/jobs/filter', label: 'Filter', icon: faSliders, isMore: false, about: 'Which jobs count. Changes save right away, for the jobs found from then on.' },
   services: { path: '/jobs/services', label: 'Services', icon: faPlug, isMore: true, about: 'They look for jobs on other sites. The ones with a limit stop there.' },
-  alerts: { path: '/jobs/alerts', label: 'Alerts', icon: faBell, isMore: true, about: 'The best matches go out by email.' },
+  alerts: { path: '/jobs/alerts', label: 'Alerts', icon: faBell, isMore: true, about: 'New jobs with 4 or 5 stars go out by email.' },
   quiet: { path: '/jobs/quiet', label: 'Quiet time', icon: faMoon, isMore: true, about: 'When no source is read.' },
 };
 type View = keyof typeof VIEWS;
@@ -210,9 +210,10 @@ export function JobsPage({ view: asked }: { view: View }) {
           {view === 'studios' && <JobStudios boards={search.boards} isOn={search.isOn} times={timesOf('studios')} quiet={search.quiet} onTimes={(runs) => saveTimes('studios', runs)} onSearch={() => start('studios')} onChange={changeOne} onRemove={remove} onAdded={look} />}
           {view === 'filter' && (search.rules ? <JobFilter rules={search.rules} onChange={change} /> : <p className="empty">The first filter isn't loaded yet. The backend's README says how.</p>)}
           {view === 'quiet' && <JobQuiet quiet={search.quiet} times={search.times} onSave={(quiet) => save((now) => ({ ...now, quiet }), () => changeQuiet(quiet))} />}
-          {view === 'alerts' && search.alerts && (
+          {view === 'alerts' && search.alerts && search.rater && (
             <JobAlerts
               alerts={search.alerts}
+              rater={search.rater}
               times={timesOf('linkedin')}
               quiet={search.quiet}
               isOn={search.isOn}

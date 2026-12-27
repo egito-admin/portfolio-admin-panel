@@ -31,9 +31,9 @@ export function JobFilter({ rules, onChange }: { rules: SearchRules; onChange: (
           <h3>Flag as senior</h3>
           <p className="hint">Treated like any other job, with a warning on it.</p>
           {list('senior', 'Flag as senior')}
-          <h3>Too senior to alert</h3>
-          <p className="hint">Saved with the warning, without an alert.</p>
-          {list('high', 'Too senior to alert')}
+          <h3>Flag as far too senior</h3>
+          <p className="hint">The same warning, marked as a serious one.</p>
+          {list('high', 'Flag as far too senior')}
         </section>
       )}
       {part === 'home' && (
@@ -62,7 +62,7 @@ function Titles({ kind, field, onChange }: { kind: AnyKind; field: Field; onChan
       <WordList label={`${title}, never these titles`} words={field.not} onChange={(work) => change((now) => ({ not: work(now.not) }))} />
       <div className="setting">
         <Switch label="Keep close matches that may not be possible from Brazil" isOn={field.unsure} onChange={(unsure) => change(() => ({ unsure }))} />
-        <small>Without an alert. They're the ones on-site abroad with no word about a visa.</small>
+        <small>They're the ones on-site abroad with no word about a visa.</small>
       </div>
     </section>
   );
@@ -77,7 +77,7 @@ function Years({ years, onChange }: { years: number; onChange: (years: number) =
   };
   return (
     <label className="field inline years">
-      <span>Most years of experience asked that still alert</span>
+      <span>Years of experience asked, above which the warning is a serious one</span>
       <input type="number" min={0} max={99} value={text} onChange={(event) => setText(event.target.value)} onBlur={finish} onKeyDown={keys(finish, () => setText(String(years)))} />
     </label>
   );

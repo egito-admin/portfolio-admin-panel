@@ -42,7 +42,7 @@ export interface Board {
   read_at: string | null;
   last_error: string | null;
 }
-/** The emails about new jobs. A script in a Google account of ours sends them. */
+/** The emails about new jobs with 4 or 5 stars. A script in a Google account of ours sends them. */
 export interface Alerts {
   /** Null until it's connected. */
   script_url: string | null;
@@ -58,6 +58,14 @@ export interface Alerts {
   linkedin_error: string | null;
   /** Jobs in the last day's emails that couldn't be read. */
   linkedin_unread: number;
+}
+/** The Claude task that rates new jobs by itself. The database starts it when there are some, once an hour at most. */
+export interface Rater {
+  /** Null until it's connected. */
+  fire_url: string | null;
+  started_at: string | null;
+  /** Why the last run didn't start. */
+  error: string | null;
 }
 /** A service that sells job posts, used up to what it gives for free, or a job site with a free feed. */
 export interface Service {
@@ -130,16 +138,20 @@ export function boardOf(address: string): BoardPlace | null {
   return null;
 }
 
-/** A job, as far as finding its form goes. `system` is what its studio posts on. */
+/** A job, as far as finding its form goes. `system` is what its studio posts on, and `board` its name there. */
 export interface Posted {
   url: string | null;
   system: string | null;
+  board: string | null;
   finds: { via: string; url: string | null }[];
 }
 /** Where to apply for a job: its form, or its post when the form has no address that's known. The studio's own post goes first. */
-export function applyAt({ url, system, finds }: Posted): { url: string; isForm: boolean } | null {
+export function applyAt({ url, system, board, finds }: Posted): { url: string; isForm: boolean } | null {
   const posts = [...finds.filter(({ via }) => via === 'studios').map((find) => find.url), url].filter((one) => one !== null);
   for (const post of posts) {
+    // A studio with a site of its own shows Greenhouse's form in it, by an id in the address. The form has a page too.
+    const id = system === 'greenhouse' && board && URL.parse(post)?.searchParams.get('gh_jid');
+    if (id && !boardOf(post)) return { url: `https://job-boards.greenhouse.io/embed/job_app?${new URLSearchParams({ for: board, token: id })}`, isForm: true };
     // A studio's own address doesn't say which system is behind it, but its board does.
     const form = SYSTEMS[boardOf(post)?.system ?? (post === url ? system : null) ?? '']?.form;
     // Greenhouse's form is only on its own pages.

@@ -147,9 +147,9 @@ which `Search all now` in the `⋯` menu does for all of them. The Quiet time vi
 The times are Brazil's, and `src/jobs/times.ts` has their rules for the page. The database has the same
 ones. Admins only get the studios' part.
 
-The matches worth a look go out by email. The Alerts view, which only the Owner sees, has who gets them
-and the Google account that sends them. The Services view, also only for the Owner, turns
-job sites on and off, and has the keys and the limits of the services that sell job posts. egito-backend's README says how to set both up.
+New jobs that Claude gives 4 or 5 stars go out by email. The Alerts view, which only the Owner sees, has the
+Claude task that rates them, who gets the emails and the Google account that sends them. The Services view, also only for the Owner, turns
+job sites on and off, and has the keys and the limits of the services that sell job posts. egito-backend's README says how to set them up.
 
 The Analytics page has a tab for each report, and each one reads only its own data: the site's visits
 (`#/analytics`) and the job search (`#/analytics/jobs`, `src/jobs/report.ts`). The job one counts what
@@ -232,6 +232,9 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
   link to the form, and the answers. The questions Claude couldn't answer come first, and what a person
   writes there is saved right away. `applyAt` in `src/jobs/search.ts` knows where each job board has its
   form. For any other site, the link opens the post.
+- **Filling in a form** is done by hand. The job's window has a button that copies each answer
+  (`src/ui/CopyButton.tsx`), the PDFs and the letter's words (`src/cv/ready.ts`), and what every form asks
+  for, like an email and a phone number (`src/ui/FormDetails.tsx`). Those are kept in the database, never here.
 
 Commits name the person Claude worked for. Claude is never an author of one, or named in it.
 

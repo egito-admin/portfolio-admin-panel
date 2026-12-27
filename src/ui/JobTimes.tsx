@@ -12,7 +12,7 @@ const ONCE_A_DAY = 24 * 60;
 /** From here on there are few enough runs in a day to list them. */
 const LISTED = 60;
 
-export function TimeFields({ every, quiet, runs: { first_run, last_run }, onChange }: { every: number; quiet: Quiet | null; runs: Runs; onChange: (runs: Runs) => void }) {
+export function TimeFields({ every, window = null, quiet, runs: { first_run, last_run }, onChange }: { every: number; window?: number | null; quiet: Quiet | null; runs: Runs; onChange: (runs: Runs) => void }) {
   const isOnce = every === ONCE_A_DAY;
   const lasts = first_run ? lastRuns(first_run, every, quiet) : [];
   // A last run that isn't one of the new ones moves to the latest there is.
@@ -20,12 +20,12 @@ export function TimeFields({ every, quiet, runs: { first_run, last_run }, onChan
     const now = time ? lastRuns(time, every, quiet) : [];
     onChange({ first_run: time || null, last_run: isOnce || !time ? null : last_run && now.includes(last_run) ? last_run : (now.at(-1) ?? null) });
   };
-  const problem = timesProblem({ every_minutes: every, first_run, last_run }, quiet);
+  const problem = timesProblem({ every_minutes: every, first_run, last_run, window_minutes: window }, quiet);
   return (
     <>
       <div className="row time-fields">
         <label className="field">
-          <span>{isOnce ? 'Runs every day at' : 'First run'}</span>
+          <span>{window ? 'Runs every day from' : isOnce ? 'Runs every day at' : 'First run'}</span>
           <input type="time" required={isOnce} value={first_run ?? ''} onChange={(event) => start(event.target.value)} />
         </label>
         {!isOnce && (
@@ -47,7 +47,7 @@ export function TimeFields({ every, quiet, runs: { first_run, last_run }, onChan
         )}
       </div>
       <small className={problem ? 'error' : 'hint'}>
-        {problem ?? `In Brazil's time.${isOnce ? '' : first_run ? ' Clear the first run to read it all day.' : ' With no first run, it runs all day.'} A change doesn't start a run.`}
+        {problem ?? `In Brazil's time.${window ? ` It runs once, at a random time in the ${window / 60} hours after that.` : isOnce ? '' : first_run ? ' Clear the first run to read it all day.' : ' With no first run, it runs all day.'} A change doesn't start a run.`}
       </small>
     </>
   );
@@ -65,7 +65,7 @@ export function TimesForm({ title, times, quiet, onSave, onClose }: { title: str
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={!!timesProblem({ every_minutes: times.every_minutes, ...runs }, quiet)}>
+          <button type="submit" className="primary" disabled={!!timesProblem({ ...times, ...runs }, quiet)}>
             Save
           </button>
         </div>

@@ -71,8 +71,9 @@ export interface Job {
   fit: number | null;
   fit_notes: string;
   is_favorite: boolean;
-  /** What its studio posts jobs on. */
+  /** What its studio posts jobs on, and the studio's name there. */
   system: string | null;
+  board: string | null;
   /** What to do next. A day without words is for what its status asks for by itself, like following up. */
   next_step: string;
   next_on: string | null;
@@ -105,7 +106,7 @@ export interface MissCount {
   jobs: number;
 }
 
-const SOURCES: Record<string, string> = { studios: "Studios' own boards", linkedin: 'LinkedIn emails', theirstack: 'TheirStack', fantastic: 'Fantastic Jobs', bebity: 'LinkedIn Jobs Scraper', reddit: 'Reddit', remotegamejobs: 'Remote Game Jobs', workwithindies: 'Work With Indies', gamejobs: 'GameJobs.co', hand: 'Added by hand', import: 'Imported' };
+const SOURCES: Record<string, string> = { studios: "Studios' own boards", linkedin: 'LinkedIn emails', theirstack: 'TheirStack', fantastic: 'Fantastic Jobs', bebity: 'LinkedIn Jobs Scraper', reddit: 'Reddit', remotegamejobs: 'Remote Game Jobs', workwithindies: 'Work With Indies', gamejobs: 'GameJobs.co', gamesjobsindex: 'Games Jobs Index', hand: 'Added by hand', import: 'Imported' };
 export const sourceName = (via: string) => SOURCES[via] ?? via;
 export const REASONS: Record<Reason, string> = { title: 'Its title', place: "Doesn't say I can take it", closed: "Says I can't take it" };
 export const REACH: Record<string, string> = { open: 'Possible from Brazil', helps: 'Helps with moving', ask: "Doesn't say" };

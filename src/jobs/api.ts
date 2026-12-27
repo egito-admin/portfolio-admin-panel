@@ -3,7 +3,7 @@ import { ApiError } from '../api.ts';
 import { dayHere } from '../content/time.ts';
 import type { WordsChange } from '../cv/words.ts';
 import { supabase } from '../supabase.ts';
-import type { Alerts, Board, BoardPlace, Kind, SearchRules, Service } from './search.ts';
+import type { Alerts, Board, BoardPlace, Kind, Rater, SearchRules, Service } from './search.ts';
 import type { Quiet, Times } from './times.ts';
 import type { Job, Miss, MissCount, Reason } from './stats.ts';
 
@@ -26,21 +26,23 @@ async function readSearch() {
   return { rules: 'fields' in rules ? (rules as SearchRules) : null, isOn: is_on, version, quiet: quiet_from && quiet_to ? { from: quiet_from.slice(0, 5), to: quiet_to.slice(0, 5) } : null };
 }
 
-/** The alerts are null for anyone but the Owner, there are no services, and only the studios' times. */
-export async function loadSearch(): Promise<Search & { boards: Board[]; alerts: Alerts | null; services: Service[]; times: Times[] }> {
-  const [search, boards, alerts, services, times] = await Promise.all([
+/** The alerts and the rater are null for anyone but the Owner, there are no services, and only the studios' times. */
+export async function loadSearch(): Promise<Search & { boards: Board[]; alerts: Alerts | null; rater: Rater | null; services: Service[]; times: Times[] }> {
+  const [search, boards, alerts, rater, services, times] = await Promise.all([
     readSearch(),
     supabase.from('job_boards').select('id, system, slug, region, name, field, is_on, is_new, read_at, last_error').order('name'),
     supabase.from('job_alerts').select('script_url, send_to, test_asked_at, sent_at, error, reads_linkedin, linkedin_read_at, linkedin_error, linkedin_unread').maybeSingle(),
+    supabase.from('job_rater').select('fire_url, started_at, error').maybeSingle(),
     supabase.from('job_services').select('via, has_key, is_on, monthly_limit, used_on, used_month, read_at, error, pending, busy_until').order('via'),
-    supabase.from('job_times').select('via, every_minutes, first_run, last_run, asked_at, is_by_hand, result, result_at').order('via'),
+    supabase.from('job_times').select('via, every_minutes, first_run, last_run, window_minutes, asked_at, is_by_hand, result, result_at').order('via'),
   ]);
   fail('Reading the studios', boards.error);
   fail('Reading the alerts', alerts.error);
+  fail('Reading what rates the jobs', rater.error);
   fail('Reading the services', services.error);
   fail('Reading the times', times.error);
   const short = (time: string | null) => time && time.slice(0, 5);
-  return { rules: search.rules, isOn: search.isOn, quiet: search.quiet, boards: boards.data as Board[], alerts: alerts.data as Alerts | null, services: services.data as Service[], times: (times.data as Times[]).map((one) => ({ ...one, first_run: short(one.first_run), last_run: short(one.last_run) })) };
+  return { rules: search.rules, isOn: search.isOn, quiet: search.quiet, boards: boards.data as Board[], alerts: alerts.data as Alerts | null, rater: rater.data as Rater | null, services: services.data as Service[], times: (times.data as Times[]).map((one) => ({ ...one, first_run: short(one.first_run), last_run: short(one.last_run) })) };
 }
 
 export type RulesChange = (rules: SearchRules) => SearchRules;
@@ -93,6 +95,13 @@ export async function setReadsLinkedIn(reads: boolean): Promise<void> {
 export async function connectScript(address: string, key: string): Promise<void> {
   const { error } = await supabase.rpc('job_alerts_connect', { address: address.trim(), key: key.trim() });
   if (error?.message.includes('job_alerts_script_url')) throw new ApiError("That isn't a web app's address. It starts with https://script.google.com/macros/s/ and ends with /exec");
+  fail('Connecting', error);
+}
+
+/** Sets the Claude task that rates new jobs. The token can't be read back. */
+export async function connectRater(address: string, token: string): Promise<void> {
+  const { error } = await supabase.rpc('job_rater_connect', { address: address.trim(), token: token.trim() });
+  if (error?.message.includes('job_rater_fire_url')) throw new ApiError("That isn't a task's address. It starts with https://api.anthropic.com/v1/claude_code/routines/trig_ and ends with /fire");
   fail('Connecting', error);
 }
 

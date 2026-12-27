@@ -1,4 +1,4 @@
-/** The services that sell job posts, each with its key and how much of it to use. Only the Owner sees them. */
+/** The job sites with a feed, and the services that sell job posts with their keys and limits. Only the Owner sees them. */
 import { useState } from 'react';
 import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
 import { orderBy } from '../content/order.ts';
@@ -19,19 +19,23 @@ interface About {
   /** What it costs, and how much of it is free. */
   cost: string;
   site: string;
-  /** Where its key is made. */
-  keys: string;
-  label: string;
+  /** Where its key is made. A site's feed needs none. */
+  keys?: string;
+  label?: string;
   how?: string;
 }
 const APIFY = {
   keys: 'https://console.apify.com/settings/integrations',
   label: 'Apify API token',
-  how: 'One token is for the whole Apify account, so both of its tools use it. It stops working after 90 days, unless you pick another expiration when you create it.',
+  how: 'One token is for the whole Apify account, so all of its tools use it. It stops working after 90 days, unless you pick another expiration when you create it.',
 };
 const ABOUT: Record<string, About> = {
-  bebity: { what: 'Jobs at games companies on LinkedIn. Keep it off while LinkedIn ignores its industry filter', cost: 'A job costs $0.0015. It shares the $5 a month that Apify gives for free with Fantastic Jobs, so only use one of them.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
-  fantastic: { what: 'New jobs at games companies on LinkedIn, once a day', cost: 'A job costs $0.005, and each of its two searches a day $0.01. A limit of 850 stays under the $5 a month that Apify gives for free, with LinkedIn Jobs Scraper off and few searches by hand.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
+  bebity: { what: 'Jobs at games companies on LinkedIn. Keep it off while LinkedIn ignores its industry filter', cost: 'A job costs $0.0015. It shares the $5 a month that Apify gives for free with Fantastic Jobs and Reddit, which use all of it.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
+  fantastic: { what: 'New jobs at games companies on LinkedIn, once a day', cost: 'A job costs $0.005, and each of its two searches a day $0.01. A limit of 600 leaves room for Reddit in the $5 a month that Apify gives for free, with LinkedIn Jobs Scraper off and few searches by hand.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
+  gamejobs: { what: 'New jobs at games companies everywhere, every hour', cost: 'Its feed is free.', site: 'https://gamejobs.co' },
+  reddit: { what: 'Posts that hire or pay in r/gameDevClassifieds and r/gameDevJobs, once a day', cost: 'A post costs $0.00115, also the ones that offer work, and each search $0.003. A limit of 1000 is $1.25 a month at most, from the $5 that Apify gives for free.', site: 'https://apify.com/automation-lab/reddit-scraper', ...APIFY },
+  remotegamejobs: { what: 'Remote jobs in games, every hour', cost: 'Its feed is free.', site: 'https://remotegamejobs.com' },
+  workwithindies: { what: "Jobs at indie studios, every hour. Only the feed's short text is read, because the site doesn't let scripts read its posts", cost: 'Its feed is free.', site: 'https://www.workwithindies.com' },
   theirstack: { what: 'Many sites, Indeed and LinkedIn among them, every 3 hours', cost: 'It gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key' },
 };
 
@@ -70,7 +74,9 @@ export function JobServices({ services, times, quiet, onChange, onTimes, onConne
       sort: 'used',
       isNewestFirst: true,
       show: (service) =>
-        service.has_key ? (
+        service.monthly_limit === null ? (
+          <small>{usedNow(service)} jobs, with no limit</small>
+        ) : service.has_key ? (
           <>
             <progress aria-label={`Used by ${sourceName(service.via)}`} max={service.monthly_limit || 1} value={usedNow(service)} />
             <small>
@@ -108,12 +114,12 @@ export function JobServices({ services, times, quiet, onChange, onTimes, onConne
         ),
     },
   ];
-  const itemsOf = ({ via, has_key, is_on }: Service) => (): MenuItem[] => [
+  const itemsOf = ({ via, has_key, is_on, monthly_limit }: Service) => (): MenuItem[] => [
     ...(onSearch && has_key && is_on ? [{ label: 'Search now', run: () => onSearch(via) }] : []),
-    { label: has_key ? 'Times, limit and key' : 'Connect', run: () => setOpened(via) },
+    { label: monthly_limit === null ? 'Times' : has_key ? 'Times, limit and key' : 'Connect', run: () => setOpened(via) },
     null,
     { label: 'Go to its page ↗', run: () => void window.open(ABOUT[via]?.site, '_blank', 'noopener') },
-    { label: 'Where its key is ↗', run: () => void window.open(ABOUT[via]?.keys, '_blank', 'noopener') },
+    ...(ABOUT[via]?.keys ? [{ label: 'Where its key is ↗', run: () => void window.open(ABOUT[via]?.keys, '_blank', 'noopener') }] : []),
   ];
   const open = services.find(({ via }) => via === opened);
   return (
@@ -152,10 +158,11 @@ export function JobServices({ services, times, quiet, onChange, onTimes, onConne
   );
 }
 
-/** Its times, its limit and its key. The key can't be read back, so an empty one stays as it was. */
+/** Its times, and the limit and the key of one that has them. The key can't be read back, so an empty one stays as it was. */
 function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: problem }, times, quiet, onChange, onTimes, onConnected, onClose }: { service: Service; times?: Times; quiet: Quiet | null; onChange: Change; onTimes: Props['onTimes']; onConnected: () => void; onClose: () => void }) {
   const [key, setKey] = useState('');
-  const [limit, setLimit] = useState(String(monthly_limit));
+  const isFree = monthly_limit === null;
+  const [limit, setLimit] = useState(String(monthly_limit ?? ''));
   const [runs, setRuns] = useState<Runs>({ first_run: times?.first_run ?? null, last_run: times?.last_run ?? null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,7 +175,7 @@ function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: pro
         await connectService(via, key);
         onConnected();
       }
-      if (Number(limit) !== monthly_limit) onChange(via, { monthly_limit: Number(limit) });
+      if (!isFree && Number(limit) !== monthly_limit) onChange(via, { monthly_limit: Number(limit) });
       if (times && (runs.first_run !== times.first_run || runs.last_run !== times.last_run)) onTimes(via, runs);
       onClose();
     } catch (failure) {
@@ -179,24 +186,30 @@ function ServiceForm({ service: { via, has_key, is_on, monthly_limit, error: pro
   return (
     <Modal title={has_key ? sourceName(via) : `Connect ${sourceName(via)}`} onClose={onClose}>
       <form onSubmit={(event) => (event.preventDefault(), void save())}>
-        <p className="hint">{about?.cost} Without a card on the account, it can never charge.</p>
+        <p className="hint">{isFree ? about?.cost : `${about?.cost} Without a card on the account, it can never charge.`}</p>
         {is_on && problem && <p className="error">Not working: {problem}</p>}
         {times && <TimeFields every={times.every_minutes} quiet={quiet} runs={runs} onChange={setRuns} />}
-        <label className="field">
-          <span>Most jobs a month</span>
-          <input type="number" required min={0} max={99999} step={1} value={limit} onChange={(event) => setLimit(event.target.value)} />
-          <small>They're spread over the days of the month.</small>
-        </label>
-        <label className="field">
-          <span>{has_key ? `New ${about?.label}` : about?.label}</span>
-          <input autoFocus={!has_key} type="password" autoComplete="off" required={!has_key} value={key} placeholder={has_key ? 'Leave it empty to keep the one it has' : ''} onChange={(event) => setKey(event.target.value)} />
-          <small>{[about?.how, 'Nobody can read it here afterwards.'].filter(Boolean).join(' ')}</small>
-        </label>
+        {!isFree && (
+          <>
+            <label className="field">
+              <span>Most jobs a month</span>
+              <input type="number" required min={0} max={99999} step={1} value={limit} onChange={(event) => setLimit(event.target.value)} />
+              <small>They're spread over the days of the month.</small>
+            </label>
+            <label className="field">
+              <span>{has_key ? `New ${about?.label}` : about?.label}</span>
+              <input autoFocus={!has_key} type="password" autoComplete="off" required={!has_key} value={key} placeholder={has_key ? 'Leave it empty to keep the one it has' : ''} onChange={(event) => setKey(event.target.value)} />
+              <small>{[about?.how, 'Nobody can read it here afterwards.'].filter(Boolean).join(' ')}</small>
+            </label>
+          </>
+        )}
         {error && <p className="error">{error}</p>}
         <div className="row modal-actions">
-          <a className="button aside" href={about?.keys} target="_blank" rel="noreferrer">
-            Get the key ↗
-          </a>
+          {about?.keys && (
+            <a className="button aside" href={about.keys} target="_blank" rel="noreferrer">
+              Get the key ↗
+            </a>
+          )}
           <button type="button" onClick={onClose}>
             Cancel
           </button>

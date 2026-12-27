@@ -59,13 +59,13 @@ export interface Alerts {
   /** Jobs in the last day's emails that couldn't be read. */
   linkedin_unread: number;
 }
-/** A service that sells job posts, used up to what it gives for free. */
+/** A service that sells job posts, used up to what it gives for free, or a job site with a free feed. */
 export interface Service {
   via: string;
   has_key: boolean;
   is_on: boolean;
-  /** The most jobs it may give in a month. */
-  monthly_limit: number;
+  /** The most jobs it may give in a month. Null for a site, which has no limit and needs no key. */
+  monthly_limit: number | null;
   /** The last day it was used, and what it gave that month. */
   used_on: string;
   used_month: number;

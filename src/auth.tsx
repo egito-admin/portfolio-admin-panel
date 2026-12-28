@@ -17,6 +17,7 @@ interface AuthState {
   error: string | null;
   /** Starts a session from Google's button. False if Supabase refused it, with the reason in `error`. */
   signIn: (credential: GoogleCredential) => Promise<boolean>;
+  /** Ends the session in this browser only. Claude's connector has a session of its own, which stays. */
   signOut: () => Promise<void>;
   refreshRole: () => Promise<void>;
 }
@@ -69,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
   }, []);
 
   const value = useMemo(() => ({ loading, session, role, error, signIn, signOut, refreshRole }), [loading, session, role, error, signIn, signOut, refreshRole]);

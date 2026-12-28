@@ -302,6 +302,14 @@ async function lookConnected(): Promise<void> {
   setConnected(data!.length > 0);
 }
 
+/** Ends the connection from this side. The connector stays listed in Claude, and stops working. */
+export async function disconnectClaude(): Promise<void> {
+  const { data, error } = await oauth.listGrants();
+  fail('Disconnecting Claude', error);
+  for (const { client } of data!) fail('Disconnecting Claude', (await oauth.revokeGrant({ clientId: client.id })).error);
+  setConnected(false);
+}
+
 /** Whether this person's Claude account is connected to the panel. */
 export function useConnection() {
   const now = useSyncExternalStore(subscribeConnected, () => connected);
@@ -310,16 +318,6 @@ export function useConnection() {
   useEffect(() => {
     if (connected === null) void look();
   }, [look]);
-  /** Ends the connection from this side. The connector stays listed in Claude, and stops working. */
-  const disconnect = async () => {
-    try {
-      const { data, error: failure } = await oauth.listGrants();
-      fail('Disconnecting Claude', failure);
-      for (const { client } of data!) fail('Disconnecting Claude', (await oauth.revokeGrant({ clientId: client.id })).error);
-      setConnected(false);
-    } catch (failure) {
-      setError((failure as Error).message);
-    }
-  };
+  const disconnect = () => disconnectClaude().catch((failure: Error) => setError(failure.message));
   return { connected: now, error, look, disconnect };
 }

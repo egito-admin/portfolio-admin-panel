@@ -30,7 +30,8 @@ interface Props {
   times?: Times;
   quiet: Quiet | null;
   onChange: Change;
-  onTimes: (runs: Runs) => void;
+  /** Null for Admins, since the Owner's sources have the same times. */
+  onTimes: ((runs: Runs) => void) | null;
   onSearch: () => void;
   onRemove: (board: Board) => void;
   onAdded: () => void;
@@ -83,7 +84,7 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
           text={text}
           onText={setText}
           groups={[{ label: 'Show', options: shows, chosen: shown, usual: 'All', onChoose: (id: Shown) => setShown(id) }, sortGroup(headings, sort, setSort)]}
-          more={times && [...(canSearch ? [{ label: 'Search now', run: onSearch }] : []), { label: 'Times', run: () => setTiming(true) }]}
+          more={times && [...(canSearch ? [{ label: 'Search now', run: onSearch }] : []), ...(onTimes ? [{ label: 'Times', run: () => setTiming(true) }] : [])]}
         />
       ) : (
         <>
@@ -94,9 +95,11 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
                 <button type="button" disabled={!canSearch} onClick={onSearch}>
                   {isBusy ? 'Searching…' : 'Search now'}
                 </button>
-                <button type="button" onClick={() => setTiming(true)}>
-                  Times
-                </button>
+                {onTimes && (
+                  <button type="button" onClick={() => setTiming(true)}>
+                    Times
+                  </button>
+                )}
               </span>
             )}
           </div>
@@ -120,7 +123,7 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
               badges={[
                 ...(board.is_auto
                   ? [
-                      <span key="auto" className="badge" title="It had a job that matched, so its board was added to the list. It's read about once an hour.">
+                      <span key="auto" className="badge" title="It had a job that matched, so its board was added to the list.">
                         Added by itself
                       </span>,
                     ]
@@ -141,7 +144,7 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
           ))}
         </ListTable>
       )}
-      {timing && times && <TimesForm title="When the studios are read" times={times} quiet={quiet} onSave={onTimes} onClose={() => setTiming(false)} />}
+      {timing && times && onTimes && <TimesForm title="When the studios are read" times={times} quiet={quiet} onSave={onTimes} onClose={() => setTiming(false)} />}
       {adding && <AddStudio onAdded={onAdded} onClose={() => setAdding(false)} />}
     </>
   );

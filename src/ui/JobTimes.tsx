@@ -76,7 +76,7 @@ export function TimesForm({ title, times, quiet, onSave, onClose }: { title: str
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={(event) => (event.preventDefault(), onSave(runs), onClose())}>
-        <p className="hint">About every {times.every_minutes} minutes between these times, a little more or less each time.</p>
+        {!isDaily(times) && <p className="hint">About every {times.every_minutes} minutes between these times, a little more or less each time.</p>}
         <TimeFields times={times} quiet={quiet} runs={runs} onChange={setRuns} />
         <div className="row modal-actions">
           <button type="button" onClick={onClose}>

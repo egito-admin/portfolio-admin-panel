@@ -40,7 +40,7 @@ type Loaded = Awaited<ReturnType<typeof loadSearch>>;
 const VIEWS = {
   jobs: { path: '/jobs', label: 'Jobs', icon: faBriefcase, isMore: false, about: 'The jobs that passed the filter. Open one to read its post and decide.' },
   applications: { path: '/jobs/applications', label: 'Applications', icon: faPaperPlane, isMore: false, about: 'What was sent, what to do next, and who to write to.' },
-  studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read about every 10 minutes, and the ones added by themselves about every hour.' },
+  studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read twice a day, at random times.' },
   filter: { path: '/jobs/filter', label: 'Filter', icon: faSliders, isMore: false, about: 'Which jobs count. Changes save right away, for the jobs found from then on.' },
   services: { path: '/jobs/services', label: 'Services', icon: faPlug, isMore: true, about: 'They look for jobs on other sites. The ones with a limit stop there.' },
   alerts: { path: '/jobs/alerts', label: 'Alerts', icon: faBell, isMore: true, about: 'New jobs with 4 or 5 stars go out by email.' },
@@ -215,7 +215,7 @@ export function JobsPage({ view: asked }: { view: View }) {
           {view === 'services' && (
             <JobServices services={search.services} times={search.times} quiet={search.quiet} onTimes={saveTimes} onSearch={search.isOn ? start : null} onChange={(via, part) => save((now) => ({ ...now, services: now.services.map((service) => (service.via === via ? { ...service, ...part } : service)) }), () => changeService(via, part))} onConnected={look} />
           )}
-          {view === 'studios' && <JobStudios boards={search.boards} isOn={search.isOn} times={timesOf('studios')} quiet={search.quiet} onTimes={(runs) => saveTimes('studios', runs)} onSearch={() => start('studios')} onChange={changeOne} onRemove={remove} onAdded={look} />}
+          {view === 'studios' && <JobStudios boards={search.boards} isOn={search.isOn} times={timesOf('studios')} quiet={search.quiet} onTimes={search.alerts ? (runs) => saveTimes('studios', runs) : null} onSearch={() => start('studios')} onChange={changeOne} onRemove={remove} onAdded={look} />}
           {view === 'filter' && (search.rules ? <JobFilter rules={search.rules} onChange={change} /> : <p className="empty">The first filter isn't loaded yet. The backend's README says how.</p>)}
           {view === 'quiet' && <JobQuiet quiet={search.quiet} times={search.times} onSave={(quiet) => save((now) => ({ ...now, quiet }), () => changeQuiet(quiet))} />}
           {view === 'alerts' && search.alerts && search.rater && (

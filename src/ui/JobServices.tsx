@@ -32,10 +32,10 @@ const APIFY = {
 const ABOUT: Record<string, About> = {
   bebity: { what: 'Jobs at games companies on LinkedIn. Keep it off while LinkedIn ignores its industry filter', cost: 'A job costs $0.0015. It shares the $5 a month that Apify gives for free with Fantastic Jobs and Reddit, which use all of it.', site: 'https://apify.com/bebity/linkedin-jobs-scraper', ...APIFY },
   fantastic: { what: 'New jobs at games companies on LinkedIn, once a day', cost: 'A job costs $0.005, and each of its two searches a day $0.01. A limit of 600 leaves room for Reddit in the $5 a month that Apify gives for free, with LinkedIn Jobs Scraper off and few searches by hand.', site: 'https://apify.com/fantastic-jobs/advanced-linkedin-job-search-api', ...APIFY },
-  gamejobs: { what: 'New jobs at games companies everywhere, every hour', cost: 'Its feed is free.', site: 'https://gamejobs.co' },
+  gamejobs: { what: 'New jobs at games companies everywhere, twice a day', cost: 'Its feed is free.', site: 'https://gamejobs.co' },
   gamesjobsindex: { what: 'Every open job at about 1,600 games studios, once a day. Only the start of each post is read', cost: "Its file is free. Its owner agreed to one read a day at a random time, so you can't search it by hand.", site: 'https://gamesjobsindex.com' },
   reddit: { what: 'Posts that hire or pay in r/gameDevClassifieds and r/gameDevJobs, once a day', cost: 'A post costs $0.00115, also the ones that offer work, and each search $0.003. A limit of 1000 is $1.25 a month at most, from the $5 that Apify gives for free.', site: 'https://apify.com/automation-lab/reddit-scraper', ...APIFY },
-  remotegamejobs: { what: 'Remote jobs in games, every hour', cost: 'Its feed is free.', site: 'https://remotegamejobs.com' },
+  remotegamejobs: { what: 'Remote jobs in games, twice a day', cost: 'Its feed is free.', site: 'https://remotegamejobs.com' },
   workwithindies: { what: 'Jobs at indie studios, twice a day. Its owner agreed to the posts of matching titles being read too, once each', cost: 'It is free.', site: 'https://www.workwithindies.com' },
   theirstack: { what: 'Many sites, Indeed and LinkedIn among them, every 3 hours', cost: 'It gives 350 jobs a month for free.', site: 'https://theirstack.com', keys: 'https://app.theirstack.com/settings/api-key', label: 'API key' },
 };

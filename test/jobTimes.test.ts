@@ -44,11 +44,12 @@ test('one read once or twice a day needs all of its hours free', () => {
   expect(hoursOf({ from: '08:30', to: '06:30' })).toEqual(['07:00', '08:00']);
 });
 test('a change is for all that are read together', () => {
-  const all = [times({ via: 'once', every_minutes: 1440, window_minutes: 240, first_run: '06:00' }), times({ via: 'twice', every_minutes: 480, window_minutes: 240, first_run: '06:00', last_run: '14:00' }), times({ via: 'a', every_minutes: 60 }), times({ via: 'b', every_minutes: 60 }), times({ via: 'studios', every_minutes: 10, window_minutes: null }), times({ via: 'linkedin', every_minutes: 10, window_minutes: null })];
+  const all = [times({ via: 'once', every_minutes: 1440, window_minutes: 240, first_run: '06:00' }), times({ via: 'twice', every_minutes: 480, window_minutes: 240, first_run: '06:00', last_run: '14:00' }), times({ via: 'a', every_minutes: 60 }), times({ via: 'b', every_minutes: 60 }), times({ via: 'studios', every_minutes: 480, window_minutes: 240, first_run: '06:00', last_run: '14:00' }), times({ via: 'linkedin', every_minutes: 10, window_minutes: null })];
   const set = (via: string, first_run: string, last_run: string | null) => withTimes(all, via, { first_run, last_run }).map((one) => `${one.first_run}-${one.last_run}`);
-  expect(set('once', '08:00', null)).toEqual(['08:00-null', '08:00-16:00', 'null-null', 'null-null', 'null-null', 'null-null']);
-  expect(set('b', '08:00', '20:00')).toEqual(['06:00-null', '06:00-14:00', '08:00-20:00', '08:00-20:00', 'null-null', 'null-null']);
-  expect(set('studios', '08:00', '20:00').slice(4)).toEqual(['08:00-20:00', 'null-null']);
+  expect(set('once', '08:00', null)).toEqual(['08:00-null', '08:00-16:00', 'null-null', 'null-null', '08:00-16:00', 'null-null']);
+  expect(set('b', '08:00', '20:00')).toEqual(['06:00-null', '06:00-14:00', '08:00-20:00', '08:00-20:00', '06:00-14:00', 'null-null']);
+  expect(set('studios', '10:00', null)).toEqual(set('once', '10:00', null));
+  expect(set('linkedin', '08:00', '20:00').slice(4)).toEqual(['06:00-14:00', '08:00-20:00']);
 });
 test('a quiet time names the sources in its way', () => {
   const all = [times({ via: 'a', first_run: '05:00', last_run: '20:00' }), times({ via: 'b', first_run: '08:00', last_run: '23:00' }), times({ via: 'c' }), times({ via: 'd', first_run: '09:00', last_run: '21:00' })];

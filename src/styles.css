@@ -741,7 +741,11 @@ main { padding: 1.25rem; }
 /* All of what Claude says is on the card, in the one column there's room for. */
 .application-card .claude-answer { max-height: none; margin-top: 0.5rem; }
 .application-card .claude-answer-body { grid-template-columns: minmax(0, 1fr); }
-.job-answer textarea { width: 100%; font-size: 1em; }
+.growing-text { display: grid; width: 100%; }
+.growing-text::after { content: attr(data-text) ' '; visibility: hidden; }
+/* Laid out alike, so the words behind the box break where the ones in it do. */
+.growing-text > textarea, .growing-text::after { grid-area: 1 / 1; min-width: 0; width: 100%; margin: 0; padding: 0.5em 0.65em; border: 1px solid var(--line); font-size: 1em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.growing-text > textarea { overflow: hidden; resize: none; }
 .job-answer .row { align-items: center; }
 .job-text p { max-height: 14rem; margin: 0.2rem 0 0.5rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What was asked is the title when there's no item, and that can be long. */

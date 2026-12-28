@@ -17,6 +17,7 @@ import { useNow } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import { FormDetails } from './FormDetails.tsx';
+import { GrowingText } from './GrowingText.tsx';
 import { Adjust, JobAsk } from './JobAsk.tsx';
 import { JobSteps } from './JobSteps.tsx';
 import { ReadyDocument } from './ReadyDocument.tsx';
@@ -224,7 +225,7 @@ function AnswerField({ answer, isTitled, written, onWrite, onSaved }: FieldProps
       <label>
         {isTitled && <strong>{question}</strong>}
         {needs_input && <small className="warning">{needs_input}</small>}
-        <textarea rows={3} aria-label={question} maxLength={20_000} value={text} disabled={saving} onChange={(event) => onWrite(event.target.value)} />
+        <GrowingText aria-label={question} maxLength={20_000} value={text} disabled={saving} onChange={(event) => onWrite(event.target.value)} />
       </label>
       {isChanged && (
         <div className="board-callout warn">

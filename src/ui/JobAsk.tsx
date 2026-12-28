@@ -10,6 +10,7 @@ import { useWho } from '../useWho.ts';
 import { Answer } from './ClaudeAnswer.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { SendButtons } from './ClaudeSend.tsx';
+import { GrowingText } from './GrowingText.tsx';
 
 export function JobAsk({ request, now, onDone }: { request: ClaudeRequest; now: number; onDone: () => Promise<void> }) {
   const { role } = useAuth();
@@ -55,7 +56,7 @@ export function Adjust({ answer, onAsked, onClose }: { answer: FormAnswer; onAsk
   const [words, setWords] = useState('');
   return (
     <div className="claude-reply job-adjust">
-      <textarea rows={3} aria-label={`What Claude should change in the answer to ${answer.question}`} placeholder="What should change in this answer" maxLength={4000} value={words} autoFocus onChange={(event) => setWords(event.target.value)} />
+      <GrowingText aria-label={`What Claude should change in the answer to ${answer.question}`} placeholder="What should change in this answer" maxLength={4000} value={words} autoFocus onChange={(event) => setWords(event.target.value)} />
       <SendButtons id={() => askAnswer(answer.id, words.trim())} disabled={!words.trim()} copied={false} onCopied={() => void onAsked()} />
       <p className="hint">
         Claude gets this answer as it is now, and can't change anything else.{' '}

@@ -62,7 +62,7 @@ function Titles({ kind, field, onChange }: { kind: AnyKind; field: Field; onChan
       <WordList label={`${title}, never these titles`} words={field.not} onChange={(work) => change((now) => ({ not: work(now.not) }))} />
       <div className="setting">
         <Switch label="Keep close matches that may not be possible from Brazil" isOn={field.unsure} onChange={(unsure) => change(() => ({ unsure }))} />
-        <small>They're the ones on-site abroad with no word about a visa.</small>
+        <small>They're the ones that don't say whether someone in Brazil can take them. An on-site one whose post doesn't mention a visa or a work permit still goes to Rejected by itself.</small>
       </div>
     </section>
   );

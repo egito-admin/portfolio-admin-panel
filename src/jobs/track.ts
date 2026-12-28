@@ -117,6 +117,7 @@ export function storyOf(events: JobEvent[], nameOf: (user: string | null) => str
         return tell(details.is_by_unknown ? 'Sent' : `Sent by ${isMine ? 'you' : who}`, undefined, 'waiting', details.at === undefined ? made_at : details.at);
       case 'moved': {
         const stage = STAGES[details.to ?? ''];
+        if (details.to === 'skipped' && !made_by) return tell('Rejected by the filter', details.note);
         return tell(stage?.label ?? (details.to === 'skipped' ? 'Turned down by us' : 'Back to the new jobs'), [details.note, by].filter(Boolean).join('. ') || undefined, stage?.look);
       }
       case 'done':

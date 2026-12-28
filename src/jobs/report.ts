@@ -124,7 +124,7 @@ export function openJobReport(shadow: ShadowRoot, load: () => Promise<JobData>):
         stat('found', 'every new post read', "Every new post the sources had. One that didn't match counts once for each source that had it."),
         stat('matched', total.found ? `${percent(total.matched / total.found)} of what was found` : '', 'The ones that passed the filter, or that someone added'),
         stat('applied', people('applied'), 'By the day it was sent'),
-        stat('rejected', people('rejected'), 'By the day someone here rejected it'),
+        stat('rejected', people('rejected'), 'By the day someone here or the filter rejected it'),
         el('div', { class: 'stat', title: 'Applications that the company answered, even with a no' }, el('span', { class: 'stat-label' }, 'Answered'), el('strong', { class: 'stat-value' }, number(answered)), total.applied ? el('span', { class: 'stat-sub' }, `${percent(answered / total.applied)} of the applied`) : null)
       )
     );

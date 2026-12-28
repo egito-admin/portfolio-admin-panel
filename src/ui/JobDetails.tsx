@@ -5,7 +5,7 @@ import { loadPost } from '../jobs/api.ts';
 import { lastAsk } from '../jobs/application.ts';
 import { editedLater } from '../jobs/filters.ts';
 import { timesAt } from '../jobs/places.ts';
-import type { ShownJob } from '../jobs/proposals.ts';
+import { isByFilter, type ShownJob } from '../jobs/proposals.ts';
 import { PLACES, REACH, sourceName } from '../jobs/stats.ts';
 import { useApplication } from '../jobs/useApplication.ts';
 import { useNow } from './ClaudeBar.tsx';
@@ -63,7 +63,7 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
     ['Local time', timesAt(job.location).length > 0 && <LocalTimes location={job.location} />],
     ['Pay', job.pay],
     ['Category', job.category],
-    ['Rejected', job.status === 'skipped' && `${ago(job.status_at)}${by(job.rejected_by)}${job.status_note && `: ${job.status_note}`}`],
+    ['Rejected', job.status === 'skipped' && `${ago(job.status_at)}${isByFilter(job) ? ' by the filter' : by(job.rejected_by)}${job.status_note && `: ${job.status_note}`}`],
     [
       'Found on',
       job.finds.map(({ via, url, at }) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardsOf, changesOf, draftsGone, isStale, withProposals, type Drafts, type JobProposal } from '../src/jobs/proposals.ts';
+import { cardsOf, changesOf, draftsGone, isByFilter, isStale, withProposals, type Drafts, type JobProposal } from '../src/jobs/proposals.ts';
 import type { Job } from '../src/jobs/stats.ts';
 
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, board: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], ...more });
@@ -62,4 +62,9 @@ describe("what discarding a job's drafts throws away", () => {
     expect(draftsGone(drafts(1), new Set(['c']))).toEqual({ gone: ['the cover letter', 'its answer'], stays: ['the CV'] });
     expect(draftsGone(drafts(0), new Set(['c', 'l']))).toEqual({ gone: [], stays: ['the CV', 'the cover letter'] });
   });
+});
+
+it('says the filter rejected a job only when nobody did, and not while that waits for a yes', () => {
+  const [ruled, mine, open] = [job('1', { status: 'skipped' }), job('2', { status: 'skipped', rejected_by: 'me' }), job('3')];
+  expect(withProposals([ruled, mine, open], [status(open, { status: 'skipped', note: 'The pay' })]).map(isByFilter)).toEqual([true, false, false]);
 });

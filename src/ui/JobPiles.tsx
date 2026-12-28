@@ -17,7 +17,7 @@ import { loadCategories, type Category } from '../cv/api.ts';
 import { keepMiss, markApplied, rejectJob, setCategory, setFavorite, takeBack } from '../jobs/api.ts';
 import { DAYS, editedLater, FITS, NO_FILTERS, NOT_RATED, passes, pileOf, rolesOf, sourcesOf, type JobFilters, type Pile } from '../jobs/filters.ts';
 import { ASK, MOST } from '../jobs/draft.ts';
-import type { ShownJob } from '../jobs/proposals.ts';
+import { isByFilter, type ShownJob } from '../jobs/proposals.ts';
 import { isUndecided } from '../jobs/track.ts';
 import { PLACES, REACH, REASONS, weightOf, type Job, type Miss, type Reason } from '../jobs/stats.ts';
 import { useAsks, type useJobs } from '../jobs/useJobs.ts';
@@ -53,7 +53,7 @@ const PAGE = 100;
 const EMPTY: Record<Pile, string> = {
   New: 'No new jobs. What the search finds shows up here by itself.',
   Favorites: 'No favorites yet. The heart on a new job puts it here.',
-  Rejected: 'Nothing was rejected.',
+  Rejected: 'Nothing was rejected. Posts older than a month, and on-site ones with no word about a visa, come here by themselves.',
 };
 
 const ratingName = (fit: number) => (fit === NOT_RATED ? 'Not rated' : `${fit}★`);
@@ -189,7 +189,7 @@ export function JobPiles({ list: { jobs, error: failure, read } }: { list: Retur
       ? { label: 'Why', show: ({ status_note }: ShownJob) => status_note || <span className="none">Not said</span> }
       : { label: 'Obstacles', sort: 'obstacles' as const, show: ({ blockers }: ShownJob) => (blockers.length ? <Obstacles all={blockers} most={3} /> : <span className="none">None found</span>) },
     { label: 'Posted', sort: 'posted', isNewestFirst: true, show: (job) => <Posted job={job} isMarked={isUndecidedPile(pile)} /> },
-    { label: { New: 'Found', Favorites: 'Found', Rejected: 'Rejected', [MISSED]: '' }[pile], sort: 'when', isNewestFirst: true, show: (job) => <When at={whenOf(job)} by={isUndecidedPile(pile) ? undefined : nameOf(job.rejected_by)} /> },
+    { label: { New: 'Found', Favorites: 'Found', Rejected: 'Rejected', [MISSED]: '' }[pile], sort: 'when', isNewestFirst: true, show: (job) => <When at={whenOf(job)} by={isUndecidedPile(pile) ? undefined : isByFilter(job) ? 'the filter' : nameOf(job.rejected_by)} /> },
   ];
   const headings = [{ label: 'Job', sort: 'title' as const }, ...columns];
   const badges = (job: ShownJob) =>
@@ -481,7 +481,7 @@ function ChooseCategory({ job, categories, onClose, onChoose }: { job: Job; cate
   );
 }
 
-const WHYS = ['Not what I want to do', 'Asks for too much experience', 'The place or the visa', 'The pay', 'The company'];
+const WHYS = ['Not what I want to do', 'Asks for too much experience', 'The place or the visa', 'Too old', 'The pay', 'The company'];
 
 export function Reject({ job, onClose, onReject }: { job: Job; onClose: () => void; onReject: (why: string) => void }) {
   const [why, setWhy] = useState('');

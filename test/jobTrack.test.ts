@@ -81,6 +81,8 @@ describe('what happened', () => {
         event('person', at('2026-12-16'), { details: { name: 'Nora Vale', state: 'written' } }),
         event('moved', at('2026-12-18'), { made_by: 'b', details: { to: 'rejected', note: 'Too junior' } }),
         event('fit', at('2026-12-18')),
+        event('moved', at('2026-12-19'), { made_by: null, details: { to: 'skipped', note: 'Too old' } }),
+        event('moved', at('2026-12-20'), { details: { to: 'skipped', note: 'The pay' } }),
       ],
       nameOf,
     );
@@ -93,6 +95,8 @@ describe('what happened', () => {
       ['2026-12-11', 'They use Unity', 'By Bia'],
       ['2026-12-16', 'You wrote to Nora Vale', undefined],
       ['2026-12-18', 'Rejected', 'Too junior. By Bia'],
+      ['2026-12-19', 'Rejected by the filter', 'Too old'],
+      ['2026-12-20', 'Turned down by us', 'The pay'],
     ]);
     expect(dayOf(at('2026-12-06'))).toBe('2026-12-06');
   });

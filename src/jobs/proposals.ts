@@ -174,6 +174,9 @@ export const isStale = (proposal: JobProposal) => proposal.what === 'status' && 
 
 export type ShownJob = Job & { /** What of it waits for a yes in Changes. */ waiting?: JobProposal['what']; /** What Claude wrote for it, which waits too. */ message?: Message };
 
+/** Whether nobody rejected it: the backend's rule did, for its place or its age. */
+export const isByFilter = ({ status, rejected_by, waiting }: Pick<ShownJob, 'status' | 'rejected_by' | 'waiting'>) => status === 'skipped' && !rejected_by && waiting !== 'status';
+
 /** The jobs as they'd be with everything that waits, for the list only. What's counted anywhere is what's approved. */
 export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[] {
   const about = Map.groupBy(proposals.filter((one) => one.what !== 'add' && !isStale(one)), (one) => (one as Extract<JobProposal, { job: Now }>).job.id);

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { dropClips, MAX_CHAT_FILES } from '../attachments.ts';
 import { attach, loadAskedPdfs, loadFiles, loadRequest, loadTexts } from '../claude.ts';
-import { claudeFor, claudePath, countDone, fileOf, itemPath, standingOf, textKey, undoClaude, type Action, type AskedPdf, type ClaudeEdit, type ClaudeRequest, type SentFile } from '../content/claude.ts';
+import { claudeFor, claudePath, countDone, fileOf, isCompared, itemPath, standingOf, textKey, undoClaude, type Action, type AskedPdf, type ClaudeEdit, type ClaudeRequest, type SentFile } from '../content/claude.ts';
 import { cvTitle } from '../content/cvs.ts';
 import { undoFile } from '../content/undoFile.ts';
 import { pageTitle } from '../content/mdx.ts';
@@ -45,7 +45,7 @@ export function ClaudePage({ id, item }: { id: string; item: string | null }) {
   useEffect(() => void read(), [read]);
   useNews('claude', read);
 
-  const written = useMemo(() => (request?.done ?? []).filter((action) => action.isText && !action.isGone), [request]);
+  const written = useMemo(() => (request?.done ?? []).filter(isCompared), [request]);
   const items = [...new Map(written.map((action) => [textKey(action), action])).values()];
   const shown = items.find((action) => textKey(action) === item) ?? items.find((action) => action.item === (request?.documentId ?? request?.game)) ?? items[0];
   const edits = written.filter((action) => shown && textKey(action) === textKey(shown) && action.revertedAt === null);

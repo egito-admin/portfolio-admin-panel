@@ -9,6 +9,7 @@ import { keep, loadTexts, markReverted, readClaude, revertWhole, type Conflict }
 import { detailsOf, fileOf, isRevertible, kindName, textKey, undoClaude, verbOf, type Action, type ClaudeEdit, type Kept } from './content/claude.ts';
 import { undoFile } from './content/undoFile.ts';
 import { loadCv, openText } from './cv/api.ts';
+import { loadAnswer, restoreAnswer } from './jobs/answers.ts';
 import { useConfirm } from './ui/Confirm.tsx';
 import { useWorkspace } from './workspace.tsx';
 
@@ -54,7 +55,7 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
 
   const plan = async (actions: Action[], isRestored: boolean): Promise<TextPlan> => {
     const [first] = actions as [Action];
-    const { item, name } = first;
+    const { item, name, kind } = first;
     const path = fileOf(first);
     const edits = await loadTexts(actions);
     const against = (now: string): TextPlan => {
@@ -68,6 +69,10 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
       if (now === undefined) return isRestored ? { actions, edits, kept: [], isLeft: true, stuck: null } : stuck("doesn't exist anymore, so its text stays as it is.");
       return against(now);
     }
+    if (kind === 'answer') {
+      const answer = await loadAnswer(item);
+      return answer ? against(answer.answer) : stuck("was deleted, so there's nothing to put back.");
+    }
     const cv = await loadCv(item);
     if (!cv) return stuck('was deleted for good.');
     if (cv.frozenAt) return stuck('was sent since, so its text stays as they have it.');
@@ -77,13 +82,18 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
 
   const putBack = async ({ actions, edits }: TextPlan) => {
     const [first] = actions as [Action];
-    const { item, name } = first;
+    const { item, name, kind } = first;
     const path = fileOf(first);
     if (path !== null) {
       const now = await fileNow(path);
       if (now === undefined) throw new Error(`"${name}" doesn't exist anymore`);
       const { text } = undoFile(path, now, edits);
       if (text !== now) await latest.current.saveText(path, text, now);
+    } else if (kind === 'answer') {
+      const answer = await loadAnswer(item);
+      if (!answer) throw new Error(`"${name}" was deleted`);
+      const { text } = undoClaude(answer.answer, edits);
+      if (text !== answer.answer) await restoreAnswer(answer, text);
     } else {
       const cv = await loadCv(item);
       if (!cv) throw new Error(`"${name}" was deleted for good`);
@@ -136,6 +146,7 @@ export function useRevert(): { dialog: ReactNode; busy: boolean; error: string |
           {isOver ? null : actions.length === 1 ? <p>{sayAction(only!)}. It goes back to how it was before that.</p> : <ul>{actions.map((action) => <li key={action.id}>{sayAction(action)}</li>)}</ul>}
           {whole.some(({ action, kind }) => action === 'create' && (kind === 'cv' || kind === 'layout')) && <p>What Claude created goes to the trash, where you can still restore it.</p>}
           {whole.some(({ action, kind }) => action === 'create' && kind === 'post') && <p>A game Claude created is taken out, with what it wrote in it. It was never published.</p>}
+          {whole.some(({ action, kind }) => action === 'create' && kind === 'answer') && <p>An answer Claude added is deleted, with its question. It can't be brought back.</p>}
           {whole.some(({ action, kind }) => action === 'create' && kind === 'media') && <p>A picture or a clip Claude added is deleted. You still have the one you attached.</p>}
           {stuck.map((why) => <p key={why}>{why}</p>)}
           {kept.length > 0 && (

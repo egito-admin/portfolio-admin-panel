@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { loadHistory } from '../claude.ts';
-import { CLAUDE_HISTORY, claudeFor, claudePath, countDone, detailsOf, isAnswered, isRevertible, itemPath, kindName, namesInRow, subjectOf, textKey, verbOf, type Action, type ClaudeRequest, type Proposed } from '../content/claude.ts';
+import { CLAUDE_HISTORY, claudeFor, claudePath, countDone, detailsOf, isAnswered, isCompared, isRevertible, itemPath, kindName, namesInRow, subjectOf, textKey, verbOf, type Action, type ClaudeRequest, type Proposed } from '../content/claude.ts';
 import { cardPath, contextPath } from '../content/cardRoute.ts';
 import { cardOf } from '../content/claudeCards.ts';
 import { contextCard } from '../content/groups.ts';
@@ -33,8 +33,22 @@ export const Details = ({ action }: { action: Action }) => (
   </>
 );
 
+/** An answer to a job's form, or a message for it, as Claude wrote it. */
+const Written = ({ before, after }: { before: unknown; after: unknown }) => (
+  <>
+    {typeof after === 'string' && <p className="claude-words">{after || '(nothing)'}</p>}
+    {typeof before === 'string' && (
+      <details>
+        <summary>What it said before</summary>
+        <p className="claude-words">{before || '(nothing)'}</p>
+      </details>
+    )}
+  </>
+);
+
 /** What a detail was and is, for the actions that change one. */
 function Changed({ action }: { action: Action }) {
+  if (action.kind === 'answer') return <Written before={action.before?.content} after={action.after?.content} />;
   if (action.isText) return null;
   const [before, after] = [detailsOf(action.before), detailsOf(action.after)];
   if (action.action === 'create') {
@@ -70,11 +84,11 @@ function Line({ action, request, busy, revert }: { action: Action; request: Clau
         <Details action={action} />
         <small title={new Date(action.madeAt).toLocaleString()}>
           {ago(action.madeAt)}
-          {state ? `. ${state}` : <>. <a href={`#${cardPath({ id: cardOf(subjectOf(action)) })}`}>Waiting in its card</a></>}
+          {state ? `. ${state}` : request.jobId ? '. Waiting with its job' : <>. <a href={`#${cardPath({ id: cardOf(subjectOf(action)) })}`}>Waiting in its card</a></>}
         </small>
       </span>
       <span className="claude-line-end">
-        {action.isText && !action.isGone && (
+        {isCompared(action) && (
           <a className="button small" href={`#${claudePath(request.id)}?${textKey(action)}`} title="Only what Claude changed, before and after">
             See it
           </a>

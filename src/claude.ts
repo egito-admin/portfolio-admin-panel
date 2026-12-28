@@ -18,7 +18,7 @@ const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
 };
 
-const COLUMNS = 'id, document_id, game, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do, from_chat';
+const COLUMNS = 'id, document_id, game, job_id, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do, from_chat';
 const ACTION = 'id, action, kind, item, name, affects, made_at, settled_at, reverted_at, reverted_by, before, after';
 type Row = Record<string, unknown>;
 
@@ -36,7 +36,7 @@ const asProposed = (row: Row) => ({ id: row.id, path: row.path, status: row.stat
 /** A request as the database gives it. */
 export const asRequest = (row: Row) =>
   ({
-    id: row.id, documentId: row.document_id, game: row.game, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
+    id: row.id, documentId: row.document_id, game: row.game, jobId: row.job_id ?? null, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
     startedAt: row.started_at, heardAt: row.heard_at, finishedAt: row.finished_at, summary: row.summary, outcome: row.outcome, saves: row.saves, stoppedAt: row.stopped_at,
     repliedAt: row.replied_at, settledAt: row.settled_at, name: row.name ?? null, reply: row.reply ?? null, dismissedAt: row.dismissed_at ?? null,
     leftToDo: row.left_to_do ?? null, done: ((row.done ?? []) as Row[]).map(asAction), proposed: ((row.proposed ?? []) as Row[]).map(asProposed), fromChat: row.from_chat ?? false, holds: ((row.holds ?? []) as Row[]).map(asHold),

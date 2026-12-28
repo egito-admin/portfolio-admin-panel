@@ -34,6 +34,8 @@ export interface ClaudeRequest {
   id: string;
   documentId: string | null;
   game: string | null;
+  /** The job it's about, whose CV, letter and answers wait with it and not on the Changes page. */
+  jobId: string | null;
   /** The CV's or the layout's. */
   name: string | null;
   instructions: string;
@@ -98,8 +100,8 @@ export interface Proposed {
 export interface Action {
   id: number;
   action: 'edit' | 'create' | 'rename' | 'details' | 'layout' | 'delete';
-  kind: 'cv' | 'layout' | 'post' | 'site' | 'media' | 'pdf';
-  /** The CV's or the layout's id, the game's address, the setting's id, the picture's path among the games', or the PDF's in the repo. */
+  kind: 'cv' | 'layout' | 'post' | 'site' | 'media' | 'pdf' | 'answer';
+  /** The CV's or the layout's id, the id of a job's answer, the game's address, the setting's id, the picture's path among the games', or the PDF's in the repo. */
   item: string;
   /** What it was called then. */
   name: string;
@@ -125,13 +127,13 @@ export interface Action {
 
 const VERB: Record<Action['action'], string> = { edit: 'Edited', create: 'Created', rename: 'Renamed', details: 'Changed details', layout: 'Changed layout', delete: 'Deleted' };
 export const verbOf = ({ action, kind }: Pick<Action, 'action' | 'kind'>) => (kind === 'pdf' ? 'Made' : VERB[action]);
-const KIND_NAME: Record<Action['kind'], string> = { cv: 'CV', layout: 'layout', post: 'game', site: 'setting', media: 'picture', pdf: 'PDF for the site of' };
+const KIND_NAME: Record<Action['kind'], string> = { cv: 'CV', layout: 'layout', post: 'game', site: 'setting', media: 'picture', pdf: 'PDF for the site of', answer: 'answer to' };
 /** What it did something to, as said inside a sentence. */
 export const kindName = ({ kind, item, isLetter }: Pick<Action, 'kind' | 'item' | 'isLetter'>) => (kind === 'cv' && isLetter ? 'cover letter' : kind === 'media' && item.endsWith('.mp4') ? 'clip' : KIND_NAME[kind]);
 
 /** The settings Claude can change, by the ids it knows them by. The same as claude_path in egito-backend. */
 const SETTINGS: Record<string, string> = { background: BANNER_PATH, info: SITE_PATH, colors: THEME_PATH, tags: TAGS_PATH, order: ORDER_PATH, header: HERO_PATH };
-/** The repo's file behind an action, or null for a CV and a layout, which have none. */
+/** The repo's file behind an action, or null for a CV, a layout and an answer, which have none. */
 export const fileOf = ({ kind, item }: Pick<Action, 'kind' | 'item'>): string | null => (kind === 'post' ? pagePath(item) : kind === 'site' ? (SETTINGS[item] ?? null) : kind === 'media' ? `${GAMES_DIR}/${item}` : kind === 'pdf' ? item : null);
 /** What an action was about, apart from anything else: a game and a setting can have the same name. */
 export const textKey = ({ kind, item }: Pick<Action, 'kind' | 'item'>) => (kind === 'site' ? `site/${item}` : item);
@@ -144,6 +146,7 @@ export function subjectOf(action: Pick<Action, 'kind' | 'item'>): Subject {
 }
 /** Where to open what an action was about. */
 export function itemPath(action: Pick<Action, 'kind' | 'item'>): string {
+  if (action.kind === 'answer') return '/jobs';
   const { documentId, game, path } = subjectOf(action);
   return documentId ? `/cvs/${documentId}` : game ? `/games/${game}` : isShared(path!) ? '/media?shared' : EDITORS[action.kind === 'pdf' ? CVS_PATH : path!]!;
 }
@@ -163,6 +166,8 @@ export const countActions = (count: number) => (count === 0 ? 'Nothing was chang
 export const countDone = ({ done, proposed }: Pick<ClaudeRequest, 'done' | 'proposed'>) => [...(done.length || !proposed.length ? [countActions(done.length)] : []), ...(proposed.length ? [`${proposed.length} proposed for the career context`] : [])].join(', ');
 /** Names in a row, quoted since they can have commas of their own. */
 export const namesInRow = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
+/** Whether its text has a comparison to open. An answer is short, so it's read right in the list. */
+export const isCompared = ({ kind, isText, isGone }: Pick<Action, 'kind' | 'isText' | 'isGone'>) => isText && !isGone && kind !== 'answer';
 /** Whether it can still be taken back. */
 export const isRevertible = ({ revertedAt, isGone }: Action) => revertedAt === null && !isGone;
 

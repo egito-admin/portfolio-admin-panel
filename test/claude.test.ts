@@ -1,13 +1,13 @@
 /** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
 import { describe, expect, test } from 'vitest';
 import { mediaReference, readAttachment } from '../src/attachments.ts';
-import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, countDone, detailsOf, isAbout, isAnswered, isInPortfolio, rateText, isRevertible, isUndecided, itemPath, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, textKey, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
+import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, countDone, detailsOf, isAbout, isAnswered, isCompared, isInPortfolio, kindName, rateText, isRevertible, isUndecided, itemPath, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, textKey, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const ID = '83bb5852-384d-4c64-92cf-696283d83998';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
-  id: ID, documentId: null, game: 'snake', instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
+  id: ID, documentId: null, game: 'snake', jobId: null, instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
   startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, fromChat: false, holds: [], proposed: [], done: [], ...change,
 });
 
@@ -192,6 +192,13 @@ describe('what it did', () => {
     expect(textKey({ kind: 'site', item: 'tags' })).not.toBe(textKey({ kind: 'post', item: 'tags' }));
     expect(claudeRoute(`${claudePath(ID)}?${textKey({ kind: 'site', item: 'tags' })}`)).toEqual({ id: ID, item: 'site/tags' });
     expect(countDone({ done: [], proposed: [{ id: 'p', path: 'a.md', status: 'pending', what: 'edit', updatedAt: ago(0) }] })).toBe('1 proposed for the career context');
+  });
+
+  test("names a job's answer and reads it in the list, since no page compares it", () => {
+    const answer = action({ kind: 'answer', action: 'edit', isText: true, name: 'Why us?' });
+    expect(`${kindName(answer)} "${answer.name}"`).toBe('answer to "Why us?"');
+    expect(itemPath(answer)).toBe('/jobs');
+    expect([isCompared(answer), isCompared(action({ isText: true })), isCompared(action({ isText: true, isGone: true }))]).toEqual([false, true, false]);
   });
 
   test('is named on its card when no text there shows it', () => {

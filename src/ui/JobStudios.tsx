@@ -60,7 +60,7 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
   ];
   const headings = [{ label: 'Studio', sort: 'name' as const }, ...columns];
   const canSearch = isOn && !isBusy && boards.some(({ is_on }) => is_on);
-  const shows = (Object.keys(SHOWN) as Shown[]).map((id) => ({ id, label: id, count: found.filter(SHOWN[id]).length, isAside: id === 'Not answering' || id === 'Paused' }));
+  const shows = (Object.keys(SHOWN) as Shown[]).map((id) => ({ id, label: id, count: found.filter(SHOWN[id]).length, isAside: id === 'Added by itself' || id === 'Not answering' || id === 'Paused' }));
   const itemsOf = (board: Board) => (): MenuItem[] => [
     { label: 'See its jobs ↗', run: () => void window.open(careersPage(board), '_blank', 'noopener') },
     null,
@@ -117,15 +117,22 @@ export function JobStudios({ boards, isOn, times, quiet, onChange, onTimes, onSe
                   {board.name}
                 </a>
               }
-              badges={
-                board.last_error && !isPaused(board, isOn)
+              badges={[
+                ...(board.is_auto
+                  ? [
+                      <span key="auto" className="badge" title="It had a job that matched, so its board was added to the list. It's read about once an hour.">
+                        Added by itself
+                      </span>,
+                    ]
+                  : []),
+                ...(board.last_error && !isPaused(board, isOn)
                   ? [
                       <span key="error" className="badge warn">
                         Not answering
                       </span>,
                     ]
-                  : []
-              }
+                  : []),
+              ]}
               menuFor={board.name}
               onMenu={menuOf(board.name, itemsOf(board))}
             >

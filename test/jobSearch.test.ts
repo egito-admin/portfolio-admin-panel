@@ -50,7 +50,7 @@ test('opens the post when nobody knows where its form is, and the one of the stu
 });
 
 test('a paused studio is not counted as one that fails', () => {
-  const board: Board = { id: '1', system: 'lever', slug: 'x', region: '', name: 'X', field: 'games', is_on: false, is_new: false, read_at: null, last_error: 'It answered 404' };
+  const board: Board = { id: '1', system: 'lever', slug: 'x', region: '', name: 'X', field: 'games', is_on: false, is_new: false, is_auto: false, read_at: null, last_error: 'It answered 404' };
   expect(SHOWN['Not answering'](board)).toBe(false);
   expect(SHOWN.Paused(board)).toBe(true);
   expect(SHOWN['Not answering']({ ...board, is_on: true })).toBe(true);

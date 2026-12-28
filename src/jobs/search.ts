@@ -39,6 +39,8 @@ export interface Board {
   is_on: boolean;
   /** Its jobs from before it was followed weren't all looked at yet. */
   is_new: boolean;
+  /** Added by itself, because it had a job that matched. */
+  is_auto: boolean;
   read_at: string | null;
   last_error: string | null;
 }
@@ -169,6 +171,7 @@ export const SHOWN = {
   All: () => true,
   Games: ({ field }: Board) => field === 'games',
   AI: ({ field }: Board) => field === 'ai',
+  'Added by itself': ({ is_auto }: Board) => is_auto,
   'Not answering': ({ is_on, last_error }: Board) => is_on && last_error !== null,
   Paused: ({ is_on }: Board) => !is_on,
 } satisfies Record<string, (board: Board) => boolean>;

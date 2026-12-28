@@ -40,7 +40,7 @@ type Loaded = Awaited<ReturnType<typeof loadSearch>>;
 const VIEWS = {
   jobs: { path: '/jobs', label: 'Jobs', icon: faBriefcase, isMore: false, about: 'The jobs that passed the filter. Open one to read its post and decide.' },
   applications: { path: '/jobs/applications', label: 'Applications', icon: faPaperPlane, isMore: false, about: 'What was sent, what to do next, and who to write to.' },
-  studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read about every 10 minutes.' },
+  studios: { path: '/jobs/studios', label: 'Studios', icon: faBuilding, isMore: false, about: 'Their own job boards are read about every 10 minutes, and the ones added by themselves about every hour.' },
   filter: { path: '/jobs/filter', label: 'Filter', icon: faSliders, isMore: false, about: 'Which jobs count. Changes save right away, for the jobs found from then on.' },
   services: { path: '/jobs/services', label: 'Services', icon: faPlug, isMore: true, about: 'They look for jobs on other sites. The ones with a limit stop there.' },
   alerts: { path: '/jobs/alerts', label: 'Alerts', icon: faBell, isMore: true, about: 'New jobs with 4 or 5 stars go out by email.' },

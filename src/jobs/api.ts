@@ -30,7 +30,7 @@ async function readSearch() {
 export async function loadSearch(): Promise<Search & { boards: Board[]; alerts: Alerts | null; rater: Rater | null; services: Service[]; times: Times[] }> {
   const [search, boards, alerts, rater, services, times, next] = await Promise.all([
     readSearch(),
-    supabase.from('job_boards').select('id, system, slug, region, name, field, is_on, is_new, read_at, last_error').order('name'),
+    supabase.from('job_boards').select('id, system, slug, region, name, field, is_on, is_new, is_auto, read_at, last_error').order('name'),
     supabase.from('job_alerts').select('script_url, send_to, test_asked_at, sent_at, error, reads_linkedin, linkedin_read_at, linkedin_error, linkedin_unread').maybeSingle(),
     supabase.from('job_rater').select('fire_url, started_at, error').maybeSingle(),
     supabase.from('job_services').select('via, has_key, is_on, monthly_limit, used_on, used_month, read_at, error, pending, busy_until').order('via'),

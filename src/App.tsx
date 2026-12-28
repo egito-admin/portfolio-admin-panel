@@ -40,6 +40,7 @@ import { JobReportPage } from './ui/JobReportPage.tsx';
 import { JobsPage, jobsView } from './ui/JobsPage.tsx';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
+import { PageGuard } from './ui/PageGuard.tsx';
 import { TopBar } from './ui/TopBar.tsx';
 import { PeoplePage } from './ui/PeoplePage.tsx';
 import { ProposalPage } from './ui/ProposalCard.tsx';
@@ -224,7 +225,11 @@ function Shell() {
     return (
       <div className={shell} style={sidebarWidth}>
         {sidebar}
-        <main className="editor-main-area">{page}</main>
+        <main className="editor-main-area">
+          <PageGuard at={hash} around={(message) => <TopBar hash={hash}>{message}</TopBar>}>
+            {page}
+          </PageGuard>
+        </main>
         {drawer}
       </div>
     );
@@ -234,7 +239,9 @@ function Shell() {
       {sidebar}
       <TopBar hash={hash}>
         {notices}
-        <main>{page}</main>
+        <main>
+          <PageGuard at={hash}>{page}</PageGuard>
+        </main>
         {drawer}
       </TopBar>
     </div>

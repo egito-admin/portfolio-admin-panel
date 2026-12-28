@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { AuthProvider } from './auth.tsx';
 import { ConnectPage } from './ui/ConnectPage.tsx';
+import { PageGuard } from './ui/PageGuard.tsx';
 import './styles.css';
 import './comments.css';
 import './cursors.css';
@@ -13,8 +14,10 @@ const authorizationId = new URLSearchParams(window.location.search).get('authori
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AuthProvider>
-      {authorizationId ? <ConnectPage authorizationId={authorizationId} /> : <App />}
-    </AuthProvider>
+    <PageGuard>
+      <AuthProvider>
+        {authorizationId ? <ConnectPage authorizationId={authorizationId} /> : <App />}
+      </AuthProvider>
+    </PageGuard>
   </StrictMode>,
 );

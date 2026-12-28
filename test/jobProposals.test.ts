@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cardsOf, changesOf, draftsGone, isStale, withProposals, type JobProposal } from '../src/jobs/proposals.ts';
+import { cardsOf, changesOf, draftsGone, isStale, withProposals, type Drafts, type JobProposal } from '../src/jobs/proposals.ts';
 import type { Job } from '../src/jobs/stats.ts';
 
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, board: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], ...more });
 const base = { why: '', revision: 1, author: 'me', updatedAt: '2026-12-20T10:00:00Z' };
-const status = (of: Job, data: { status: string; note?: string; sent_on?: string }, seen = of.status) => ({ ...base, id: `s${of.id}`, what: 'status', data, seen, job: { ...of, fit: null }, drafts: { documents: [], answers: [] } }) as JobProposal;
+const status = (of: Job, data: { status: string; note?: string; sent_on?: string }, seen = of.status) => ({ ...base, id: `s${of.id}`, what: 'status', data, seen, job: { ...of, fit: null } }) as JobProposal;
 const fit = (of: Job, data: { fit: number; reach?: string; blockers?: Job['blockers']; category?: string }) => ({ ...base, id: `f${of.id}`, what: 'fit', data, job: { ...of, fit: 2 } }) as JobProposal;
 const add: JobProposal = { ...base, id: 'a', what: 'add', data: { title: 'Game Designer', company: 'Driftwood', url: 'https://driftwood.test/1', pay: '$10' } };
 
@@ -54,18 +54,12 @@ describe('the jobs with what Claude proposed', () => {
 });
 
 describe("what discarding a job's drafts throws away", () => {
-  const documents = [{ id: 'c', slot: 'cv' }, { id: 'l', slot: 'letter' }];
-  const drafted = (of: Job, seen = 'new', answers = 3) => ({ ...status(of, { status: 'ready' }, seen), drafts: { documents, answers: Array(answers).fill({}) } }) as JobProposal;
+  const documents: Drafts['documents'] = [{ id: 'c', slot: 'cv' }, { id: 'l', slot: 'letter' }];
+  const drafts = (answers = 3): Drafts => ({ documents, answers: Array(answers).fill({}) });
 
   it('is everything, except what someone unticked', () => {
-    expect(draftsGone(drafted(job('1')), new Set())).toEqual({ gone: ['the CV', 'the cover letter', 'its 3 answers'], stays: [] });
-    expect(draftsGone(drafted(job('1'), 'new', 1), new Set(['c']))).toEqual({ gone: ['the cover letter', 'its answer'], stays: ['the CV'] });
-    expect(draftsGone(drafted(job('1'), 'new', 0), new Set(['c', 'l']))).toEqual({ gone: [], stays: ['the CV', 'the cover letter'] });
-  });
-
-  it('is nothing for another card, or once someone moved the job', () => {
-    expect(draftsGone(add, new Set())).toBeNull();
-    expect(draftsGone(status(job('1'), { status: 'skipped', note: 'No' }), new Set())).toBeNull();
-    expect(draftsGone(drafted(job('1', { status: 'needs' })), new Set())).toBeNull();
+    expect(draftsGone(drafts(), new Set())).toEqual({ gone: ['the CV', 'the cover letter', 'its 3 answers'], stays: [] });
+    expect(draftsGone(drafts(1), new Set(['c']))).toEqual({ gone: ['the cover letter', 'its answer'], stays: ['the CV'] });
+    expect(draftsGone(drafts(0), new Set(['c', 'l']))).toEqual({ gone: [], stays: ['the CV', 'the cover letter'] });
   });
 });

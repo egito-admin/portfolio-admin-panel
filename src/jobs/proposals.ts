@@ -10,7 +10,7 @@ import { STAGES } from './stages.ts';
 import { LEVELS, REACH, worstFirst, type Job, type Obstacle } from './stats.ts';
 
 /** The job as it is now. */
-type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system' | 'board' | 'follow_up' | 'people'>;
+export type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system' | 'board' | 'follow_up' | 'people'>;
 type Added = Pick<Job, 'title' | 'company' | 'url'> & Partial<Pick<Job, 'location' | 'pay'> & { description: string; posted_at: string; source: string; type: string }>;
 interface Moved {
   status: string;
@@ -45,7 +45,7 @@ export type JobProposal = {
   revision: number;
   author: string;
   updatedAt: string;
-} & ({ what: 'add'; data: Added } | { what: 'status'; data: Moved; job: Now; /** Its status when this was proposed. */ seen: string; drafts: Drafts } | { what: 'fit'; data: Fit; job: Now } | { what: 'message'; data: Message; job: Now });
+} & ({ what: 'add'; data: Added } | { what: 'status'; data: Moved; job: Now; /** Its status when this was proposed. */ seen: string } | { what: 'fit'; data: Fit; job: Now } | { what: 'message'; data: Message; job: Now });
 
 /** How well one job fits. */
 export type Rating = Extract<JobProposal, { what: 'fit' }>;
@@ -74,7 +74,7 @@ interface Row {
   author: string;
   updated_at: string;
 }
-const asProposal = ({ job_id, updated_at, ...row }: Row, jobs?: Map<string, Now>, drafts?: Map<string, Drafts>) => ({ ...row, updatedAt: updated_at, ...(job_id && { job: jobs?.get(job_id), drafts: drafts?.get(job_id) }) }) as JobProposal;
+const asProposal = ({ job_id, updated_at, ...row }: Row, jobs?: Map<string, Now>) => ({ ...row, updatedAt: updated_at, ...(job_id && { job: jobs?.get(job_id) }) }) as JobProposal;
 
 /** What's drafted for each of these jobs. */
 export async function loadDrafts(ids: string[]): Promise<Map<string, Drafts>> {
@@ -93,14 +93,17 @@ export async function loadDrafts(ids: string[]): Promise<Map<string, Drafts>> {
   );
 }
 
+/** These jobs as they are now, by id. */
+export const loadJobs = async (ids: string[]) =>
+  new Map((await read<Now[]>('Reading the jobs', supabase.from('job_facts').select('id, title, company, url, location, status, reach, blockers, fit, finds, system, board, follow_up, people').in('id', ids))).map((job) => [job.id, job]));
+
 export async function loadJobProposals(): Promise<JobProposal[]> {
   const rows = await read<Row[]>('Reading what Claude proposed for the jobs', supabase.from('job_proposals').select('id, what, job_id, data, why, seen, revision, author, updated_at').is('decided_at', null).order('updated_at'));
   const ids = [...new Set(rows.flatMap(({ job_id }) => job_id ?? []))];
   if (!ids.length) return rows.map((row) => asProposal(row));
-  const [jobs, drafts] = await Promise.all([read<Now[]>('Reading the jobs', supabase.from('job_facts').select('id, title, company, url, location, status, reach, blockers, fit, finds, system, board, follow_up, people').in('id', ids)), loadDrafts(ids)]);
   // A job deleted between the two reads takes its proposals along.
-  const known = new Map(jobs.map((job) => [job.id, job]));
-  return rows.filter(({ job_id }) => job_id === null || known.has(job_id)).map((row) => asProposal(row, known, drafts));
+  const known = await loadJobs(ids);
+  return rows.filter(({ job_id }) => job_id === null || known.has(job_id)).map((row) => asProposal(row, known));
 }
 
 /** Makes it so. The database refuses one that Claude changed since, or whose job someone moved. */
@@ -114,10 +117,8 @@ export async function declineJob({ id, revision }: JobProposal, keep: string[] =
 
 const SLOT = { cv: 'CV', letter: 'cover letter', text: 'letter as text' };
 export const slotName = (slot: keyof typeof SLOT) => SLOT[slot].replace(/^./, (first) => first.toUpperCase());
-/** What discarding a card throws away and what it leaves in the library, in words. Null when it has no drafts of its own to throw away. */
-export function draftsGone(proposal: JobProposal, kept: ReadonlySet<string>): { gone: string[]; stays: string[] } | null {
-  if (proposal.what !== 'status' || proposal.data.status !== 'ready' || isStale(proposal)) return null;
-  const { documents, answers } = proposal.drafts;
+/** What discarding a job's drafts throws away and what it leaves in the library, in words. */
+export function draftsGone({ documents, answers }: Drafts, kept: ReadonlySet<string>): { gone: string[]; stays: string[] } {
   const names = (isKept: boolean) => documents.filter(({ id }) => kept.has(id) === isKept).map(({ slot }) => `the ${SLOT[slot]}`);
   return { gone: [...names(false), ...(answers.length ? [answers.length === 1 ? 'its answer' : `its ${answers.length} answers`] : [])], stays: names(true) };
 }

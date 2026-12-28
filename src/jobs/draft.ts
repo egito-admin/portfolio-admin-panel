@@ -72,11 +72,3 @@ export async function loadAsks(): Promise<Map<string, Row>> {
   if (error) throw new ApiError(`Reading what Claude was asked to draft: ${error.message}`);
   return new Map((data as ({ job_id: string } & Record<string, unknown>)[]).map((row) => [row.job_id, asRequest(row)]));
 }
-
-/** The last request of one job, with what Claude did and said for it. Null when it's over. */
-export async function loadAsk(job: string): Promise<ClaudeRequest | null> {
-  const { data, error } = await supabase.rpc('claude_current', { job });
-  if (error) throw new ApiError(`Reading what Claude said: ${error.message}`);
-  const [last] = (data as Record<string, unknown>[]).map(asRequest);
-  return last && !last.stoppedAt && !isClosed(last) ? last : null;
-}

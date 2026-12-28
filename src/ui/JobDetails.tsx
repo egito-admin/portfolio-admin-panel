@@ -2,14 +2,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ago, madeOn } from '../content/time.ts';
 import { loadPost } from '../jobs/api.ts';
+import { lastAsk } from '../jobs/application.ts';
 import { editedLater } from '../jobs/filters.ts';
 import { timesAt } from '../jobs/places.ts';
 import type { ShownJob } from '../jobs/proposals.ts';
 import { PLACES, REACH, sourceName } from '../jobs/stats.ts';
 import { useApplication } from '../jobs/useApplication.ts';
-import { isAnswered, standingOf } from '../content/claude.ts';
-import { Answer } from './ClaudeAnswer.tsx';
+import { useNow } from './ClaudeBar.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { JobAsk } from './JobAsk.tsx';
 import { JobDrafts, useWriting } from './JobDrafts.tsx';
 import { Modal } from './Modal.tsx';
 import { Obstacles } from './Obstacles.tsx';
@@ -32,7 +33,9 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
   const [dialog, confirm] = useConfirm();
   // One that Claude wants to add isn't saved yet.
   const isSaved = job.waiting !== 'add';
-  const { drafts, readDrafts, ask, error: draftsError } = useApplication(job.id, isSaved);
+  const { work, read, error: draftsError } = useApplication(job.id, isSaved);
+  const now = useNow();
+  const ask = work && lastAsk(work.requests, null);
   useEffect(() => {
     if (!isSaved) return;
     let isHere = true;
@@ -44,7 +47,6 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
       isHere = false;
     };
   }, [job.id, isSaved]);
-  const standing = ask && standingOf(ask, Date.now());
   const close = async () => {
     const isLosing = writing[0].size > 0;
     if (!isLosing || (await confirm({ title: 'Close without what you wrote?', body: <p>You wrote an answer that isn't saved. Save it first to keep it.</p>, action: 'Close without it' }))) onClose();
@@ -95,7 +97,7 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
             {job.status === 'ready' && job.waiting === 'status' ? 'Claude says its drafts are ready.' : { add: 'Claude wants to add this job.', status: 'Claude wants to move it here.', fit: 'Claude looked at how well it fits.', message: 'Claude wrote a message for it.' }[job.waiting]} It's not final until you approve it in Changes.
           </p>
         )}
-        {ask && standing && (standing === 'quiet' || (standing !== 'working' && isAnswered(ask))) && <Answer request={ask} standing={standing} isNamed={false} />}
+        {ask && <JobAsk request={ask} now={now} onDone={read} />}
         <dl>
           {facts.map(
             ([label, value]) =>
@@ -108,10 +110,10 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
           )}
         </dl>
         {draftsError && <p className="error">{draftsError}</p>}
-        {drafts && drafts.documents.length + drafts.answers.length > 0 && (
+        {work && work.drafts.documents.length + work.drafts.answers.length > 0 && (
           <>
             <h3>The application</h3>
-            <JobDrafts job={job} drafts={drafts} writing={writing} onSaved={readDrafts} />
+            <JobDrafts job={job} work={work} writing={writing} onChanged={read} />
           </>
         )}
         {isSaved && (

@@ -15,14 +15,20 @@ import type { Peer } from './Peers.tsx';
 /** Redrawn this often, for a Claude that went silent. */
 const LOOK = 20_000;
 
-/** The requests with where each stands, looked at again as Claude works and in case it went silent. */
-function useStandings() {
-  const requests = useRequests();
+/** The time, now and then, to tell when Claude went silent. */
+export function useNow(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), LOOK);
     return () => clearInterval(timer);
   }, []);
+  return now;
+}
+
+/** The requests with where each stands, looked at again as Claude works and in case it went silent. */
+function useStandings() {
+  const requests = useRequests();
+  const now = useNow();
   // A save heard since the last look is newer than `now`.
   const at = Math.max(now, ...requests.map(({ heardAt }) => (heardAt ? Date.parse(heardAt) : 0)));
   return { requests, at };

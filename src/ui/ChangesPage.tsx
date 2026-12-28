@@ -28,6 +28,7 @@ import { columnOf, sendBackOf, type Column } from '../content/review.ts';
 import { emptyRolePages, pageMissingSections, readTags, tagProblems } from '../content/tags.ts';
 import { ago } from '../content/time.ts';
 import { companiesOf, type FoundWord } from '../content/avoid.ts';
+import { isReady } from '../jobs/application.ts';
 import { cardsOf } from '../jobs/proposals.ts';
 import { useNews } from '../news.ts';
 import { useMoves } from '../useMoves.ts';
@@ -39,6 +40,7 @@ import { useHeld } from '../claude.ts';
 import { HeldCard } from './ClaudeHolds.tsx';
 import { Person } from './Person.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { ApplicationCard } from './ApplicationCard.tsx';
 import { JobProposalCard } from './JobProposals.tsx';
 import { JobRatingsCard } from './JobRatings.tsx';
 import { useCoverUrl } from './useCoverUrl.ts';
@@ -210,7 +212,7 @@ export function ChangesPage() {
       {confirmDialog}
       <div className="page-head">
         <h1>Changes</h1>
-        <p>One card per game, CV, letter, setting or context file, and per change to a job. Anyone allowed can still edit a card until it's published.</p>
+        <p>One card per game, CV, letter, setting or context file, and per application or change to a job. Anyone allowed can still edit a card until it's published.</p>
         <WordsButton onSaved={wordCheck.again} />
         <HistoryLink />
       </div>
@@ -224,8 +226,9 @@ export function ChangesPage() {
           const claudes = claudesIn(column.id);
           const heldRequests = column.id === 'editing' ? waitingForYes : [];
           // They have only one step: approving one makes it so.
-          const jobs = cardsOf(column.id === 'review' ? ws.jobProposals : []);
-          const count = cards.length + claudes.length + heldRequests.length + jobs.count + (column.id === 'live' ? onDraft.length : 0);
+          const jobs = cardsOf(column.id === 'review' ? ws.jobProposals.filter((proposal) => !isReady(proposal)) : []);
+          const applications = column.id === 'review' ? ws.applications : [];
+          const count = applications.length + cards.length + claudes.length + heldRequests.length + jobs.count + (column.id === 'live' ? onDraft.length : 0);
           const claudeCards = (asking: boolean) => claudes.filter((card) => isAsking(card.news) === asking).map((card) => <ClaudeCard key={card.id} news={card.news} onRead={setReading} />);
           return (
             <details key={column.id} className={`board-column ${column.id}`} open={!narrow || count > 0}>
@@ -243,6 +246,7 @@ export function ChangesPage() {
               {column.id !== 'live' && cards.map((group) => (
                 <Card key={group.id} group={group} who={who} busy={busy} roles={roles} canPick={mayPublish(group.id)} held={held} setHeld={setHeld} forced={forced.get(group.id)} step={step} discard={discard} uploadSizes={uploadSizes} words={wordsIn(group)} news={news.get(group.id)} onRead={setReading} />
               ))}
+              {applications.map((application) => <ApplicationCard key={application.job.id} application={application} />)}
               {jobs.ratings.length > 0 && <JobRatingsCard ratings={jobs.ratings} />}
               {jobs.others.map((proposal) => <JobProposalCard key={proposal.id} proposal={proposal} />)}
               {claudeCards(false)}

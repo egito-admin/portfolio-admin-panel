@@ -715,6 +715,32 @@ main { padding: 1.25rem; }
 .job-text .job-answer { padding: 0.6rem 0; border-top: 1px solid var(--line); }
 .job-text .job-answer:first-of-type { margin-top: 0.4rem; }
 .job-answer label { display: grid; gap: 0.3rem; width: 100%; }
+.job-answer > :is(.job-field, .job-steps, .claude-answer, .claude-reply) { width: 100%; }
+.job-field { display: grid; gap: 0.35rem; }
+.job-item { display: grid; gap: 0.35rem; }
+.job-steps { display: grid; gap: 0.35rem; }
+.job-steps summary { cursor: pointer; }
+.job-step { display: flex; gap: 0.5rem; align-items: start; justify-content: space-between; padding: 0.35rem 0.5rem; border-radius: 6px; background: rgb(255 255 255 / 0.04); }
+.job-step > :first-child { flex: 1; min-width: 0; }
+.job-step .diff { font: inherit; }
+/* These are words and not code, so the lines have no numbers. */
+.job-step .diff-line { grid-template-columns: 1.3em minmax(0, 1fr); }
+.job-step .diff-line code { font: inherit; }
+.job-step .diff-number { display: none; }
+.job-step-open { color: var(--accent); font-size: 0.9em; }
+.job-folded { padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.job-folded:first-child { border-top: 0; }
+.job-folded > summary { cursor: pointer; overflow-wrap: anywhere; }
+.job-folded .badge { white-space: nowrap; }
+.job-folded > .job-answer { padding: 0.4rem 0 0.2rem; border-top: 0; }
+.job-text .job-folded p { max-height: none; }
+.claude-talk { display: grid; gap: 0.5rem; max-height: 14rem; margin: 0.6rem 0 0; padding: 0 0 0.6rem; overflow: auto; border-bottom: 1px solid rgb(255 255 255 / 0.1); list-style: none; }
+.claude-talk .claude-words { max-height: none; margin: 0.1rem 0 0; }
+.claude-talk li.claude { padding-left: 0.6rem; border-left: 2px solid #cf7a55; }
+.claude-talk small { color: #cfa796; }
+/* All of what Claude says is on the card, in the one column there's room for. */
+.application-card .claude-answer { max-height: none; margin-top: 0.5rem; }
+.application-card .claude-answer-body { grid-template-columns: minmax(0, 1fr); }
 .job-answer textarea { width: 100%; font-size: 1em; }
 .job-answer .row { align-items: center; }
 .job-text p { max-height: 14rem; margin: 0.2rem 0 0.5rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

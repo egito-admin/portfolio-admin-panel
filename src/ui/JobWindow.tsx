@@ -6,8 +6,8 @@ import { useCallback, useEffect, useState, type FormEvent, type MouseEvent, type
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { useAuth } from '../auth.tsx';
-import { isAnswered, standingOf } from '../content/claude.ts';
 import { loadPost } from '../jobs/api.ts';
+import { lastAsk } from '../jobs/application.ts';
 import { clocksOf } from '../jobs/places.ts';
 import type { ShownJob } from '../jobs/proposals.ts';
 import { groupOf, STAGES } from '../jobs/stages.ts';
@@ -18,9 +18,10 @@ import { useApplication } from '../jobs/useApplication.ts';
 import { useNews } from '../news.ts';
 import { usePeople } from '../people.ts';
 import { useWho } from '../useWho.ts';
-import { Answer } from './ClaudeAnswer.tsx';
+import { useNow } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { JobAsk } from './JobAsk.tsx';
 import { Contacts } from './JobContacts.tsx';
 import { JobDrafts, useWriting } from './JobDrafts.tsx';
 import type { Act } from './JobTracker.tsx';
@@ -62,8 +63,10 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
   /** What's being written here and isn't saved, by where. */
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
   const hold = useCallback((what: string, isUnsaved: boolean) => setUnsaved((now) => (now.has(what) === isUnsaved ? now : new Set(isUnsaved ? [...now, what] : [...now].filter((one) => one !== what)))), []);
-  const { drafts, readDrafts, ask, error: draftsError } = useApplication(job.id);
-  const standing = ask && standingOf(ask, Date.now());
+  const { work, read, error: draftsError } = useApplication(job.id);
+  const now = useNow();
+  const ask = work && lastAsk(work.requests, null);
+  const drafts = work?.drafts;
   const isOver = groupOf(job) === 'ended';
   const isWaiting = isUndecided(job);
   const leave = async (go: () => void) => {
@@ -96,7 +99,7 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
         </div>
         {error && <p className="error">{error}</p>}
         {isWaiting && <p className="warning">{job.status === 'ready' ? 'Claude says its drafts are ready.' : 'Claude wants to move it here.'} It's not final until you approve it in Changes.</p>}
-        {ask && standing && !job.is_applied && (standing === 'quiet' || (standing !== 'working' && isAnswered(ask))) && <Answer request={ask} standing={standing} isNamed={false} />}
+        {ask && !job.is_applied && <JobAsk request={ask} now={now} onDone={read} />}
         <div className="job-columns">
           <div>
             {!isOver && !isWaiting && (
@@ -120,10 +123,10 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
             <section>
               <h3>{job.is_applied ? 'What was sent' : 'The application'}</h3>
               {draftsError && <p className="error">{draftsError}</p>}
-              {!drafts ? (
+              {!work || !drafts ? (
                 !draftsError && <p className="hint">Loading…</p>
               ) : drafts.documents.length + drafts.answers.length > 0 ? (
-                <JobDrafts job={job} drafts={drafts} writing={writing} onSaved={readDrafts} isSent={job.is_applied} />
+                <JobDrafts job={job} work={work} writing={writing} onChanged={read} isSent={job.is_applied} />
               ) : (
                 <p className="hint">{job.is_applied ? 'It was sent without documents from the panel.' : 'Nothing is drafted for it yet.'}</p>
               )}

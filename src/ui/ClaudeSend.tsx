@@ -52,7 +52,8 @@ async function sendToChat(url: string, app: ClaudeApp, text: string, save: () =>
 }
 
 interface SendProps {
-  id: string;
+  /** The request's, or what makes one as it's sent and gives its id. */
+  id: string | (() => Promise<string>);
   /** What has to be saved before, if anything. */
   save?: () => Promise<unknown>;
   disabled?: boolean;
@@ -75,7 +76,7 @@ export function SendButtons({ id, save, disabled, isReply, chat, copied, onCopie
     setError(null);
     try {
       if (by === 'same') await sendToChat(chat!.url!, app, chat!.text, async () => save?.());
-      else await sendToClaude(by, app, async () => (await save?.(), requestText(id)));
+      else await sendToClaude(by, app, async () => (await save?.(), requestText(typeof id === 'string' ? id : await id())));
       onCopied(by !== 'open');
     } catch (failure) {
       setError((failure as Error).message);
@@ -98,7 +99,7 @@ export function SendButtons({ id, save, disabled, isReply, chat, copied, onCopie
           {chat ? 'New chat' : isReply ? `Reply and ${APP_LABEL[app].toLowerCase()}` : APP_LABEL[app]}
         </button>
       </div>
-      {chat && <ChatLink id={id} url={chat.url} />}
+      {chat && typeof id === 'string' && <ChatLink id={id} url={chat.url} />}
       {copied && !isReply && <p className="hint">Now paste it in Claude and send it.</p>}
       {error && <p className="error">{error}</p>}
     </>

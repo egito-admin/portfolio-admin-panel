@@ -84,7 +84,7 @@ function Line({ action, request, busy, revert }: { action: Action; request: Clau
         <Details action={action} />
         <small title={new Date(action.madeAt).toLocaleString()}>
           {ago(action.madeAt)}
-          {state ? `. ${state}` : request.jobId ? '. Waiting with its job' : <>. <a href={`#${cardPath({ id: cardOf(subjectOf(action)) })}`}>Waiting in its card</a></>}
+          {state ? `. ${state}` : request.jobId ? <>. <a href="#/changes">Waiting in its job's card</a></> : <>. <a href={`#${cardPath({ id: cardOf(subjectOf(action)) })}`}>Waiting in its card</a></>}
         </small>
       </span>
       <span className="claude-line-end">

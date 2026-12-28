@@ -36,6 +36,8 @@ export interface ClaudeRequest {
   game: string | null;
   /** The job it's about, whose CV, letter and answers wait with it and not on the Changes page. */
   jobId: string | null;
+  /** The one answer to the job's form that it's about, which is all it can save. */
+  answerId: string | null;
   /** The CV's or the layout's. */
   name: string | null;
   instructions: string;

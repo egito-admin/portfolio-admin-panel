@@ -69,7 +69,7 @@ export function CloseAnswer({ request, standing, isOnBoard = false, onError }: {
   );
 }
 
-export function Answer({ request, standing, isAll = false, isNamed }: { request: ClaudeRequest; standing: Standing; /** With all that was done, and not only for what's open. */ isAll?: boolean; /** Whether to say what it was asked about. */ isNamed: boolean }) {
+export function Answer({ request, standing, isAll = false, isNamed, hasTalk = false }: { request: ClaudeRequest; standing: Standing; /** With all that was said before in sight. */ hasTalk?: boolean; /** With all that was done, and not only for what's open. */ isAll?: boolean; /** Whether to say what it was asked about. */ isNamed: boolean }) {
   const { role } = useAuth();
   const { me, nameOf } = useWho();
   const { textOf } = useWorkspace();
@@ -125,6 +125,7 @@ export function Answer({ request, standing, isAll = false, isNamed }: { request:
           <CloseAnswer request={request} standing={standing} isOnBoard={isAll} onError={setError} />
         </span>
       </header>
+      {hasTalk && <Talk request={request} asker={isMine ? 'You' : nameOf(request.askedBy)} />}
       <div className="claude-answer-body">
         <div>
           <p className="claude-words">{outcome ? request.summary : more}</p>
@@ -133,10 +134,12 @@ export function Answer({ request, standing, isAll = false, isNamed }: { request:
               <strong>Left to do, as Claude wrote it at its last save:</strong> {request.leftToDo}
             </p>
           )}
-          <details>
-            <summary>What {isMine ? 'you' : nameOf(request.askedBy)} asked for</summary>
-            <p className="claude-words">{request.instructions}</p>
-          </details>
+          {!hasTalk && (
+            <details>
+              <summary>What {isMine ? 'you' : nameOf(request.askedBy)} asked for</summary>
+              <p className="claude-words">{request.instructions}</p>
+            </details>
+          )}
         </div>
         <div className="claude-reply">
           {outcome && request.repliedAt && (
@@ -166,6 +169,25 @@ export function Answer({ request, standing, isAll = false, isNamed }: { request:
       {isAll && <ActionList request={request} />}
       {error && <p className="error">{error}</p>}
     </section>
+  );
+}
+
+/** What was said before Claude's last answer, from the first request on. */
+function Talk({ request, asker }: { request: ClaudeRequest; asker: string }) {
+  const talk = useTalk(request) ?? [];
+  const last = talk.findLastIndex(({ outcome }) => outcome !== null);
+  const said = [{ outcome: null, body: request.instructions, at: request.askedAt }, ...talk.slice(0, Math.max(last, 0))];
+  return (
+    <ol className="claude-talk" aria-label="The conversation so far" tabIndex={0}>
+      {said.map(({ outcome, body, at }, index) => (
+        <li key={index} className={outcome ? 'claude' : undefined}>
+          <small title={new Date(at).toLocaleString()}>
+            {outcome ? 'Claude' : asker}, {ago(at)}
+          </small>
+          <p className="claude-words">{body}</p>
+        </li>
+      ))}
+    </ol>
   );
 }
 

@@ -1,14 +1,24 @@
 /**
  * What's drafted for a job: the way to its form, its documents, and the answers to it. The questions that Claude
  * couldn't answer come first, ready to be written. Its window has what filling in the form takes: a button that
- * copies each answer, the PDFs, and what every form asks for. Its card in Changes is only to review it.
+ * copies each answer, the PDFs, and what every form asks for. Its card in Changes is only to review it. Both show
+ * what Claude changed in each document and answer, with a way back, and ask it for a change to one answer.
  */
 import { useState } from 'react';
+import { useAuth } from '../auth.tsx';
+import { standingOf } from '../content/claude.ts';
+import { atLeast } from '../content/paths.ts';
 import { needsYou, saveAnswer, type Answer } from '../jobs/answers.ts';
-import { slotName, type Drafts } from '../jobs/proposals.ts';
+import { isAtWork, isSaid, lastAsk, stepsOn, type Step, type Work } from '../jobs/application.ts';
+import { slotName } from '../jobs/proposals.ts';
 import { applyAt, type Posted } from '../jobs/search.ts';
+import { useRevert } from '../useRevert.tsx';
+import { useNow } from './ClaudeBar.tsx';
+import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import { FormDetails } from './FormDetails.tsx';
+import { Adjust, JobAsk } from './JobAsk.tsx';
+import { JobSteps } from './JobSteps.tsx';
 import { ReadyDocument } from './ReadyDocument.tsx';
 
 /** What someone is writing, by the answer's id. `seen` is the answer they started from. */
@@ -18,17 +28,25 @@ export const useWriting = () => useState<Writing>(new Map());
 
 interface Props {
   job: Posted;
-  drafts: Drafts;
+  work: Work;
   writing: ReturnType<typeof useWriting>;
-  /** After a save, and after one that was refused. */
-  onSaved: () => Promise<void>;
+  /** Reads it again, after anything that changed or was refused. */
+  onChanged: () => Promise<void>;
   /** It was sent, so nothing in it can change. */
   isSent?: boolean;
+  /** On its card in Changes, where each answer is folded and there's no form to fill in. */
+  isCard?: boolean;
   /** The documents that stay when the card is discarded, on a card that takes the others along. */
   keeping?: { kept: ReadonlySet<string>; onKeep: (id: string, keep: boolean) => void };
 }
 
-export function JobDrafts({ job, drafts: { documents, answers }, writing: [writing, setWriting], onSaved, isSent = false, keeping }: Props) {
+export function JobDrafts({ job, work: { drafts, requests }, writing: [writing, setWriting], onChanged, isSent = false, isCard = false, keeping }: Props) {
+  const { documents, answers } = drafts;
+  const { role } = useAuth();
+  const now = useNow();
+  const reverting = useRevert();
+  /** The answers Claude is being asked about, by id. */
+  const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
   const form = applyAt(job);
   const write = (id: string, now: { text: string; seen: Answer } | null) =>
     setWriting((before) => {
@@ -37,80 +55,149 @@ export function JobDrafts({ job, drafts: { documents, answers }, writing: [writi
       else next.delete(id);
       return next;
     });
+  const setIsAsking = (id: string, isAsking: boolean) =>
+    setAsking((before) => {
+      const next = new Set(before);
+      if (isAsking) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const revert = (step: Step) => void reverting.revert([step.action]).then(onChanged).catch(() => {});
+  const stepsOf = (id: string, name: string, text?: string) => <JobSteps steps={stepsOn(requests, id)} name={name} text={text} isBusy={reverting.busy || isAtWork(requests, now, id)} onRevert={revert} />;
   // One that's being written stays where it is, even if someone else answers it meanwhile.
   const isOpen = (answer: Answer) => !isSent && needsYou(writing.get(answer.id)?.seen ?? answer);
   const [open, rest] = [answers.filter(isOpen), answers.filter((answer) => !isOpen(answer))];
-  const field = (answer: Answer) => (
-    <AnswerField key={answer.id} answer={answer} written={writing.get(answer.id)} onWrite={(text) => write(answer.id, text === null ? null : { text, seen: writing.get(answer.id)?.seen ?? answer })} onSaved={onSaved} />
+  const field = (answer: Answer, isTitled = true) => (
+    <AnswerField answer={answer} isTitled={isTitled} written={writing.get(answer.id)} onWrite={(text) => write(answer.id, text === null ? null : { text, seen: writing.get(answer.id)?.seen ?? answer })} onSaved={onChanged} />
   );
+  /** Asking Claude about one answer, and what it did to it. */
+  const claudes = (answer: Answer) => {
+    const { id } = answer;
+    const ask = lastAsk(requests, id);
+    const isAsked = ask !== null && !isSaid(ask, standingOf(ask, now));
+    return (
+      <>
+        {stepsOf(id, `the answer to ${answer.question}`, answer.answer)}
+        {ask && <JobAsk request={ask} now={now} onDone={onChanged} />}
+        {!isSent && atLeast(role, 'admin') && !isAsked && !writing.has(id) &&
+          (asking.has(id) ? (
+            <Adjust answer={answer} onAsked={() => onChanged().finally(() => setIsAsking(id, false))} onClose={() => setIsAsking(id, false)} />
+          ) : (
+            <button type="button" className="claude-button small" aria-label={`Ask Claude to adjust the answer to ${answer.question}`} disabled={isAtWork(requests, now, id)} onClick={() => setIsAsking(id, true)}>
+              <ClaudeIcon />
+              Ask Claude to adjust
+            </button>
+          ))}
+      </>
+    );
+  };
+  const read = (answer: Answer) => (
+    <>
+      <p>{answer.answer || 'Left blank.'}</p>
+      <div className="row">
+        {answer.answer && !isCard && <CopyButton text={answer.answer} about={`the answer to ${answer.question}`} />}
+        {!isSent && (
+          <button type="button" className="ghost small" aria-label={`Edit the answer to ${answer.question}`} onClick={() => write(answer.id, { text: answer.answer, seen: answer })}>
+            Edit
+          </button>
+        )}
+      </div>
+    </>
+  );
+  const written = (answer: Answer) => {
+    const isWriting = writing.has(answer.id);
+    if (!isCard)
+      return (
+        <div key={answer.id} className="job-answer">
+          {isWriting ? (
+            field(answer)
+          ) : (
+            <>
+              <strong>{answer.question}</strong>
+              {read(answer)}
+            </>
+          )}
+          {claudes(answer)}
+        </div>
+      );
+    const ask = lastAsk(requests, answer.id);
+    const badge = ask ? (isSaid(ask, standingOf(ask, now)) ? 'Claude answered' : 'Asked Claude') : stepsOn(requests, answer.id).length > 0 && 'Changed';
+    return (
+      <details key={answer.id} className="job-folded" open={ask !== null && ask.settledAt === null}>
+        <summary>
+          <strong>{answer.question}</strong> {badge && <span className={`badge ${ask ? 'info' : ''}`}>{badge}</span>}
+        </summary>
+        <div className="job-answer">
+          {isWriting ? field(answer, false) : read(answer)}
+          {claudes(answer)}
+        </div>
+      </details>
+    );
+  };
   const toForm = form && !isSent && (
-    <a className={`button ${keeping ? 'small' : 'primary'}`} href={form.url} target="_blank" rel="noreferrer">
+    <a className={`button ${isCard ? 'small' : 'primary'}`} href={form.url} target="_blank" rel="noreferrer">
       {form.isForm ? 'Open the form ↗' : 'Open the post to apply ↗'}
     </a>
   );
   return (
     <div className="job-drafts">
-      {(toForm || (keeping && documents.length > 0)) && (
-        <div className="row">
-          {keeping &&
-            documents.map(({ id, slot }) => (
-              <span key={id} className="job-document">
-                <input type="checkbox" className="tick" aria-label={`Discard the ${slotName(slot)} too`} title="Ticked: discarding this card throws it away too. Unticked: it stays in the library." checked={!keeping.kept.has(id)} onChange={(event) => keeping.onKeep(id, !event.target.checked)} />
-                <a className="button small" href={`#/cvs/${id}`}>
-                  {slotName(slot)}
-                </a>
-              </span>
-            ))}
-          {toForm}
+      {reverting.dialog}
+      {toForm && <div className="row">{toForm}</div>}
+      {!isSent && !isCard && <FormDetails />}
+      {documents.map((document) => (
+        <div key={document.id} className="job-item">
+          {isCard ? (
+            <span className="job-document">
+              {keeping && <input type="checkbox" className="tick" aria-label={`Discard the ${slotName(document.slot)} too`} title="Ticked: discarding this card throws it away too. Unticked: it stays in the library." checked={!keeping.kept.has(document.id)} onChange={(event) => keeping.onKeep(document.id, !event.target.checked)} />}
+              <a className="button small" href={`#/cvs/${document.id}`}>
+                {slotName(document.slot)}
+              </a>
+            </span>
+          ) : (
+            <ReadyDocument document={document} />
+          )}
+          {stepsOf(document.id, `the ${slotName(document.slot)}`)}
         </div>
-      )}
-      {!isSent && !keeping && <FormDetails />}
-      {!keeping && documents.map((document) => <ReadyDocument key={document.id} document={document} />)}
+      ))}
       {keeping && documents.length > 0 && <p className="hint">Discarding this throws away what's ticked. The rest stays in the library.</p>}
+      {reverting.error && <p className="error">{reverting.error}</p>}
       {open.length > 0 && (
         <section className="job-needs">
           <h4>{open.length === 1 ? '1 question needs you' : `${open.length} questions need you`}</h4>
-          {open.map(field)}
+          {open.map((answer) => (
+            <div key={answer.id} className="job-answer">
+              {field(answer)}
+              {claudes(answer)}
+            </div>
+          ))}
         </section>
       )}
-      {rest.length > 0 && (
-        <details className="job-text" open={!keeping}>
-          <summary>
-            {rest.length} {rest.length === 1 ? 'answer' : 'answers'}
-          </summary>
-          {rest.map((answer) =>
-            writing.has(answer.id) ? (
-              field(answer)
-            ) : (
-              <div key={answer.id} className="job-answer">
-                <strong>{answer.question}</strong>
-                <p>{answer.answer || 'Left blank.'}</p>
-                <div className="row">
-                  {answer.answer && !keeping && <CopyButton text={answer.answer} about={`the answer to ${answer.question}`} />}
-                  {!isSent && (
-                    <button type="button" className="ghost small" aria-label={`Edit the answer to ${answer.question}`} onClick={() => write(answer.id, { text: answer.answer, seen: answer })}>
-                      Edit
-                    </button>
-                  )}
-                </div>
-              </div>
-            ),
-          )}
-        </details>
-      )}
+      {rest.length > 0 &&
+        (isCard ? (
+          <div className="job-text">{rest.map(written)}</div>
+        ) : (
+          <details className="job-text" open>
+            <summary>
+              {rest.length} {rest.length === 1 ? 'answer' : 'answers'}
+            </summary>
+            {rest.map(written)}
+          </details>
+        ))}
     </div>
   );
 }
 
 interface FieldProps {
   answer: Answer;
+  /** Whether to show the question, where nothing above it does. */
+  isTitled: boolean;
   written: { text: string; seen: Answer } | undefined;
   /** Null leaves the answer as it was. */
   onWrite: (text: string | null) => void;
   onSaved: () => Promise<void>;
 }
 
-function AnswerField({ answer, written, onWrite, onSaved }: FieldProps) {
+function AnswerField({ answer, isTitled, written, onWrite, onSaved }: FieldProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { question, needs_input, max_length, is_required } = answer;
@@ -133,11 +220,11 @@ function AnswerField({ answer, written, onWrite, onSaved }: FieldProps) {
     setSaving(false);
   };
   return (
-    <form className="job-answer" onSubmit={(event) => (event.preventDefault(), void save())}>
+    <form className="job-field" onSubmit={(event) => (event.preventDefault(), void save())}>
       <label>
-        <strong>{question}</strong>
+        {isTitled && <strong>{question}</strong>}
         {needs_input && <small className="warning">{needs_input}</small>}
-        <textarea rows={3} maxLength={20_000} value={text} disabled={saving} onChange={(event) => onWrite(event.target.value)} />
+        <textarea rows={3} aria-label={question} maxLength={20_000} value={text} disabled={saving} onChange={(event) => onWrite(event.target.value)} />
       </label>
       {isChanged && (
         <div className="board-callout warn">

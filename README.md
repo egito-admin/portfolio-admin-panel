@@ -229,6 +229,12 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
   once it's approved.
 - **Stars for many jobs** (`src/ui/JobRatings.tsx`) are one card, to approve all at once. "Rate ★ with
   Claude" on the Jobs page (`src/ui/RateJobs.tsx`) asks for them, in the same box as an edit (`src/ui/ClaudeFrame.tsx`).
+- **An application** is one card in review (`src/ui/ApplicationCard.tsx`), with Claude's whole answer, the
+  conversation, and what it changed in the CV, the letter and each answer, before and after, each with its own
+  Revert (`src/ui/JobSteps.tsx`). It's there while something of Claude's waits for a yes, or it asked something. Its
+  window on the Jobs page has the same parts and reads the same data (`src/jobs/application.ts`).
+- **"Ask Claude to adjust"** on an answer (`src/ui/JobAsk.tsx`) makes a request that can only save that one, which
+  the database holds it to (`job_ask_answer` in egito-backend).
 - **A job's drafts** (`src/ui/JobDrafts.tsx`) are on its card and in its window: the CV and the letter, a
   link to the form, and the answers. The questions Claude couldn't answer come first, and what a person
   writes there is saved right away. `applyAt` in `src/jobs/search.ts` knows where each job board has its

@@ -7,7 +7,7 @@ const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const ID = '83bb5852-384d-4c64-92cf-696283d83998';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
-  id: ID, documentId: null, game: 'snake', jobId: null, instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
+  id: ID, documentId: null, game: 'snake', jobId: null, answerId: null, instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
   startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, fromChat: false, chatUrl: null, holds: [], proposed: [], done: [], ...change,
 });
 

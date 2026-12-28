@@ -57,7 +57,7 @@ function StepLine({ step, text, name, isBusy, onRevert }: Omit<Props, 'steps'> &
           {edit && text !== undefined && text !== edit.after && <p className="hint">Someone changed it after Claude, so it says something else now.</p>}
           {isCompared(action) && (
             <a className="button small" href={`#${claudePath(request)}?${textKey(action)}`}>
-              See its pages
+              {action.kind === 'answer' ? 'See it side by side' : 'See its pages'}
             </a>
           )}
         </details>

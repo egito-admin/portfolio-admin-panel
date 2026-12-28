@@ -13,6 +13,7 @@ import { pagePath } from '../content/paths.ts';
 import { presentSource } from '../cv/api.ts';
 import { hasPage, nounOf } from '../cv/library.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
+import { loadAnswer } from '../jobs/answers.ts';
 import { useNews } from '../news.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace, type Source } from '../workspace.tsx';
@@ -26,6 +27,7 @@ import { CvSides, sideNow } from './CvCompare.tsx';
 import { TextDiff } from './DiffView.tsx';
 import { Divider } from './Divider.tsx';
 import { CompareModes, DiffLegend } from './History.tsx';
+import { PlainCompare } from './Markdown.tsx';
 import type { PreviewMode } from './Preview.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { useStored } from './useStored.ts';
@@ -67,6 +69,7 @@ export function ClaudePage({ id, item }: { id: string; item: string | null }) {
   const about = <About request={request} items={items} shown={shown && textKey(shown)} />;
   if (!shown) return <div className="page">{about}</div>;
   if (texts?.item !== textKey(shown)) return <p className="hint compare-loading">Loading…</p>;
+  if (shown.kind === 'answer') return <OfAnswer key={shown.item} edits={texts.edits} action={shown} about={about} />;
   if (shown.kind === 'site') return <OfSetting key={textKey(shown)} edits={texts.edits} action={shown} about={about} />;
   return shown.kind === 'post' ? <OfGame key={shown.item} edits={texts.edits} slug={shown.item} about={about} /> : <OfCv key={shown.item} edits={texts.edits} id={shown.item} about={about} />;
 }
@@ -224,6 +227,44 @@ function OfCv({ edits, id, about }: Props & { id: string }) {
     >
       {about}
     </CvSides>
+  );
+}
+
+/** An answer to a job's form, as it reads. */
+function OfAnswer({ edits, action, about }: Props & { action: Action }) {
+  const { item, name } = action;
+  /** Undefined until it's read, and null once it's deleted. */
+  const [now, setNow] = useState<string | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(() => loadAnswer(item).then((answer) => (setNow(answer?.answer ?? null), setError(null)), (failure: Error) => setError(failure.message)), [item]);
+  useEffect(() => void read(), [read]);
+  useNews('claude', read);
+  useNews('jobs', read);
+  const before = useMemo(() => (typeof now === 'string' ? undoClaude(now, edits).text : undefined), [now, edits]);
+  if (error) return <p className="error">{error}</p>;
+  if (now === null) return <div className="page">{about}<p className="empty">This answer doesn't exist anymore, so there's no text to compare.</p></div>;
+  if (now === undefined || before === undefined) return <p className="hint compare-loading">Loading…</p>;
+  return (
+    <Comparison>
+      <header className="compare-bar">
+        <strong className="compare-title">
+          {name}
+          <small> only what Claude changed</small>
+        </strong>
+        <span className="compare-spacer" />
+        <ChangeListButton />
+        <a className="button small" href={`#${itemPath(action)}`}>
+          Open the jobs
+        </a>
+      </header>
+      {about}
+      <div className="compare-body">
+        <ChangeList />
+        <div className="compare-main">
+          <PlainCompare before={before} after={now} labels={LABELS} />
+        </div>
+      </div>
+    </Comparison>
   );
 }
 

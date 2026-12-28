@@ -203,11 +203,11 @@ describe('what it did', () => {
     expect(countDone({ done: [], proposed: [{ id: 'p', path: 'a.md', status: 'pending', what: 'edit', updatedAt: ago(0) }] })).toBe('1 proposed for the career context');
   });
 
-  test("names a job's answer and reads it in the list, since no page compares it", () => {
+  test("names a job's answer, and compares it like any other text", () => {
     const answer = action({ kind: 'answer', action: 'edit', isText: true, name: 'Why us?' });
     expect(`${kindName(answer)} "${answer.name}"`).toBe('answer to "Why us?"');
     expect(itemPath(answer)).toBe('/jobs');
-    expect([isCompared(answer), isCompared(action({ isText: true })), isCompared(action({ isText: true, isGone: true }))]).toEqual([false, true, false]);
+    expect([isCompared(answer), isCompared(action({ isText: true })), isCompared(action({ isText: true, isGone: true }))]).toEqual([true, true, false]);
   });
 
   test('is named on its card when no text there shows it', () => {

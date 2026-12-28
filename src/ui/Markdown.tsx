@@ -3,7 +3,7 @@
  * other with the words that changed marked. The tabs switch to the plain text, where each page
  * has its own: the one to write in, or the lines that changed.
  */
-import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { isReformatted, renderMarkdown } from '../content/markdown.ts';
 import { useListed, type ListedChange } from './ChangeList.tsx';
 import { Column } from './Compare.tsx';
@@ -40,16 +40,25 @@ export function Markdown({ ref, text, path }: { ref?: Ref<HTMLDivElement>; text:
   return <div ref={ref} className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-interface CompareProps {
-  path: string;
-  /** Null for a file that's new. */
+/** Words as they are, in the paragraphs they have. */
+const Plain = ({ ref, text }: { ref: Ref<HTMLDivElement>; text: string }) => (
+  <div ref={ref} className="markdown plain">
+    {text.split(/\n{2,}/).map((paragraph, index) => (
+      <p key={index}>{paragraph}</p>
+    ))}
+  </div>
+);
+
+interface SidesProps {
+  /** Null for a text that's new. */
   before: string | null;
   /** Null for one that's being deleted. */
   after: string | null;
   labels: [string, string];
 }
 
-export function MarkdownCompare({ path, before, after, labels }: CompareProps) {
+/** Both texts beside each other with the words that changed marked. `note` says what the marks can't, when it's called with whether there are any. */
+function SideBySide({ before, after, labels, missing, note, draw }: SidesProps & { missing: [string, string]; note: (isMarked: boolean) => string | null; draw: (text: string, ref: Ref<HTMLDivElement>) => ReactNode }) {
   const left = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
   const [edits, setEdits] = useState<ListedChange[]>([]);
@@ -59,35 +68,42 @@ export function MarkdownCompare({ path, before, after, labels }: CompareProps) {
     const { changes, clear } = markPages([left.current], [right.current]);
     setEdits(changes);
     return clear;
-  }, [path, before, after]);
+  }, [before, after]);
   useListed(edits.map((edit) => ({ ...edit, go: goTo(edit.go) })));
 
-  const isBoth = before !== null && after !== null;
-  const reformatted = useMemo(() => isBoth && isReformatted(before, after), [isBoth, before, after]);
-  const side = (text: string | null, ref: Ref<HTMLDivElement>, missing: string) =>
+  const said = before !== null && after !== null ? note(edits.length > 0) : null;
+  const side = (text: string | null, ref: Ref<HTMLDivElement>, instead: string) =>
     text === null ? (
-      <p className="compare-empty">{missing}</p>
+      <p className="compare-empty">{instead}</p>
     ) : (
       <div className="preview">
-        <div className="preview-box">
-          <Markdown ref={ref} text={text} path={path} />
-        </div>
+        <div className="preview-box">{draw(text, ref)}</div>
       </div>
     );
   return (
     <>
       <style>{MARK_CSS}</style>
-      {isBoth && (reformatted || edits.length === 0) && (
-        <p className="compare-hint">{edits.length > 0 ? "Some formatting or a link's address changed too." : 'No words changed, only formatting, spacing or where a link goes.'} The plain text shows it.</p>
-      )}
+      {said && <p className="compare-hint">{said}</p>}
       <div className="compare-columns">
         <Column which="gone" label={labels[0]}>
-          {side(before, left, 'This file is new.')}
+          {side(before, left, missing[0])}
         </Column>
         <Column which="new" label={labels[1]}>
-          {side(after, right, 'This deletes the file.')}
+          {side(after, right, missing[1])}
         </Column>
       </div>
     </>
   );
+}
+
+export function MarkdownCompare({ path, before, after, labels }: SidesProps & { path: string }) {
+  const reformatted = useMemo(() => before !== null && after !== null && isReformatted(before, after), [before, after]);
+  const note = (isMarked: boolean) => (isMarked && !reformatted ? null : `${isMarked ? "Some formatting or a link's address changed too." : 'No words changed, only formatting, spacing or where a link goes.'} The plain text shows it.`);
+  return <SideBySide key={path} before={before} after={after} labels={labels} missing={['This file is new.', 'This deletes the file.']} note={note} draw={(text, ref) => <Markdown ref={ref} text={text} path={path} />} />;
+}
+
+/** The same for a text with no formatting, like an answer to a form. */
+export function PlainCompare({ before, after, labels }: { before: string; after: string; labels: [string, string] }) {
+  const note = (isMarked: boolean) => (isMarked ? null : before === after ? 'Both sides are the same.' : 'No words changed, only the spacing.');
+  return <SideBySide before={before} after={after} labels={labels} missing={['', '']} note={note} draw={(text, ref) => <Plain ref={ref} text={text} />} />;
 }

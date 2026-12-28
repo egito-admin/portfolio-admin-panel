@@ -33,23 +33,11 @@ export const Details = ({ action }: { action: Action }) => (
   </>
 );
 
-/** An answer to a job's form, or a message for it, as Claude wrote it. */
-const Written = ({ before, after }: { before: unknown; after: unknown }) => (
-  <>
-    {typeof after === 'string' && <p className="claude-words">{after || '(nothing)'}</p>}
-    {typeof before === 'string' && (
-      <details>
-        <summary>What it said before</summary>
-        <p className="claude-words">{before || '(nothing)'}</p>
-      </details>
-    )}
-  </>
-);
-
 /** What a detail was and is, for the actions that change one. */
 function Changed({ action }: { action: Action }) {
-  if (action.kind === 'answer') return <Written before={action.before?.content} after={action.after?.content} />;
   if (action.isText) return null;
+  // A new answer has nothing to be compared with, so it's read here.
+  if (action.kind === 'answer') return typeof action.after?.content === 'string' ? <p className="claude-words">{action.after.content || '(nothing)'}</p> : null;
   const [before, after] = [detailsOf(action.before), detailsOf(action.after)];
   if (action.action === 'create') {
     const from = (action.after as { copy_of?: string } | null)?.copy_of;

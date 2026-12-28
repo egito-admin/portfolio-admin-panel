@@ -127,20 +127,18 @@ export function Answer({ request, standing, isAll = false, isNamed, hasTalk = fa
       </header>
       {hasTalk && <Talk request={request} asker={isMine ? 'You' : nameOf(request.askedBy)} />}
       <div className="claude-answer-body">
-        <div>
-          <p className="claude-words">{outcome ? request.summary : more}</p>
-          {request.leftToDo && outcome !== 'done' && (
-            <p className="claude-words">
-              <strong>Left to do, as Claude wrote it at its last save:</strong> {request.leftToDo}
-            </p>
-          )}
-          {!hasTalk && (
-            <details>
-              <summary>What {isMine ? 'you' : nameOf(request.askedBy)} asked for</summary>
-              <p className="claude-words">{request.instructions}</p>
-            </details>
-          )}
-        </div>
+        <p className="claude-words">{outcome ? request.summary : more}</p>
+        {request.leftToDo && outcome !== 'done' && (
+          <p className="claude-words">
+            <strong>Left to do, as Claude wrote it at its last save:</strong> {request.leftToDo}
+          </p>
+        )}
+        {!hasTalk && (
+          <details>
+            <summary>What {isMine ? 'you' : nameOf(request.askedBy)} asked for</summary>
+            <p className="claude-words">{request.instructions}</p>
+          </details>
+        )}
         <div className="claude-reply">
           {outcome && request.repliedAt && (
             <>

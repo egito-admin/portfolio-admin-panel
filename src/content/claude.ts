@@ -196,8 +196,8 @@ export const countActions = (count: number) => (count === 0 ? 'Nothing was chang
 export const countDone = ({ done, proposed }: Pick<ClaudeRequest, 'done' | 'proposed'>) => [...(done.length || !proposed.length ? [countActions(done.length)] : []), ...(proposed.length ? [`${proposed.length} proposed for the career context`] : [])].join(', ');
 /** Names in a row, quoted since they can have commas of their own. */
 export const namesInRow = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
-/** Whether its text has a comparison to open. An answer is short, so it's read right in the list. */
-export const isCompared = ({ kind, isText, isGone }: Pick<Action, 'kind' | 'isText' | 'isGone'>) => isText && !isGone && kind !== 'answer';
+/** Whether its text has a comparison to open. */
+export const isCompared = ({ isText, isGone }: Pick<Action, 'isText' | 'isGone'>) => isText && !isGone;
 /** Whether it can still be taken back. */
 export const isRevertible = ({ revertedAt, isGone }: Action) => revertedAt === null && !isGone;
 

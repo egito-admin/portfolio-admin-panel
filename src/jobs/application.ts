@@ -13,6 +13,18 @@ export interface Work {
   drafts: Drafts;
   /** What was asked about it, the newest first. */
   requests: ClaudeRequest[];
+  /** What people changed in it by hand, the newest first. */
+  edits: HandEdit[];
+}
+/** All that one person changed in a row in a document or an answer, by its id. */
+export interface HandEdit {
+  id: number;
+  item: string;
+  /** Null for an old one that can't be matched to a person. */
+  madeBy: string | null;
+  madeAt: string;
+  /** When their Claude looked at how it sounds. */
+  checkedAt: string | null;
 }
 /** One to review on the Changes page. */
 export interface Application extends Work {
@@ -31,8 +43,18 @@ async function rpc<T>(what: string, name: string, args?: Record<string, unknown>
 
 /** What's there of each of these jobs. */
 export async function loadWork(jobs: string[]): Promise<Map<string, Work>> {
-  const [drafts, talks] = await Promise.all([loadDrafts(jobs), rpc<Record<string, Record<string, unknown>[]>>('Reading what Claude said', 'job_talks', { jobs })]);
-  return new Map(jobs.map((job) => [job, { drafts: drafts.get(job)!, requests: (talks[job] ?? []).map(asRequest) }]));
+  const [drafts, talks, edits] = await Promise.all([
+    loadDrafts(jobs),
+    rpc<Record<string, Record<string, unknown>[]>>('Reading what Claude said', 'job_talks', { jobs }),
+    rpc<{ id: number; item: string; made_by: string | null; made_at: string; checked_at: string | null }[]>('Reading who edited it', 'job_edits_by_hand', { jobs }),
+  ]);
+  return new Map(
+    jobs.map((job) => {
+      const its = drafts.get(job)!;
+      const items = new Set([...its.documents, ...its.answers].map(({ id }) => id));
+      return [job, { drafts: its, requests: (talks[job] ?? []).map(asRequest), edits: edits.filter(({ item }) => items.has(item)).map(({ id, item, made_by, made_at, checked_at }) => ({ id, item, madeBy: made_by, madeAt: made_at, checkedAt: checked_at })) }];
+    }),
+  );
 }
 
 /** Everything about the jobs that waits on the Changes page: the applications, and what Claude proposed besides. */
@@ -47,6 +69,16 @@ export async function loadJobNews(): Promise<{ proposals: JobProposal[]; applica
 
 /** Asks Claude to change one answer. The database lets that request save nothing else. */
 export const askAnswer = (answer: string, instructions: string) => rpc<string>('Asking Claude', 'job_ask_answer', { answer, instructions });
+
+/** The text before and after an edit by hand. */
+export async function loadHandEdit(id: number): Promise<{ before: string; after: string }> {
+  const { data, error } = await supabase.from('job_hand_edits').select('before, after').eq('id', id).single();
+  if (error) throw new ApiError(`Reading the edit: ${error.message}`);
+  return data;
+}
+
+/** Whether this person changed one of them by hand and Claude didn't look at how it sounds yet. */
+export const isUnchecked = (edits: HandEdit[], item: string, user: string | undefined) => edits.some((edit) => edit.item === item && edit.madeBy === user && edit.checkedAt === null);
 
 /** The last request about one answer, or about the whole application. Null once it's over. */
 export function lastAsk(requests: ClaudeRequest[], answer: string | null): ClaudeRequest | null {
@@ -64,6 +96,10 @@ export const stepsOn = (requests: ClaudeRequest[], item: string): Step[] =>
   requests
     .flatMap(({ id, done }) => done.filter((action) => action.item === item && action.settledAt === null && isRevertible(action)).map((action) => ({ action, request: id })))
     .sort((a, b) => b.action.id - a.action.id);
+/** What Claude and people did to one of them, together, the newest first. */
+export const changesTo = ({ requests, edits }: Pick<Work, 'requests' | 'edits'>, item: string): (Step | HandEdit)[] =>
+  [...stepsOn(requests, item), ...edits.filter((edit) => edit.item === item)].sort((a, b) => Date.parse(madeAtOf(b)) - Date.parse(madeAtOf(a)));
+const madeAtOf = (change: Step | HandEdit) => ('action' in change ? change.action.madeAt : change.madeAt);
 /** All that waits in it, to keep in one go. */
 export const undecidedIn = ({ requests }: Pick<Work, 'requests'>) => requests.flatMap(({ done }) => done.filter(({ settledAt, revertedAt }) => settledAt === null && revertedAt === null));
 

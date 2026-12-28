@@ -6,6 +6,7 @@ import { atLeast } from '../content/paths.ts';
 import { askAnswer, isSaid } from '../jobs/application.ts';
 import type { Answer as FormAnswer } from '../jobs/answers.ts';
 import { useAuth } from '../auth.tsx';
+import { usePeople } from '../people.ts';
 import { useWho } from '../useWho.ts';
 import { Answer } from './ClaudeAnswer.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
@@ -47,6 +48,27 @@ export function JobAsk({ request, now, onDone }: { request: ClaudeRequest; now: 
         </div>
       )}
       {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
+/**
+ * For someone who changed a text by hand and isn't the Owner, whose voice it has to keep: Claude says where it
+ * moves away from that. `make` saves the request with these words.
+ */
+export function VoiceCheck({ name, make, onAsked }: { name: string; make: (words: string) => Promise<string>; onAsked: () => Promise<void> }) {
+  const owner = usePeople().find(({ role }) => role === 'owner')?.displayName || 'the Owner';
+  const words = `Does what I changed here still sound like ${owner}? Say what doesn't, why, and how ${owner} would put it. Don't change anything.`;
+  return (
+    <section className="claude-answer" aria-label={`Check the voice of ${name}`}>
+      <header>
+        <ClaudeIcon />
+        <strong>Does it still sound like {owner}?</strong>
+      </header>
+      <div className="claude-reply">
+        <p className="hint">You changed this by hand. Claude can tell you where it moves away from how {owner} writes. Nothing changes, and you have the last word.</p>
+        <SendButtons id={() => make(words)} copied={false} onCopied={() => void onAsked()} />
+      </div>
     </section>
   );
 }

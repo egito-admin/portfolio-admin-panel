@@ -235,6 +235,9 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
   window on the Jobs page has the same parts and reads the same data (`src/jobs/application.ts`).
 - **"Ask Claude to adjust"** on an answer (`src/ui/JobAsk.tsx`) makes a request that can only save that one, which
   the database holds it to (`job_ask_answer` in egito-backend).
+- **Edits by hand** to an answer, a CV or a letter show beside Claude's, with who made them, when, and the text
+  before and after. When an Admin made them, "Does it still sound like Roger?" asks their Claude, which only
+  answers and changes nothing (`VoiceCheck` in `src/ui/JobAsk.tsx`).
 - **A job's drafts** (`src/ui/JobDrafts.tsx`) are on its card and in its window: the CV and the letter, a
   link to the form, and the answers. The questions Claude couldn't answer come first, and what a person
   writes there is saved right away. `applyAt` in `src/jobs/search.ts` knows where each job board has its

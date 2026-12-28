@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asRequest } from '../src/claude.ts';
-import { isAtWork, lastAsk, stateOf, stepsOn, undecidedIn } from '../src/jobs/application.ts';
+import { changesTo, isAtWork, isUnchecked, lastAsk, stateOf, stepsOn, undecidedIn } from '../src/jobs/application.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const at = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -25,6 +25,14 @@ describe('an application with Claude', () => {
     ];
     expect(stepsOn(requests, 'why').map(({ action: { id }, request: of }) => [id, of])).toEqual([[5, 'b'], [1, 'a']]);
     expect(undecidedIn({ requests }).map(({ id }) => id)).toEqual([5, 1, 2]);
+  });
+
+  it('has the edits by hand between the ones of Claude, by when they were made', () => {
+    const edit = (id: number, item: string, minutes: number, more = {}) => ({ id, item, madeBy: 'gaby', madeAt: at(minutes), checkedAt: null, ...more });
+    const edits = [edit(3, 'pay', 1), edit(2, 'why', 2, { checkedAt: at(1) }), edit(1, 'why', 8, { madeBy: 'me' })];
+    const requests = [request('a', { done: [action(1, 'why', { made_at: at(9) }), action(2, 'why', { made_at: at(5) })] })];
+    expect(changesTo({ requests, edits }, 'why').map((change) => ('action' in change ? `claude ${change.action.id}` : `hand ${change.id}`))).toEqual(['hand 2', 'claude 2', 'hand 1', 'claude 1']);
+    expect([isUnchecked(edits, 'pay', 'gaby'), isUnchecked(edits, 'why', 'gaby'), isUnchecked(edits, 'why', 'me'), isUnchecked(edits, 'pay', 'me')]).toEqual([true, false, true, false]);
   });
 
   it('is busy where Claude works: on one answer, or on everything', () => {

@@ -6,19 +6,21 @@
  */
 import { useState } from 'react';
 import { useAuth } from '../auth.tsx';
-import { standingOf } from '../content/claude.ts';
+import { ask as askAbout, useRequests } from '../claude.ts';
+import { isClosed, standingOf } from '../content/claude.ts';
 import { atLeast } from '../content/paths.ts';
 import { needsYou, saveAnswer, type Answer } from '../jobs/answers.ts';
-import { isAtWork, isSaid, lastAsk, stepsOn, type Step, type Work } from '../jobs/application.ts';
+import { askAnswer, changesTo, isAtWork, isSaid, isUnchecked, lastAsk, stepsOn, type Step, type Work } from '../jobs/application.ts';
 import { slotName } from '../jobs/proposals.ts';
 import { applyAt, type Posted } from '../jobs/search.ts';
 import { useRevert } from '../useRevert.tsx';
+import { useWho } from '../useWho.ts';
 import { useNow } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import { FormDetails } from './FormDetails.tsx';
 import { GrowingText } from './GrowingText.tsx';
-import { Adjust, JobAsk } from './JobAsk.tsx';
+import { Adjust, JobAsk, VoiceCheck } from './JobAsk.tsx';
 import { JobSteps } from './JobSteps.tsx';
 import { ReadyDocument } from './ReadyDocument.tsx';
 
@@ -41,9 +43,13 @@ interface Props {
   keeping?: { kept: ReadonlySet<string>; onKeep: (id: string, keep: boolean) => void };
 }
 
-export function JobDrafts({ job, work: { drafts, requests }, writing: [writing, setWriting], onChanged, isSent = false, isCard = false, keeping }: Props) {
+export function JobDrafts({ job, work, writing: [writing, setWriting], onChanged, isSent = false, isCard = false, keeping }: Props) {
+  const { drafts, requests, edits } = work;
   const { documents, answers } = drafts;
   const { role } = useAuth();
+  const { me } = useWho();
+  /** A request about a CV or a letter isn't one of the job's. */
+  const onDocuments = useRequests();
   const now = useNow();
   const reverting = useRevert();
   /** The answers Claude is being asked about, by id. */
@@ -64,7 +70,15 @@ export function JobDrafts({ job, work: { drafts, requests }, writing: [writing, 
       return next;
     });
   const revert = (step: Step) => void reverting.revert([step.action]).then(onChanged).catch(() => {});
-  const stepsOf = (id: string, name: string, text?: string) => <JobSteps steps={stepsOn(requests, id)} name={name} text={text} isBusy={reverting.busy || isAtWork(requests, now, id)} onRevert={revert} />;
+  const stepsOf = (id: string, name: string, text?: string) => <JobSteps steps={changesTo(work, id)} name={name} text={text} isBusy={reverting.busy || isAtWork(requests, now, id)} onRevert={revert} />;
+  /** The Owner's own words are the voice, so only an Admin's are checked. */
+  const canCheck = (id: string) => !isSent && role === 'admin' && isUnchecked(edits, id, me);
+  /** Checking how a CV or a letter sounds, and that request while it's on its way. Its answer is over the text and on the Changes page. */
+  const checkOf = (id: string, name: string) => {
+    const request = onDocuments.find((one) => one.documentId === id && !one.stoppedAt && !isClosed(one) && !isSaid(one, standingOf(one, now)));
+    if (request) return <JobAsk request={request} now={now} onDone={onChanged} />;
+    return canCheck(id) && <VoiceCheck name={name} make={(words) => saveCheck(id, words)} onAsked={onChanged} />;
+  };
   // One that's being written stays where it is, even if someone else answers it meanwhile.
   const isOpen = (answer: Answer) => !isSent && needsYou(writing.get(answer.id)?.seen ?? answer);
   const [open, rest] = [answers.filter(isOpen), answers.filter((answer) => !isOpen(answer))];
@@ -80,6 +94,7 @@ export function JobDrafts({ job, work: { drafts, requests }, writing: [writing, 
       <>
         {stepsOf(id, `the answer to ${answer.question}`, answer.answer)}
         {ask && <JobAsk request={ask} now={now} onDone={onChanged} />}
+        {!isAsked && !writing.has(id) && !asking.has(id) && canCheck(id) && !isAtWork(requests, now, id) && <VoiceCheck name={`the answer to ${answer.question}`} make={(words) => askAnswer(id, words)} onAsked={onChanged} />}
         {!isSent && atLeast(role, 'admin') && !isAsked && !writing.has(id) &&
           (asking.has(id) ? (
             <Adjust answer={answer} onAsked={() => onChanged().finally(() => setIsAsking(id, false))} onClose={() => setIsAsking(id, false)} />
@@ -158,6 +173,7 @@ export function JobDrafts({ job, work: { drafts, requests }, writing: [writing, 
             <ReadyDocument document={document} />
           )}
           {stepsOf(document.id, `the ${slotName(document.slot)}`)}
+          {checkOf(document.id, `the ${slotName(document.slot)}`)}
         </div>
       ))}
       {keeping && documents.length > 0 && <p className="hint">Discarding this throws away what's ticked. The rest stays in the library.</p>}
@@ -186,6 +202,13 @@ export function JobDrafts({ job, work: { drafts, requests }, writing: [writing, 
         ))}
     </div>
   );
+}
+
+/** Asks about a CV or a letter, which goes by its document and not by the job. */
+async function saveCheck(documentId: string, words: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await askAbout(id, { documentId }, words, []);
+  return id;
 }
 
 interface FieldProps {

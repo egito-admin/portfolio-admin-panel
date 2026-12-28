@@ -1,15 +1,16 @@
-/** What Claude changed in a document or an answer of an application, each with the text before and after and its own way back. */
+/** What Claude and people changed in a document or an answer of an application, each with who did it and the text before and after. What Claude did has its own way back. */
 import { useState } from 'react';
 import { loadTexts } from '../claude.ts';
 import { claudePath, isCompared, textKey, verbOf, type ClaudeEdit } from '../content/claude.ts';
 import { ago } from '../content/time.ts';
-import type { Step } from '../jobs/application.ts';
+import { loadHandEdit, type HandEdit, type Step } from '../jobs/application.ts';
+import { useWho } from '../useWho.ts';
 import { Details } from './ClaudeActions.tsx';
 import { TextDiff } from './DiffView.tsx';
 
 interface Props {
   /** The newest first. */
-  steps: Step[];
+  steps: (Step | HandEdit)[];
   /** What the text says now, when that's known. */
   text?: string;
   /** What it's called, for who only hears the buttons. */
@@ -22,15 +23,35 @@ export function JobSteps({ steps: [last, ...earlier], ...props }: Props) {
   if (!last) return null;
   return (
     <div className="job-steps">
-      <StepLine key={last.action.id} step={last} {...props} />
+      <ChangeLine step={last} {...props} />
       {earlier.length > 0 && (
         <details>
           <summary>{earlier.length === 1 ? '1 earlier change' : `${earlier.length} earlier changes`}</summary>
           {earlier.map((step) => (
-            <StepLine key={step.action.id} step={step} {...props} text={undefined} />
+            <ChangeLine key={'action' in step ? `claude ${step.action.id}` : `hand ${step.id}`} step={step} {...props} text={undefined} />
           ))}
         </details>
       )}
+    </div>
+  );
+}
+
+const ChangeLine = ({ step, ...props }: Omit<Props, 'steps'> & { step: Step | HandEdit }) => ('action' in step ? <StepLine key={step.action.id} step={step} {...props} /> : <HandLine key={step.id} edit={step} />);
+
+function HandLine({ edit: { id, madeBy, madeAt } }: { edit: HandEdit }) {
+  const { nameOf } = useWho();
+  const [text, setText] = useState<{ before: string; after: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Read again each time it opens, since whoever is writing adds to it.
+  const read = () => void loadHandEdit(id).then((found) => (setText(found), setError(null)), (failure: Error) => setError(failure.message));
+  return (
+    <div className="job-step">
+      <details onToggle={(event) => event.currentTarget.open && read()}>
+        <summary>
+          <strong>{nameOf(madeBy)}</strong> edited it <small title={new Date(madeAt).toLocaleString()}>{ago(madeAt)}</small> <span className="job-step-open">Before and after</span>
+        </summary>
+        {error ? <p className="error">{error}</p> : text ? <TextDiff before={text.before} after={text.after} isNew={false} /> : <p className="hint">Loading…</p>}
+      </details>
     </div>
   );
 }

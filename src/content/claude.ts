@@ -68,6 +68,34 @@ export interface ClaudeRequest {
   fromChat: boolean;
   /** What it asked to be allowed, oldest first. Only a request from a chat has any. */
   holds: Hold[];
+  /** The chat it's worked on in, once the person pasted its link. */
+  chatUrl: string | null;
+}
+
+/** Something that was said for a request: Claude's answers have an outcome, and the rest is the person's. */
+export interface Said {
+  outcome: Outcome | null;
+  body: string;
+  at: string;
+}
+
+/** A text that a reply can be about, by the name to pick it by. */
+export interface Text {
+  kind: 'cv' | 'layout' | 'post' | 'site' | 'answer';
+  item: string;
+  label: string;
+}
+const isText = ({ kind, item, action, isGone }: Action) => kind !== 'media' && kind !== 'pdf' && item !== 'background' && action !== 'delete' && !isGone;
+/** The texts Claude worked on for a request, once each and by their names now. */
+export const textsOf = ({ done }: Pick<ClaudeRequest, 'done'>): Text[] =>
+  [...new Map(done.filter(isText).map((action) => [textKey(action), { kind: action.kind as Text['kind'], item: action.item, label: `${kindName(action).replace(/^./, (letter) => letter.toUpperCase())} "${action.name}"` }])).values()];
+
+/** The ones a reply is most likely about: what Claude changed since the person last wrote, or else what it changed last. */
+export function lastChanged({ done }: Pick<ClaudeRequest, 'done'>, talk: Said[]): Set<string> {
+  const texts = done.filter(isText);
+  const wrote = talk.findLast(({ outcome }) => outcome === null)?.at;
+  const since = wrote ? texts.filter(({ madeAt }) => time(madeAt) > time(wrote)) : texts;
+  return new Set((since.length ? since : texts.slice(-1)).map(textKey));
 }
 
 /** Something a request can't do until a person allows it: everything, or deleting or changing one item. */
@@ -356,6 +384,17 @@ export const CLAUDE_HISTORY = '/claude';
 export const requestText = (id: string) => `Use my "${CONNECTOR_NAME}" connector to open the request ${id} from my portfolio admin panel, and do what it asks.`;
 
 export type ClaudeApp = 'desktop' | 'web';
+/** What goes in the chat it was worked on in, where Claude knows the rest. The texts can have changed since. */
+export const replyText = (id: string, words: string) => `${words}\n\n(My reply to the request ${id} in my portfolio admin panel. Open it again with open_request before you change anything, since the texts there may have changed.)`;
+
+/** The address of a chat from what someone pasted, in the one form the database takes, or null when it isn't one. */
+export function chatUrlOf(pasted: string): string | null {
+  const id = /^https:\/\/claude\.ai\/chat\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(pasted.trim())?.[1];
+  return id ? `https://claude.ai/chat/${id.toLowerCase()}` : null;
+}
+/** Opens a chat that exists. Nothing can be typed in there from a link (support.claude.com/en/articles/14729294). */
+export const sameChatLink = (app: ClaudeApp, url: string) => (app === 'desktop' ? url.replace('https:', 'claude:') : url);
+
 /** A new chat with this in its message box, for the person to send. */
 export const textLink = (app: ClaudeApp, text: string) => `${app === 'desktop' ? 'claude://claude.ai/new' : 'https://claude.ai/new'}?q=${encodeURIComponent(text)}`;
 export const chatLink = (app: ClaudeApp, id: string) => textLink(app, requestText(id));

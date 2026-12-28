@@ -1,14 +1,14 @@
 /** What Claude did for a request: where it stands, who it goes by, the links that open it, and a text without its edits. */
 import { describe, expect, test } from 'vitest';
 import { mediaReference, readAttachment } from '../src/attachments.ts';
-import { askerOf, chatLink, claudeFor, claudePath, claudeRoute, CONNECT_LINK, countDone, detailsOf, isAbout, isAnswered, isCompared, isInPortfolio, kindName, rateText, isRevertible, isUndecided, itemPath, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, textKey, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
+import { askerOf, chatLink, chatUrlOf, claudeFor, claudePath, claudeRoute, CONNECT_LINK, countDone, detailsOf, isAbout, isAnswered, isCompared, isInPortfolio, kindName, rateText, isRevertible, isUndecided, itemPath, replyText, sameChatLink, saverOf, FORGOTTEN, silence, SILENT, SLOW, standingOf, textKey, toShow, undoClaude, UNSENT, type Action, type ClaudeRequest } from '../src/content/claude.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const ID = '83bb5852-384d-4c64-92cf-696283d83998';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
   id: ID, documentId: null, game: 'snake', jobId: null, instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
-  startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, fromChat: false, holds: [], proposed: [], done: [], ...change,
+  startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, fromChat: false, chatUrl: null, holds: [], proposed: [], done: [], ...change,
 });
 
 const withoutClaude = (text: string, edits: { before: string; after: string }[]) => undoClaude(text, edits).text;
@@ -95,6 +95,15 @@ describe('the links', () => {
     expect(words).toContain(ID);
     expect(words).toContain('Portfolio Context');
     expect(Object.fromEntries(new URL(CONNECT_LINK).searchParams)).toEqual({ modal: 'add-custom-connector', connectorName: 'Portfolio Context', connectorUrl: 'https://afoxmfmhwgrfhogeyvbh.supabase.co/functions/v1/career' });
+  });
+
+  test('of a chat that exists is kept without the rest of the address, and nothing else is', () => {
+    const url = `https://claude.ai/chat/${ID}`;
+    for (const pasted of [url, ` ${url}/ `, `${url}?q=1#x`, url.replace(ID, ID.toUpperCase())]) expect(chatUrlOf(pasted), pasted).toBe(url);
+    for (const pasted of ['', 'https://claude.ai/new', `http://claude.ai/chat/${ID}`, `https://claude.ai.evil.com/chat/${ID}`, `https://evil.com/?https://claude.ai/chat/${ID}`, `${url}0`]) expect(chatUrlOf(pasted), pasted).toBeNull();
+    expect(sameChatLink('desktop', url)).toBe(`claude://claude.ai/chat/${ID}`);
+    expect(sameChatLink('web', url)).toBe(url);
+    expect(replyText(ID, 'Shorter')).toMatch(/^Shorter\n\n[^]*open_request/);
   });
 
   test('the request for stars says how many', () => {

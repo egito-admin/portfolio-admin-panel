@@ -4,8 +4,8 @@
  * from its card on the Changes page (ClaudeCards.tsx). It stays until the person closes it.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { answerBack, dismiss, reopen, stop } from '../claude.ts';
-import { claudePath, countDone, isAnswered, needsYou, type ClaudeRequest, type Outcome, type Standing, type Subject } from '../content/claude.ts';
+import { answerBack, dismiss, reopen, stop, useTalk } from '../claude.ts';
+import { claudePath, countDone, isAnswered, lastChanged, needsYou, replyText, requestText, textKey, textsOf, type ClaudeRequest, type Outcome, type Standing, type Subject, type Text } from '../content/claude.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, pagePath } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
@@ -147,7 +147,7 @@ export function Answer({ request, standing, isAll = false, isNamed }: { request:
               {canSend && !isWriting && (
                 <>
                   <p>It's saved. Claude reads it once you send the request again, in the same chat or a new one.</p>
-                  <SendButtons {...copying} id={request.id} />
+                  <SendButtons {...copying} id={request.id} chat={{ url: request.chatUrl, text: replyText(request.id, request.reply ?? '') }} />
                 </>
               )}
             </>
@@ -157,7 +157,7 @@ export function Answer({ request, standing, isAll = false, isNamed }: { request:
           {!outcome && canSend && isWriting && (
             <>
               <p>{request.saves ? "Send it again, in the same chat or a new one. Claude sees what it already saved, and does only what's left." : 'Send it again, in the same chat or a new one.'}</p>
-              <SendButtons {...copying} id={request.id} save={request.stoppedAt ? () => reopen(request.id) : undefined} />
+              <SendButtons {...copying} id={request.id} chat={{ url: request.chatUrl, text: requestText(request.id) }} save={request.stoppedAt ? () => reopen(request.id) : undefined} />
               <p className="hint">If Claude reached its limit, it says there when you can use it again. It all waits here until then.</p>
             </>
           )}
@@ -172,10 +172,17 @@ export function Answer({ request, standing, isAll = false, isNamed }: { request:
 /** Writing back, and taking that to Claude in one go. */
 function Reply({ request, copying, onClose }: { request: ClaudeRequest; copying: { copied: boolean; onCopied: (copied: boolean) => void }; onClose?: () => void }) {
   const [words, setWords] = useState('');
+  const talk = useTalk(request);
+  const texts = textsOf(request);
+  /** What it's about, by its key. Null until someone ticks or unticks one. */
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const about = picked ?? lastChanged(request, talk ?? []);
+  const chosen = texts.filter((text) => about.has(textKey(text)));
   return (
     <>
       <textarea aria-label="Your reply to Claude" rows={3} maxLength={4000} value={words} onChange={(event) => setWords(event.target.value)} placeholder={request.outcome === 'question' ? 'Your answer' : 'What Claude should do now'} />
-      <SendButtons {...copying} isReply id={request.id} disabled={!words.trim()} save={async () => (await answerBack(request.id, words.trim()), onClose?.())} />
+      {texts.length > 0 && <AboutTexts texts={texts} about={about} onChange={setPicked} />}
+      <SendButtons {...copying} isReply id={request.id} disabled={!words.trim() || talk === null} chat={{ url: request.chatUrl, text: replyText(request.id, words.trim()) }} save={async () => (await answerBack(request.id, words.trim(), chosen), onClose?.())} />
       <p className="hint">
         Your reply is saved here, and Claude reads it when it gets the message. That can go in the same chat, or in a new one.{' '}
         {onClose && (
@@ -185,5 +192,33 @@ function Reply({ request, copying, onClose }: { request: ClaudeRequest; copying:
         )}
       </p>
     </>
+  );
+}
+
+/** The texts a reply is about. Claude loads only those, and opens another one if it has to. */
+function AboutTexts({ texts, about, onChange }: { texts: Text[]; about: ReadonlySet<string>; onChange: (about: Set<string>) => void }) {
+  return (
+    <fieldset className="claude-texts">
+      <legend title="Claude loads only what's ticked, which uses less of your plan. It can still open the others.">It's about</legend>
+      {texts.map((text) => {
+        const key = textKey(text);
+        return (
+          <label key={key}>
+            <input
+              type="checkbox"
+              className="tick"
+              checked={about.has(key)}
+              onChange={({ target: { checked } }) => {
+                const next = new Set(about);
+                if (checked) next.add(key);
+                else next.delete(key);
+                onChange(next);
+              }}
+            />
+            <span title={text.label}>{text.label}</span>
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }

@@ -6,7 +6,7 @@ import { isAsking, isTouched, placeNews } from '../src/content/claudeCards.ts';
 const AT = '2026-12-24T12:00:00Z';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
   id: 'r1', documentId: 'cv-a', game: null, jobId: null, instructions: 'Shorter', askedBy: 'ana', askedAt: AT, startedAt: AT, heardAt: AT, finishedAt: AT, summary: 'Done', outcome: 'done', reply: null, repliedAt: null,
-  saves: 1, stoppedAt: null, settledAt: null, dismissedAt: null, name: 'A', leftToDo: null, fromChat: false, holds: [], proposed: [], done: [], ...change,
+  saves: 1, stoppedAt: null, settledAt: null, dismissedAt: null, name: 'A', leftToDo: null, fromChat: false, chatUrl: null, holds: [], proposed: [], done: [], ...change,
 });
 const action = (change: Partial<Action> = {}): Action => ({
   id: 1, action: 'edit', kind: 'cv', item: 'cv-a', name: 'A', affects: [], madeAt: AT, settledAt: null, revertedAt: null, revertedBy: null, isGone: false, isText: true, isLetter: false, forJob: false, before: null, after: null, ...change,

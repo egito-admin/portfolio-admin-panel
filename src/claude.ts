@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiError } from './api.ts';
 import { useAuth } from './auth.tsx';
-import { fileOf, isHeld, type Action, type AskedPdf, type ClaudeApp, type ClaudeEdit, type ClaudeRequest, type Hold, type Proposed, type SentFile, type Subject } from './content/claude.ts';
+import { fileOf, isHeld, type Action, type AskedPdf, type ClaudeApp, type ClaudeEdit, type ClaudeRequest, type Hold, type Proposed, type Said, type SentFile, type Subject, type Text } from './content/claude.ts';
 import { SITE_LABELS } from './content/groups.ts';
 import { titleLines } from './content/mdx.ts';
 import { MEDIA_BUCKET } from './config.ts';
@@ -18,7 +18,7 @@ const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
 };
 
-const COLUMNS = 'id, document_id, game, job_id, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do, from_chat';
+const COLUMNS = 'id, document_id, game, job_id, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do, from_chat, chat_url';
 const ACTION = 'id, action, kind, item, name, affects, made_at, settled_at, reverted_at, reverted_by, before, after';
 type Row = Record<string, unknown>;
 
@@ -39,7 +39,7 @@ export const asRequest = (row: Row) =>
     id: row.id, documentId: row.document_id, game: row.game, jobId: row.job_id ?? null, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
     startedAt: row.started_at, heardAt: row.heard_at, finishedAt: row.finished_at, summary: row.summary, outcome: row.outcome, saves: row.saves, stoppedAt: row.stopped_at,
     repliedAt: row.replied_at, settledAt: row.settled_at, name: row.name ?? null, reply: row.reply ?? null, dismissedAt: row.dismissed_at ?? null,
-    leftToDo: row.left_to_do ?? null, done: ((row.done ?? []) as Row[]).map(asAction), proposed: ((row.proposed ?? []) as Row[]).map(asProposed), fromChat: row.from_chat ?? false, holds: ((row.holds ?? []) as Row[]).map(asHold),
+    leftToDo: row.left_to_do ?? null, done: ((row.done ?? []) as Row[]).map(asAction), proposed: ((row.proposed ?? []) as Row[]).map(asProposed), fromChat: row.from_chat ?? false, holds: ((row.holds ?? []) as Row[]).map(asHold), chatUrl: row.chat_url ?? null,
   }) as ClaudeRequest;
 
 // ── the requests ─────────────────────────────────────────────────────────────────────
@@ -141,10 +141,34 @@ export async function dismiss(id: string): Promise<void> {
   fail('Closing it', (await supabase.rpc('claude_dismiss', { request: id })).error);
 }
 
-/** Answers Claude back. It reads that when the request is opened in it again. */
-export async function answerBack(id: string, body: string): Promise<void> {
-  fail('Saving your reply', (await supabase.rpc('claude_reply', { request: id, body })).error);
+/** Answers Claude back about some texts, which are all it then loads. It reads that when the request is opened in it again. */
+export async function answerBack(id: string, body: string, about: Text[]): Promise<void> {
+  fail('Saving your reply', (await supabase.rpc('claude_reply', { request: id, body, about: about.map(({ kind, item }) => ({ kind, item })) })).error);
   await readRequests().catch(() => {});
+}
+
+/** Keeps the link of the chat a request is worked on in, or takes it out. */
+export async function setChat(id: string, url: string | null): Promise<void> {
+  fail("Saving the chat's link", (await supabase.rpc('claude_set_chat', { request: id, url })).error);
+  await readRequests().catch(() => {});
+}
+
+/** All that was said for a request, oldest first. Null until it's read. */
+export function useTalk({ id, repliedAt, finishedAt }: Pick<ClaudeRequest, 'id' | 'repliedAt' | 'finishedAt'>): Said[] | null {
+  const [talk, setTalk] = useState<Said[] | null>(null);
+  useEffect(() => {
+    let current = true;
+    const read = async () => {
+      const { data } = await supabase.from('claude_messages').select('outcome, body, said_at').eq('request_id', id).order('id');
+      // Without it a reply still works, and only ticks what Claude did last.
+      if (current) setTalk((data ?? []).map((row) => ({ outcome: row.outcome, body: row.body, at: row.said_at }) as Said));
+    };
+    void read();
+    return () => {
+      current = false;
+    };
+  }, [id, repliedAt, finishedAt]);
+  return talk;
 }
 
 // ── what Claude did ──────────────────────────────────────────────────────────────────

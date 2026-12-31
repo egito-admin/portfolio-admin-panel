@@ -206,7 +206,7 @@ function Shell() {
   else if (hash === '/analytics/jobs' && atLeast(role, 'admin')) page = <JobReportPage />;
   else if (hash === '/people' && atLeast(role, 'moderator')) page = <PeoplePage />;
   else if (hash === '/changes') page = <ChangesPage />;
-  else if (edits) page = <CvEditPage key={hash} id={edits} file={card.file} />;
+  else if (edits) page = <CvEditPage key={hash} id={edits} file={card.file} request={card.request} />;
   else if (proposal) page = <ProposalPage key={proposal} id={proposal} />;
   else if (card) page = card.live ? <LiveComparePage key={hash} id={card.id} file={card.file} /> : <ComparePage key={hash} id={card.id} file={card.file} />;
   else if (version) page = <HistoryComparePage key={hash} sha={version.sha} part={version.part} />;

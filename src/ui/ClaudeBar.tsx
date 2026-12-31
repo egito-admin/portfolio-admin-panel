@@ -4,13 +4,14 @@
  */
 import { useEffect, useState } from 'react';
 import { stop, useRequests } from '../claude.ts';
-import { CLAUDE, claudeFor, claudePath, countActions, isAbout, isAnswered, silence, SILENT, SLOW, standingOf, toShow, type ClaudeRequest, type Subject } from '../content/claude.ts';
+import { CLAUDE, claudeFor, countActions, isAbout, isAnswered, silence, SILENT, SLOW, standingOf, toShow, type ClaudeRequest, type Subject } from '../content/claude.ts';
 import { CLAUDE_COLOR } from '../content/colors.ts';
 import { atLeast } from '../content/paths.ts';
 import { useAuth } from '../auth.tsx';
 import { useWho } from '../useWho.ts';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import type { Peer } from './Peers.tsx';
+import { useRequestPath } from './useChangesPath.ts';
 
 /** Redrawn this often, for a Claude that went silent. */
 const LOOK = 20_000;
@@ -72,6 +73,7 @@ interface Props {
 }
 
 export function ClaudeBar({ on, isAsking }: Props) {
+  const requestPath = useRequestPath();
   const { role } = useAuth();
   const { me, nameOf } = useWho();
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +99,7 @@ export function ClaudeBar({ on, isAsking }: Props) {
           {error && <small className="error">{error}</small>}
         </span>
         {request.saves > 0 && (
-          <a className="button small" href={`#${claudePath(request.id)}`} title="Only what Claude changed, before and after, with a button to undo it">
+          <a className="button small" href={`#${requestPath(request)}`} title="Only what Claude changed, before and after, with a button to undo it">
             See what changed
           </a>
         )}

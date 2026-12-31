@@ -85,7 +85,7 @@ export function CvSides({ isDrawn, name, title, left, right, labels, hint, apart
         )}
         <div className="compare-main">
           {isDrawn ? (
-            <CvPages left={left} right={right} labels={labels} hint={hint} apart={apart} empty="This is its first version." />
+            <CvPages left={left} right={right} labels={labels} hint={left && hint} apart={apart} empty="This is its first version." />
           ) : (
             <div className="compare-files">{diff}</div>
           )}
@@ -105,7 +105,7 @@ export function CvTextDiff({ left, right, labels }: Pick<Props, 'left' | 'right'
   );
 }
 
-/** Both pages, with the words only one of them has marked. `empty` stands where there's no first one. */
+/** Both pages, with the words only one of them has marked. Without a first one it's only the page, under what `empty` says. */
 export function CvPages({ left, right, labels, hint, apart, empty }: Pick<Props, 'left' | 'right' | 'labels' | 'hint' | 'apart'> & { empty: ReactNode }) {
   const { highlight } = useHistory();
   const [pages, setPages] = useState<{ gone?: HTMLElement; new?: HTMLElement }>({});
@@ -122,11 +122,15 @@ export function CvPages({ left, right, labels, hint, apart, empty }: Pick<Props,
   const heading = (side: Side | null, label: string) => (side?.href ? <a href={side.href}>{label}</a> : label);
   return (
     <>
-      <p className="compare-hint">{hint}</p>
-      <div className="compare-columns">
-        <Column which="gone" label={heading(left, labels[0])}>
-          {left ? <Drawn key={left.key} side={left} onDrawn={drawn('gone')} /> : <p className="compare-empty">{empty}</p>}
-        </Column>
+      <p className="compare-hint">
+        {hint} {!left && empty}
+      </p>
+      <div className={`compare-columns${left ? '' : ' single'}`}>
+        {left && (
+          <Column which="gone" label={heading(left, labels[0])}>
+            <Drawn key={left.key} side={left} onDrawn={drawn('gone')} />
+          </Column>
+        )}
         <Column which="new" label={heading(right, labels[1])}>
           <Drawn key={right.key} side={right} onDrawn={drawn('new')} />
         </Column>

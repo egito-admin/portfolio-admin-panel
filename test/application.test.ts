@@ -28,7 +28,7 @@ describe('an application with Claude', () => {
   });
 
   it('has the edits by hand between the ones of Claude, by when they were made', () => {
-    const edit = (id: number, item: string, minutes: number, more = {}) => ({ id, item, madeBy: 'gaby', madeAt: at(minutes), checkedAt: null, ...more });
+    const edit = (id: number, item: string, minutes: number, more = {}) => ({ id, item, madeBy: 'gaby', madeAt: at(minutes), checkedAt: null, load: async () => ({ before: '', after: '' }), ...more });
     const edits = [edit(3, 'pay', 1), edit(2, 'why', 2, { checkedAt: at(1) }), edit(1, 'why', 8, { madeBy: 'me' })];
     const requests = [request('a', { done: [action(1, 'why', { made_at: at(9) }), action(2, 'why', { made_at: at(5) })] })];
     expect(changesTo({ requests, edits }, 'why').map((change) => ('action' in change ? `claude ${change.action.id}` : `hand ${change.id}`))).toEqual(['hand 2', 'claude 2', 'hand 1', 'claude 1']);

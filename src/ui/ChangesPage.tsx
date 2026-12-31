@@ -395,7 +395,7 @@ function Card({ group, who, busy, roles, canPick, held, setHeld, forced, step, d
           </p>
         )}
 
-        {(subject || proposal) && <CardNews card={group.id} subject={subject} from={proposal?.request_ids.at(-1)} news={news} onRead={onRead} />}
+        {(subject || proposal) && <CardNews card={group.id} name={group.label} subject={subject} from={proposal?.request_ids.at(-1)} news={news} onRead={onRead} />}
 
         {latest.cv && <PdfNotes path={latest.path} cv={latest.cv} />}
         {namesOf(words, null) && <p className="board-callout bad">Private: {namesOf(words, null)}. It can't be published until that's taken out.</p>}

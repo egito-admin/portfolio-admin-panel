@@ -1,7 +1,7 @@
 /**
  * The answers to a job's form, each folded under its question until someone opens it. The ones that need a person
- * come first. The Changes page, a job's window and the page of its answers show the same ones, with what Claude
- * did to each and a way to ask it for a change.
+ * come first. A job's window and the page of its answers show the same ones, with what Claude did to each and a way
+ * to ask it for a change.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth.tsx';
@@ -25,13 +25,11 @@ interface Props {
   onChanged: () => Promise<void>;
   /** It was sent, so nothing in it can change. */
   isSent?: boolean;
-  /** On its card in Changes, which is to review it and not to fill in the form. */
-  isCard?: boolean;
   /** The one to open at first. */
   at?: string | null;
 }
 
-export function FormAnswers({ job, work, onChanged, isSent = false, isCard = false, at = null }: Props) {
+export function FormAnswers({ job, work, onChanged, isSent = false, at = null }: Props) {
   const { answers } = work.drafts;
   /** The open ones, and whether each needed someone when it was opened: it stays in its place while it's being written. */
   const [open, setOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -55,7 +53,7 @@ export function FormAnswers({ job, work, onChanged, isSent = false, isCard = fal
   const left = waiting.filter(needsYou).length;
   const item = (answer: Answer): ReactNode => (
     <div key={answer.id} ref={answer.id === at ? asked : undefined}>
-      <AnswerItem job={job} answer={answer} work={work} onChanged={onChanged} isSent={isSent} isCard={isCard} isOpen={open.has(answer.id)} onToggle={() => toggle(answer)} />
+      <AnswerItem job={job} answer={answer} work={work} onChanged={onChanged} isSent={isSent} isOpen={open.has(answer.id)} onToggle={() => toggle(answer)} />
     </div>
   );
   return (
@@ -71,7 +69,7 @@ export function FormAnswers({ job, work, onChanged, isSent = false, isCard = fal
   );
 }
 
-function AnswerItem({ job, answer, work, onChanged, isSent, isCard, isOpen, onToggle }: Omit<Required<Props>, 'at'> & { answer: Answer; isOpen: boolean; onToggle: () => void }) {
+function AnswerItem({ job, answer, work, onChanged, isSent, isOpen, onToggle }: Omit<Required<Props>, 'at'> & { answer: Answer; isOpen: boolean; onToggle: () => void }) {
   const { id, question } = answer;
   const { requests, edits } = work;
   const { role } = useAuth();
@@ -97,14 +95,14 @@ function AnswerItem({ job, answer, work, onChanged, isSent, isCard, isOpen, onTo
             {!isOpen && <small>{answer.answer.trim() || (needsYou(answer) ? 'Not answered yet' : 'Left blank')}</small>}
           </span>
         </button>
-        {!isCard && answer.answer.trim() && <CopyButton text={answer.answer.trim()} about={`the answer to ${question}`} />}
+        {answer.answer.trim() && <CopyButton text={answer.answer.trim()} about={`the answer to ${question}`} />}
       </div>
       {isOpen && (
         <div className="answer-body">
           {isSent ? <p>{answer.answer || 'Left blank.'}</p> : <AnswerEditor job={job} answer={answer} isLocked={isBusy} onChanged={onChanged} />}
           <JobSteps steps={changesTo(work, id)} name={`the answer to ${question}`} text={answer.answer} isBusy={reverting.busy || isBusy} onRevert={revert} />
           {reverting.error && <p className="error">{reverting.error}</p>}
-          {ask && <JobAsk request={ask} now={now} isOnCard={isCard} onDone={onChanged} />}
+          {ask && <JobAsk request={ask} now={now} onDone={onChanged} />}
           {!isAsked && !isAsking && canCheck && !isBusy && <VoiceCheck name={`the answer to ${question}`} make={(words) => askAnswer(id, words)} onAsked={onChanged} />}
           {!isSent &&
             atLeast(role, 'admin') &&

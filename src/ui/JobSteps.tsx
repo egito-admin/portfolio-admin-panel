@@ -1,13 +1,15 @@
-/** What Claude and people changed in a document or an answer of an application, each with who did it and the text before and after. What Claude did has its own way back. */
+/** What Claude and people changed in a document or an answer, each with who did it and the text before and after. What Claude did has its own way back. */
 import { useState } from 'react';
 import { loadTexts } from '../claude.ts';
-import { claudePath, isCompared, textKey, verbOf, type ClaudeEdit } from '../content/claude.ts';
+import { isCompared, verbOf, type ClaudeEdit } from '../content/claude.ts';
+import { actionFile } from '../content/groups.ts';
 import { ago } from '../content/time.ts';
 import { readable } from '../cv/email.ts';
-import { loadHandEdit, type HandEdit, type Step } from '../jobs/application.ts';
+import type { HandEdit, Step } from '../jobs/application.ts';
 import { useWho } from '../useWho.ts';
 import { Details } from './ClaudeActions.tsx';
 import { TextDiff } from './DiffView.tsx';
+import { useChangesPath } from './useChangesPath.ts';
 
 interface Props {
   /** The newest first. */
@@ -39,12 +41,12 @@ export function JobSteps({ steps: [last, ...earlier], ...props }: Props) {
 
 const ChangeLine = ({ step, ...props }: Omit<Props, 'steps'> & { step: Step | HandEdit }) => ('action' in step ? <StepLine key={step.action.id} step={step} {...props} /> : <HandLine key={step.id} edit={step} />);
 
-function HandLine({ edit: { id, madeBy, madeAt } }: { edit: HandEdit }) {
+function HandLine({ edit: { madeBy, madeAt, load } }: { edit: HandEdit }) {
   const { nameOf } = useWho();
   const [text, setText] = useState<{ before: string; after: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Read again each time it opens, since whoever is writing adds to it.
-  const read = () => void loadHandEdit(id).then((found) => (setText(found), setError(null)), (failure: Error) => setError(failure.message));
+  const read = () => void load().then((found) => (setText(found), setError(null)), (failure: Error) => setError(failure.message));
   return (
     <div className="job-step">
       <details onToggle={(event) => event.currentTarget.open && read()}>
@@ -59,6 +61,7 @@ function HandLine({ edit: { id, madeBy, madeAt } }: { edit: HandEdit }) {
 
 function StepLine({ step, text, name, isBusy, onRevert }: Omit<Props, 'steps'> & { step: Step }) {
   const { action, request } = step;
+  const changesPath = useChangesPath();
   const [edit, setEdit] = useState<ClaudeEdit | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Read again each time it opens, since Claude can add to its last change while it works.
@@ -69,7 +72,7 @@ function StepLine({ step, text, name, isBusy, onRevert }: Omit<Props, 'steps'> &
     </>
   );
   return (
-    <div className="job-step">
+    <div className="job-step" data-file={actionFile(action)}>
       {action.isText ? (
         <details onToggle={(event) => event.currentTarget.open && read()}>
           <summary>
@@ -78,7 +81,7 @@ function StepLine({ step, text, name, isBusy, onRevert }: Omit<Props, 'steps'> &
           {error ? <p className="error">{error}</p> : edit ? <TextDiff before={readable(edit.before)} after={readable(edit.after)} isNew={false} /> : <p className="hint">Loading…</p>}
           {edit && text !== undefined && text !== edit.after && <p className="hint">Someone changed it after Claude, so it says something else now.</p>}
           {isCompared(action) && (
-            <a className="button small" href={`#${claudePath(request)}?${textKey(action)}`}>
+            <a className="button small" href={`#${changesPath(request, action)}`}>
               {action.kind === 'answer' ? 'See it side by side' : 'See its pages'}
             </a>
           )}

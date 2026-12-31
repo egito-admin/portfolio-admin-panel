@@ -4,13 +4,14 @@
  */
 import { useEffect, useState } from 'react';
 import { loadPast, useTalk } from '../claude.ts';
-import { claudePath, countDone, isAnswered, type ClaudeRequest, type Subject } from '../content/claude.ts';
+import { countDone, isAnswered, type ClaudeRequest, type Subject } from '../content/claude.ts';
 import { versionTime } from '../content/time.ts';
 import { useNews } from '../news.ts';
 import { useWho } from '../useWho.ts';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { Modal } from './Modal.tsx';
 import { OutcomeTag } from './OutcomeTag.tsx';
+import { useRequestPath } from './useChangesPath.ts';
 
 export function PastButton({ subject, name }: { subject: Subject; /** What it's about, like "Designer CV". */ name?: string }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -48,6 +49,7 @@ function Past({ subject, name, onClose }: { subject: Subject; name?: string; onC
 }
 
 function PastRequest({ request, startsOpen }: { request: ClaudeRequest; startsOpen: boolean }) {
+  const requestPath = useRequestPath();
   const [isOpen, setIsOpen] = useState(startsOpen);
   return (
     <details open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
@@ -65,7 +67,7 @@ function PastRequest({ request, startsOpen }: { request: ClaudeRequest; startsOp
         <>
           <Talk request={request} />
           {request.saves > 0 && (
-            <a className="button small" href={`#${claudePath(request.id)}`}>
+            <a className="button small" href={`#${requestPath(request)}`}>
               See what changed
             </a>
           )}

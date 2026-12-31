@@ -1,31 +1,32 @@
 /**
- * The board's card of a CV, a letter, an email or a layout: how it was published last beside how it is
+ * The board's card of a CV, a letter, an email or a layout: what it's compared with beside how it is
  * now, drawn as its pages with the words that changed marked, and its code in the drawer, like a
- * game's card (Compare.tsx). What Claude did besides, like a new name, and files that changed
- * stand over the pages. It stays as it was opened while someone edits on, and only that can be
- * approved.
+ * game's card (Compare.tsx). A new copy is compared with what it was copied from, anything else with how
+ * it was published last, and a menu has the others, like itself without what Claude did for a request.
+ * Who changed what and the files that changed stand over the pages. It stays as it was opened while
+ * someone edits on, and only that can be approved.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIsRead, useRequests } from '../claude.ts';
-import { kindName, saverOf, verbOf, type Action } from '../content/claude.ts';
+import { claudePath, saverOf, verbOf, type Action } from '../content/claude.ts';
 import { undecidedOn } from '../content/claudeCards.ts';
-import { CODE, editCard, editCards } from '../content/groups.ts';
+import { actionFile, CODE, editCard, editCards } from '../content/groups.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { readObject } from '../cv/api.ts';
 import { readable } from '../cv/email.ts';
-import { readEdits, type ReadEdits } from '../cv/edits.ts';
+import { readEdits, type Base, type ReadEdits } from '../cv/edits.ts';
 import { isImage, isText } from '../cv/files.ts';
 import { hasPage, nounOf } from '../cv/library.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { backTo } from './back.ts';
 import { CardSteps, EditButton, RefusalBox, useMembers, useStep } from './CardSteps.tsx';
-import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, useListed } from './ChangeList.tsx';
+import { ChangeList, ChangeListButton, CodeDrawer, Comparison, showElement, Unlisted, useListed } from './ChangeList.tsx';
 import { Label } from './ChangesPage.tsx';
 import { ClaudeAnswers } from './ClaudeAnswer.tsx';
-import { DoneList } from './ClaudeCards.tsx';
 import { COLUMN_NAME, sidesOf, useFileFocus } from './Compare.tsx';
 import { CvPages, type Side } from './CvCompare.tsx';
 import { MediaPair, TextDiff } from './DiffView.tsx';
+import { DocumentSteps } from './DocumentSteps.tsx';
 import { DiffLegend } from './History.tsx';
 
 interface Read extends ReadEdits {
@@ -81,18 +82,26 @@ function FileCompare({ file: { path, what, before, after }, labels }: { file: Fi
   );
 }
 
-/** What Claude did besides edits to the text, in the list of what changed too. */
-function Besides({ actions }: { actions: Action[] }) {
+/** Who changed it and how, and what Claude did besides edits to the text in the list of what changed too. */
+function Steps({ id, name, actions, onReverted }: { id: string; name: string; actions: Action[]; onReverted: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  useListed(actions.map((action) => ({ label: `The ${kindName(action)}`, what: verbOf(action), go: () => showElement(box.current) })));
+  const show = (action: Action) => {
+    const line = box.current?.querySelector(`[data-file="${actionFile(action)}"]`);
+    // An earlier change is folded.
+    line?.parentElement?.closest('details')?.setAttribute('open', '');
+    showElement(line ?? box.current);
+  };
+  useListed(actions.map((action) => ({ label: action.name, what: verbOf(action), go: () => show(action) })));
   return (
     <div ref={box}>
-      <DoneList actions={actions} />
+      <Unlisted>
+        <DocumentSteps id={id} name={name} onReverted={onReverted} />
+      </Unlisted>
     </div>
   );
 }
 
-export function CvEditPage({ id, file }: { id: string; file: string | null }) {
+export function CvEditPage({ id, file, request }: { id: string; file: string | null; /** The one whose edits to show at first. */ request: string | null }) {
   const ws = useWorkspace();
   const requests = useRequests();
   const { roles, who } = useMembers();
@@ -100,16 +109,18 @@ export function CvEditPage({ id, file }: { id: string; file: string | null }) {
   const [read, setRead] = useState<Read | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [code, setCode] = useState(file === CODE);
+  const [picked, setPicked] = useState(request);
   const claude = undecidedOn(requests, editCard(id));
-  const newest = useRef(claude);
-  newest.current = claude;
+  const newest = useRef({ claude, requests });
+  newest.current = { claude, requests };
   const edit = ws.cvEdits.find((item) => item.id === id);
 
   const load = useCallback(async () => {
-    const did = newest.current;
+    const { claude: did, requests } = newest.current;
     const layout = did.find(({ action }) => action === 'layout')?.before as { layout?: string | null } | null | undefined;
-    await readEdits(id, layout ? (layout.layout ?? null) : undefined).then((next) => (setRead({ ...next, claude: did }), setFailure(null)), (problem: Error) => setFailure(problem.message));
-  }, [id]);
+    const isNew = did.some(({ action }) => action === 'create');
+    await readEdits(id, { isNew, layoutBefore: layout ? (layout.layout ?? null) : undefined, requests, request }).then((next) => (setRead({ ...next, claude: did }), setFailure(null)), (problem: Error) => setFailure(problem.message));
+  }, [id, request]);
   // What Claude did is part of what's read here, so it waits for that list.
   const isClaudeRead = useIsRead();
   useEffect(() => void (isClaudeRead && load()), [isClaudeRead, load]);
@@ -131,17 +142,19 @@ export function CvEditPage({ id, file }: { id: string; file: string | null }) {
   const labels = sidesOf(column);
   const sent = sendBackOf(group!.changes);
 
-  const isNew = read !== null && read.claude.some(({ action }) => action === 'create');
+  const base = read ? (read.bases.find((one) => one.id === picked) ?? read.bases[0] ?? null) : null;
+  const sides: [string, string] = !base || base.id === 'published' ? labels : [base.name, 'Now'];
   const isDeleted = read?.document.status === 'trashed';
-  const isCodeChanged = read !== null && (isNew || isDeleted || read.before.content !== read.after.content);
+  const isCodeChanged = read !== null && (!base || isDeleted || base.content !== read.after.content);
+  const isRequest = base !== null && base.id !== 'original' && base.id !== 'published';
   // One that's being deleted has no page to come, so its text says it all.
   const isDrawn = read !== null && hasPage(read.document) && !isDeleted;
-  const side = (which: 'before' | 'after', label: string): Side => ({ key: `${id} ${which} ${read!.document.version}`, label, ...read![which] });
+  const side = (which: string, label: string, { content, load }: Pick<Base, 'content' | 'load'>): Side => ({ key: `${id} ${which} ${read!.document.version}`, label, content, load });
   const shown = (text: string) => (read?.document.purpose === 'email' ? readable(text) : text);
   const diff = read && (
     <section data-file={CODE}>
-      <DiffLegend labels={labels} />
-      {isCodeChanged ? <TextDiff before={isNew ? '' : shown(read.before.content)} after={isDeleted ? '' : shown(read.after.content)} isNew={isNew} /> : <p className="hint">The text is the same.</p>}
+      {base && <DiffLegend labels={sides} />}
+      {isCodeChanged ? <TextDiff before={base ? shown(base.content) : ''} after={isDeleted ? '' : shown(read.after.content)} isNew={!base} /> : <p className="hint">The text is the same.</p>}
     </section>
   );
 
@@ -154,6 +167,24 @@ export function CvEditPage({ id, file }: { id: string; file: string | null }) {
         <Label kind="edit" title={group!.label} what={group!.what} />
         <strong className="compare-title">{group!.label}</strong>
         <span className={`compare-state ${column}`}>{COLUMN_NAME[column]}</span>
+        {read?.isNew && <span className="badge info">New</span>}
+        {read && read.bases.length > 1 && (
+          <label className="compare-with">
+            Compare with
+            <select value={base!.id} onChange={(event) => setPicked(event.target.value)}>
+              {read.bases.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {isRequest && (
+          <a className="button small" href={`#${claudePath(base.id)}`} title="What was asked, what Claude said and everything it did">
+            See the whole request
+          </a>
+        )}
         <span className="compare-spacer" />
         <ChangeListButton />
         {isDrawn && (
@@ -192,16 +223,20 @@ export function CvEditPage({ id, file }: { id: string; file: string | null }) {
             <p className="hint compare-loading">Loading…</p>
           ) : (
             <>
-              {(read.claude.length > 0 || read.files.length > 0) && (
-                <div className="compare-files compare-besides">
-                  {read.claude.length > 0 && <Besides actions={read.claude} />}
-                  {read.files.map((one) => (
-                    <FileCompare key={one.path} file={one} labels={labels} />
-                  ))}
-                </div>
-              )}
+              <div className="compare-files compare-besides">
+                <Steps id={id} name={group!.label} actions={read.claude} onReverted={() => void load()} />
+                {read.files.map((one) => (
+                  <FileCompare key={one.path} file={one} labels={labels} />
+                ))}
+              </div>
               {isDrawn ? (
-                <CvPages left={isNew ? null : side('before', labels[0])} right={side('after', labels[1])} labels={labels} hint="Words only one side has are marked." empty={`This ${nounOf(read.document)} is new.`} />
+                <CvPages
+                  left={base && side(base.id, sides[0], base)}
+                  right={side('after', sides[1], read.after)}
+                  labels={sides}
+                  hint={base && `Words only one side has are marked.${isRequest ? ' What people changed is the same on both.' : ''}`}
+                  empty={`This ${nounOf(read.document)} is new, and it isn't a copy of another one.`}
+                />
               ) : (
                 <div className="compare-files">{diff}</div>
               )}

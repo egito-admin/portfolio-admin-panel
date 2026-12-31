@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { answerBack, dismiss, reopen, stop, useTalk } from '../claude.ts';
-import { claudePath, countDone, isAnswered, lastChanged, needsYou, replyText, requestText, textKey, textsOf, type ClaudeRequest, type Outcome, type Standing, type Subject, type Text } from '../content/claude.ts';
+import { countDone, isAnswered, lastChanged, needsYou, replyText, requestText, textKey, textsOf, type ClaudeRequest, type Outcome, type Standing, type Subject, type Text } from '../content/claude.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, pagePath } from '../content/paths.ts';
 import { contextPath } from '../content/cardRoute.ts';
@@ -21,6 +21,7 @@ import { PastButton, Talk } from './ClaudePast.tsx';
 import { SendButtons } from './ClaudeSend.tsx';
 import { Divider } from './Divider.tsx';
 import { OutcomeTag } from './OutcomeTag.tsx';
+import { useRequestPath } from './useChangesPath.ts';
 import { useStored } from './useStored.ts';
 
 export const TITLE: Record<Outcome, string> = { done: 'Claude finished', partly: 'Claude did part of it', blocked: "Claude couldn't go on", question: 'Claude has a question' };
@@ -103,6 +104,7 @@ interface AnswerProps {
 }
 
 export function Answer({ request, standing, subject, isAll = false, isNamed, isOnCard = false }: AnswerProps) {
+  const requestPath = useRequestPath();
   const { role } = useAuth();
   const { me, nameOf } = useWho();
   const { textOf } = useWorkspace();
@@ -151,7 +153,7 @@ export function Answer({ request, standing, subject, isAll = false, isNamed, isO
         </small>
         <span className="claude-answer-end">
           {isOpen && request.saves > 0 && !isAll && (
-            <a className="button small" href={`#${claudePath(request.id)}`} title="Only what Claude changed, before and after, with a button to undo it">
+            <a className="button small" href={`#${requestPath(request)}`} title="Only what Claude changed, before and after, with a button to undo it">
               See what changed
             </a>
           )}

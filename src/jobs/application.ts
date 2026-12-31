@@ -25,6 +25,8 @@ export interface HandEdit {
   madeAt: string;
   /** When their Claude looked at how it sounds. */
   checkedAt: string | null;
+  /** Reads the text before and after it. */
+  load: () => Promise<{ before: string; after: string }>;
 }
 /** One to review on the Changes page. */
 export interface Application extends Work {
@@ -52,7 +54,7 @@ export async function loadWork(jobs: string[]): Promise<Map<string, Work>> {
     jobs.map((job) => {
       const its = drafts.get(job)!;
       const items = new Set([...its.documents, ...its.answers].map(({ id }) => id));
-      return [job, { drafts: its, requests: (talks[job] ?? []).map(asRequest), edits: edits.filter(({ item }) => items.has(item)).map(({ id, item, made_by, made_at, checked_at }) => ({ id, item, madeBy: made_by, madeAt: made_at, checkedAt: checked_at })) }];
+      return [job, { drafts: its, requests: (talks[job] ?? []).map(asRequest), edits: edits.filter(({ item }) => items.has(item)).map(({ id, item, made_by, made_at, checked_at }) => ({ id, item, madeBy: made_by, madeAt: made_at, checkedAt: checked_at, load: () => loadHandEdit(id) })) }];
     }),
   );
 }
@@ -71,7 +73,7 @@ export async function loadJobNews(): Promise<{ proposals: JobProposal[]; applica
 export const askAnswer = (answer: string, instructions: string) => rpc<string>('Asking Claude', 'job_ask_answer', { answer, instructions });
 
 /** The text before and after an edit by hand. */
-export async function loadHandEdit(id: number): Promise<{ before: string; after: string }> {
+async function loadHandEdit(id: number): Promise<{ before: string; after: string }> {
   const { data, error } = await supabase.from('job_hand_edits').select('before, after').eq('id', id).single();
   if (error) throw new ApiError(`Reading the edit: ${error.message}`);
   return data;

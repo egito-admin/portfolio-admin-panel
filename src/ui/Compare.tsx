@@ -92,6 +92,8 @@ export function useFileFocus(file: string | null, ready: boolean) {
   useEffect(() => {
     if (!file || !ready) return;
     const section = [...(box.current?.querySelectorAll<HTMLElement>('[data-file]') ?? [])].find((candidate) => candidate.dataset.file === file);
+    // It can be among the earlier changes, which are folded.
+    section?.parentElement?.closest('details')?.setAttribute('open', '');
     section?.classList.add('focused');
     section?.scrollIntoView({ block: 'start' });
   }, [file, ready]);

@@ -110,7 +110,7 @@ const editFiles = ({ kind, isText, isCodeChanged, files }: CvEdit, claude: Actio
   ...files.map(({ path, what }) => ({ file: path, name: path, what, tone: what === 'Removed' ? ('delete' as const) : ('file' as const) })),
   ...claude.map((action) => ({
     file: actionFile(action),
-    name: detailsOf(action.after).map(({ label }) => label).join(', ') || `The ${kindName(action)}`,
+    name: detailsOf(action.after).map(({ label }) => label).join(', ') || action.name,
     what: verbOf(action),
     tone: action.action === 'create' ? ('file' as const) : action.action === 'delete' ? ('delete' as const) : ('text' as const),
   })),

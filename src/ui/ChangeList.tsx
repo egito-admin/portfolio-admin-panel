@@ -70,15 +70,18 @@ export function useListed(changes: ListedChange[]) {
   useEffect(() => () => report?.drop(id), [report, id]);
 }
 
+/** A part of the screen whose changes are listed already, or aren't what's being compared. */
+export const Unlisted = ({ children }: { children: ReactNode }) => <ReportContext value={null}>{children}</ReportContext>;
+
 /** The code beside a drawn page, or over it on a phone. The page already lists the same changes, so this doesn't. */
 export function CodeDrawer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   useCloseRequest(onClose, useNarrow());
   return (
-    <ReportContext value={null}>
+    <Unlisted>
       <aside className="compare-code" aria-label="Code">
         {children}
       </aside>
-    </ReportContext>
+    </Unlisted>
   );
 }
 

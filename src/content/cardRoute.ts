@@ -1,7 +1,7 @@
 /**
  * The comparison screen's addresses: a card on the review board, or one that's going live,
- * and optionally which of its files was clicked, to open on it. And where a card's Edit
- * button leads.
+ * and optionally which of its files was clicked, to open on it, or the request to Claude to
+ * compare it with. And where a card's Edit button leads.
  */
 import { gameOfCard, isDeletion } from './discard.ts';
 import { cvCard, editOfCard, proposalOfCard, type Group } from './groups.ts';
@@ -12,17 +12,19 @@ export interface CardRoute {
   /** True for a card in Going live, which compares the site with the draft instead of the draft with saved changes. */
   live: boolean;
   file: string | null;
+  /** The request to Claude whose edits to show, for a CV, a letter, an email or a layout. */
+  request: string | null;
 }
 
-const ROUTE = /^\/changes\/(live\/)?([^/?]+)(?:\?file=(.+))?$/;
+const ROUTE = /^\/changes\/(live\/)?([^/?]+)(?:\?(?:request=([0-9a-f-]{36})|file=(.+)))?$/;
 
-export const cardPath = ({ id, live, file }: { id: string; live?: boolean; file?: string }) =>
-  `/changes/${live ? 'live/' : ''}${encodeURIComponent(id)}${file ? `?file=${encodeURIComponent(file)}` : ''}`;
+export const cardPath = ({ id, live, file, request }: { id: string; live?: boolean; file?: string; request?: string }) =>
+  `/changes/${live ? 'live/' : ''}${encodeURIComponent(id)}${file ? `?file=${encodeURIComponent(file)}` : request ? `?request=${request}` : ''}`;
 
 /** A card's address, read back. */
 export function cardRoute(hash: string): CardRoute | null {
   const match = ROUTE.exec(hash);
-  return match && { live: match[1] !== undefined, id: decodeURIComponent(match[2]), file: match[3] ? decodeURIComponent(match[3]) : null };
+  return match && { live: match[1] !== undefined, id: decodeURIComponent(match[2]), request: match[3] ?? null, file: match[4] ? decodeURIComponent(match[4]) : null };
 }
 
 /** A file of the career context in its editor, or one of its versions beside the text it has now. */

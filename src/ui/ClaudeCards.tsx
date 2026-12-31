@@ -5,9 +5,10 @@
 import { useEffect, useState } from 'react';
 import type { Change } from '../api.ts';
 import { loadPdfNotes, useHeld, useRequests } from '../claude.ts';
-import { claudeFor, claudePath, isAnswered, itemPath, needsYou, subjectOf, textKey, verbOf, type Action, type Subject } from '../content/claude.ts';
+import { claudeFor, claudePath, isAnswered, itemPath, needsYou, subjectOf, textKey, type Subject } from '../content/claude.ts';
+import { cardPath } from '../content/cardRoute.ts';
 import { cardOf, isAsking, isTouched, placeNews, type ClaudeNews, type Shown } from '../content/claudeCards.ts';
-import { actionFile, contextCard, editCard, groupChanges } from '../content/groups.ts';
+import { contextCard, editCard, groupChanges } from '../content/groups.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { pagePath } from '../content/paths.ts';
 import { ago } from '../content/time.ts';
@@ -15,10 +16,10 @@ import { isReady } from '../jobs/application.ts';
 import { cardsOf } from '../jobs/proposals.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
-import { Details } from './ClaudeActions.tsx';
 import { Answer, CloseAnswer, TITLE } from './ClaudeAnswer.tsx';
 import { useShown } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
+import { DocumentSteps } from './DocumentSteps.tsx';
 import { Modal } from './Modal.tsx';
 import { OutcomeTag } from './OutcomeTag.tsx';
 import { Person } from './Person.tsx';
@@ -76,20 +77,6 @@ function Asking({ one, isHere, onRead }: { one: Shown; /** Whether it's about th
   );
 }
 
-/** What Claude did besides edits to a text, with what each thing was and is. */
-export const DoneList = ({ actions }: { actions: Action[] }) => (
-  <ul className="board-done">
-    {actions.map((action) => (
-      <li key={action.id} data-file={actionFile(action)}>
-        <span className={`claude-verb ${action.action}`}>{verbOf(action)}</span>
-        <span className="claude-what">
-          <Details action={action} />
-        </span>
-      </li>
-    ))}
-  </ul>
-);
-
 interface NewsProps {
   /** The card's id. */
   card: string;
@@ -98,7 +85,7 @@ interface NewsProps {
 }
 
 /** Claude's news on the card of anything it changes or proposes. `from` is the request a proposal came from, which can be over by now. */
-export function CardNews({ card, subject, from, news, onRead }: NewsProps & { subject: Subject | null; from?: string }) {
+export function CardNews({ card, name, subject, from, news, onRead }: NewsProps & { /** The card's title. */ name: string; subject: Subject | null; from?: string }) {
   const forWhom = useFor();
   const requests = useRequests();
   const answers = news?.answers ?? [];
@@ -127,8 +114,8 @@ export function CardNews({ card, subject, from, news, onRead }: NewsProps & { su
               </button>
             )}
             {isHere && (
-              <a className="button small" href={`#${claudePath(request.id)}${text ? `?${textKey(text)}` : ''}`}>
-                {from ? 'See the whole request' : 'See what changed'}
+              <a className="button small" href={`#${subject?.documentId ? cardPath({ id: card }) : `${claudePath(request.id)}${text ? `?${textKey(text)}` : ''}`}`}>
+                {from ? 'See the whole request' : subject?.documentId ? 'See what changed' : "Only Claude's edits"}
               </a>
             )}
           </span>
@@ -145,7 +132,7 @@ export function CardNews({ card, subject, from, news, onRead }: NewsProps & { su
           </span>
         </div>
       )}
-      {news && news.undecided.length > 0 && <DoneList actions={news.undecided} />}
+      {subject?.documentId && <DocumentSteps id={subject.documentId} name={name} />}
     </>
   );
 }

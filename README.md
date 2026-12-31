@@ -232,7 +232,8 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
   deletion too, and goes through the same steps as everything else on the board. If someone changed the item since, that's shown first
   and never written over without a yes.
 - **`#/claude/<id>`** compares each text with and without what Claude changed (`undoClaude` in
-  `src/content/claude.ts`, `src/ui/ClaudePage.tsx`).
+  `src/content/claude.ts`, `src/ui/ClaudePage.tsx`). A request that changed one document opens that document's
+  card instead (`src/ui/useChangesPath.ts`).
 - **Checks:** an open panel draws each CV Claude saves and tells it the page count and the errors
   (`src/useClaudeChecks.ts`). It also makes the CV PDFs Claude asks for and puts them in review, and the
   smaller copies of big pictures (`src/useClaudeErrands.ts`).
@@ -242,8 +243,8 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
 - **Stars for many jobs** (`src/ui/JobRatings.tsx`) are one card, to approve all at once. "Rate ★ with
   Claude" on the Jobs page (`src/ui/RateJobs.tsx`) asks for them, in the same box as an edit (`src/ui/ClaudeFrame.tsx`).
 - **An application** is one card in review (`src/ui/ApplicationCard.tsx`), with Claude's whole answer, the
-  conversation, and what it changed in the CV, the letter and each answer, before and after, each with its own
-  Revert (`src/ui/JobSteps.tsx`). It's there while something of Claude's waits for a yes, or it asked something. Its
+  conversation, and what it changed in the CV, the letter and the email, before and after, each with its own
+  Revert (`src/ui/JobSteps.tsx`). The answers are one line there, with a button to their own tab. It's there while something of Claude's waits for a yes, or it asked something. Its
   window on the Jobs page has the same parts and reads the same data (`src/jobs/application.ts`).
 - **"Ask Claude to adjust"** on an answer (`src/ui/JobAsk.tsx`) makes a request that can only save that one, which
   the database holds it to (`job_ask_answer` in egito-backend).
@@ -332,7 +333,10 @@ The game editor has the same list (`src/ui/Sidebar.tsx`), line, search and text 
   avoid" on the CVs page or in a CV's Checks tab.
 - **Review:** a CV, letter or layout that isn't what was published last has a card on the Changes
   page, which the database puts there and takes off (`cv_review` and `one_workflow` in
-  egito-backend). The card compares its pages and its code (`src/ui/CvEditCard.tsx`). An Admin can
+  egito-backend). The card compares its pages and its code (`src/ui/CvEditCard.tsx`), and "Compare with" picks
+  what with: the one it was copied from, the published version, or the text without what one request to Claude
+  changed (`readEdits` in `src/cv/edits.ts`). One written from scratch has only its own page. Its history is on
+  the card and over the comparison (`src/ui/DocumentSteps.tsx`), the same as an application's. An Admin can
   take it through every step, since it never goes to the site or its public repo. Discard brings
   the published version back (`src/cv/edits.ts`).
 - **On the site:** "Put on the site" makes the PDF and asks for it to replace one of the site's

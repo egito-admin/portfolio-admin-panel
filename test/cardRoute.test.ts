@@ -12,7 +12,12 @@ describe('card addresses', () => {
     { id: 'file:src/content/games/hero.json', live: false, file: 'src/content/games/hero.json' },
     { id: 'code', live: true, file: 'src/lib/games.ts' },
   ])('$id reads back the same (live: $live, file: $file)', (route) => {
-    expect(cardRoute(cardPath({ ...route, file: route.file ?? undefined }))).toEqual(route);
+    expect(cardRoute(cardPath({ ...route, file: route.file ?? undefined }))).toEqual({ ...route, request: null });
+  });
+
+  test('one that opens on what Claude did for a request reads back the same', () => {
+    const route = { id: 'edit:46382547-6d3b-408c-8df9-26a27e5692f8', request: '348c37d0-377a-4ce8-ab02-9402b4ecf75f' };
+    expect(cardRoute(cardPath(route))).toEqual({ ...route, live: false, file: null });
   });
 
   test('the board and other pages are no card', () => {

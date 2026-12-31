@@ -10,12 +10,14 @@ import { pathName, type List } from '../cv/library.ts';
 import { stamp } from '../cv/source.ts';
 import type { useLibrary } from '../cv/useLibrary.ts';
 import { fileNames } from '../cv/zip.ts';
+import { detachDocument } from '../jobs/attach.ts';
 import { jobPath } from '../jobs/route.ts';
+import { AttachToJob } from './AttachDocument.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { CvDetails, FolderForm, NewOne, PARTS, type DetailsPart } from './CvDetails.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
 
-type Form = { details: CvDocument; only: DetailsPart } | { folder?: Folder; only?: 'name' | 'folder'; parentId: string | null } | { list: List; newIn: string | null; category: string | null };
+type Form = { details: CvDocument; only: DetailsPart } | { folder?: Folder; only?: 'name' | 'folder'; parentId: string | null } | { attach: CvDocument } | { list: List; newIn: string | null; category: string | null };
 
 interface Options {
   library: ReturnType<typeof useLibrary>;
@@ -113,6 +115,26 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
       );
     });
 
+  const attached = async (id: string, cv: CvDocument) => {
+    const made = await loadCv(id);
+    await reload();
+    setNotice(
+      <>
+        {id === cv.id ? cv.name : `A copy of ${cv.name}`} is with the job now.{' '}
+        {made?.job && (
+          <a className="button small" href={`#${jobPath(made.job)}`}>
+            Its job
+          </a>
+        )}
+      </>,
+    );
+  };
+  const takeOff = (cv: CvDocument) =>
+    run(async () => {
+      await detachDocument(cv.id);
+      setNotice(`${cv.name} is off its job. It's still in the library.`);
+    });
+
   const itemsFor = (cv: CvDocument): MenuItem[] => {
     const change = (only: DetailsPart): MenuItem => ({ label: PARTS[only], run: () => setForm({ details: cv, only }) });
     const status = (label: string, to: CvDocument['status'], danger = false): MenuItem => ({ label, danger, run: () => setStatus(cv, to) });
@@ -120,7 +142,15 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     return [
       { label: 'Open', run: () => open(cv) },
       { label: 'Open in a new tab', run: () => void window.open(`#/cvs/${cv.id}`, '_blank') },
-      ...(cv.job ? [{ label: 'Go to its job', run: () => void (window.location.hash = jobPath(cv.job!)) }] : []),
+      ...(cv.job
+        ? [
+            { label: 'Go to its job', run: () => void (window.location.hash = jobPath(cv.job!)) },
+            // What was sent with a job stays with it.
+            ...(cv.frozenAt ? [] : [{ label: 'Take it off its job', run: () => takeOff(cv) }]),
+          ]
+        : cv.kind === 'cv' && !trashed
+          ? [{ label: 'Attach to a job', run: () => setForm({ attach: cv }) }]
+          : []),
       null,
       ...(trashed
         ? []
@@ -199,6 +229,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
         {confirmDialog}
         {menu}
         {form && 'newIn' in form && <NewOne list={form.list} documents={documents} folders={folders} categories={categories} openFolder={form.newIn} openCategory={form.category} onCreated={(cv) => (reload(), open(cv))} onClose={close} />}
+        {form && 'attach' in form && <AttachToJob cv={form.attach} documents={documents} onAttached={(id) => void attached(id, form.attach)} onClose={close} />}
         {form && 'details' in form && <CvDetails cv={form.details} only={form.only} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={close} />}
         {form && 'parentId' in form && <FolderForm folder={form.folder} only={form.only} parentId={form.parentId} folders={folders} onSaved={reload} onClose={close} />}
       </>

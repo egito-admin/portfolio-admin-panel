@@ -35,6 +35,7 @@ import { useLibrary } from '../cv/useLibrary.ts';
 import { useLive } from '../cv/useLive.ts';
 import { useStored } from './useStored.ts';
 import { fileNames, zip } from '../cv/zip.ts';
+import { AttachToJob } from './AttachDocument.tsx';
 import { backTo } from './back.ts';
 import type { CodeEditorHandle } from './CodeEditor.tsx';
 import { ChangesButton } from './ChangesButton.tsx';
@@ -54,7 +55,7 @@ import { CvText } from './CvText.tsx';
 import { SplitDivider, splitOf } from './Divider.tsx';
 import { EmailEditor } from './EmailEditor.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
-import { JobButton } from './JobButton.tsx';
+import { DocumentJob } from './JobButton.tsx';
 import { Popover } from './Popover.tsx';
 import { SaveState } from './SaveState.tsx';
 import { SidebarButton, useSidebar } from './Sidebar.tsx';
@@ -172,7 +173,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   // What stands in the page's place when it has none.
   const side = view === 'text' || view === 'page' ? (isText ? 'words' : 'page') : view;
   const [zoom, setZoom] = useStored<(typeof ZOOMS)[number]>('cv-zoom', 'fit');
-  const [form, setForm] = useState<'details' | 'site' | 'sent' | 'words' | null>(null);
+  const [form, setForm] = useState<'details' | 'attach' | 'site' | 'sent' | 'words' | null>(null);
   const [menu, setMenu] = useState<{ kind: 'all' | 'look' | 'download'; anchor: DOMRect | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -388,7 +389,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
   );
   const actions = (
     <>
-      <JobButton job={cv.job} />
+      <DocumentJob cv={cv} onAttach={() => open('attach')} />
       <button type="button" onClick={() => open('details')} disabled={cv.status === 'trashed'}>
         Details
       </button>
@@ -637,6 +638,7 @@ function Editing({ cv, at, documents, library }: { cv: CvDocument; at: string | 
         </Popover>
       )}
       <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ documentId: cv.id }} name={cv.name} comments={notes.open} ready={() => live.flush()} note={claudeNote} />
+      {form === 'attach' && <AttachToJob cv={cv} documents={documents} before={() => live.flush()} onAttached={(id) => (id === cv.id ? void reload() : (window.location.hash = cvPath(id)))} onClose={() => setForm(null)} />}
       {form === 'details' && <CvDetails cv={cv} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'site' && source && <PutOnSite cv={cv} rules={rules} documents={documents} text={doc.text} source={source} layout={layoutDoc} checks={settled} flush={() => live.flush()} onDone={done} onClose={() => setForm(null)} />}

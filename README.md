@@ -254,6 +254,10 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
 - **A job's drafts** (`src/ui/JobDrafts.tsx`) are on its card and in its window: the CV and the letter, a
   link to the form, and the answers. The questions Claude couldn't answer come first. `applyAt` in `src/jobs/search.ts` knows where each job board has its
   form. For any other site, the link opens the post.
+- **Attaching a document** (`src/ui/AttachDocument.tsx`, `src/jobs/attach.ts`) puts a CV, a letter or an email of
+  the library with a job, from the job's window, the document's editor or its menu in the library. One that's on the
+  site, was sent or belongs to another job goes as a copy. Attaching the document itself takes its card off the
+  Changes page, and the form says so. "Take off" leaves it in the library.
 - **Filling in a form** is done by hand. The job's window has a button that copies each answer
   (`src/ui/CopyButton.tsx`), the PDFs and the letter's words (`src/cv/ready.ts`), and what every form asks
   for, like an email and a phone number (`src/ui/FormDetails.tsx`). Those are kept in the database, never here.

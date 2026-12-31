@@ -42,10 +42,15 @@ export const byWhom = (name: string) => (name === 'You' ? 'you' : name);
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+/** Whether every word of a search is somewhere in a text, whatever its accents and capitals. */
+export function hasWords(text: string, search: string): boolean {
+  const all = plain(text);
+  return plain(search).split(/\s+/).every((word) => all.includes(word));
+}
+
 /** Every word of the search has to be somewhere in the name, the category, the tags, who it went to or the text. A short list leaves its text out, since most CVs share their words. */
 export function matches(cv: CvDocument, search: string, category = '', text = cv.content): boolean {
-  const all = plain([cv.name, category, ...cv.tags, cv.sentTo ?? '', text].join('\n'));
-  return plain(search).split(/\s+/).every((word) => all.includes(word));
+  return hasWords([cv.name, category, ...cv.tags, cv.sentTo ?? '', text].join('\n'), search);
 }
 
 /** The library's name for a file: "Roger_Egito_CV_Designer.typ" is "Roger Egito CV Designer". */

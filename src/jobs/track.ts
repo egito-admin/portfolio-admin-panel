@@ -108,7 +108,9 @@ export function storyOf(events: JobEvent[], nameOf: (user: string | null) => str
       case 'added':
         return tell(imported ? 'Came from the spreadsheet' : made_by ? `Added by ${isMine ? 'you' : who}` : 'Found by the search');
       case 'attached':
-        return tell(through_claude ? `Claude drafted the ${slotName(details.slot ?? 'cv').replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase())}` : `${who} attached a document`);
+        return tell(through_claude ? `Claude drafted the ${slotName(details.slot ?? 'cv').replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase())}` : `${who} attached a document`, through_claude ? undefined : details.name);
+      case 'detached':
+        return tell(`${who} took a document off`, details.name);
       case 'edited':
         return tell(through_claude ? 'Claude drafted the answers' : `${who} edited the drafts`);
       case 'discarded':

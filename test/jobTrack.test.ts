@@ -101,6 +101,11 @@ describe('what happened', () => {
     expect(dayOf(at('2026-12-06'))).toBe('2026-12-06');
   });
 
+  test('names the documents a person attached or took off', () => {
+    const story = storyOf([event('attached', at('2026-12-07'), { details: { slot: 'cv', name: 'Writer CV' } }), event('detached', at('2026-12-08'), { made_by: 'b', details: { name: 'Writer CV' } })], nameOf);
+    expect(story.map(({ words, more }) => [words, more])).toEqual([['You attached a document', 'Writer CV'], ['Bia took a document off', 'Writer CV']]);
+  });
+
   test('one from the spreadsheet only has the days the sheet had', () => {
     const now = at('2026-12-27');
     const from = (sent: string | null) => storyOf([event('added', now, { details: { lane: 'import' } }), event('sent', now, { details: { at: sent, is_by_unknown: true } }), event('moved', now, { details: { to: 'rejected' } }), event('note', at('2026-12-28'), { details: { text: 'Wrote again' } })], nameOf);

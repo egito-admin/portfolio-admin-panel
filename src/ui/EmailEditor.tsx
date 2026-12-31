@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { editCard } from '../content/groups.ts';
+import { cvPath } from '../content/history.ts';
 import { addNote, cvNotes, loadNotes, type CvDocument } from '../cv/api.ts';
 import { blocks, checkEmail, warns } from '../cv/checks.ts';
 import { cursorOf } from '../content/cursors.ts';
@@ -12,6 +13,7 @@ import { countWords } from '../cv/source.ts';
 import type { useLibrary } from '../cv/useLibrary.ts';
 import { useLive } from '../cv/useLive.ts';
 import { useWorkspace } from '../workspace.tsx';
+import { AttachToJob } from './AttachDocument.tsx';
 import { backTo } from './back.ts';
 import { ChangesButton } from './ChangesButton.tsx';
 import { Checks } from './Checks.tsx';
@@ -25,7 +27,7 @@ import { MarkSent } from './CvSend.tsx';
 import { SplitDivider, splitOf } from './Divider.tsx';
 import { EmailText } from './EmailText.tsx';
 import { HistoryButton, useHistory } from './History.tsx';
-import { JobButton } from './JobButton.tsx';
+import { DocumentJob } from './JobButton.tsx';
 import { Notes, useNotes } from './Notes.tsx';
 import { Peers, type Peer } from './Peers.tsx';
 import { Popover } from './Popover.tsx';
@@ -66,7 +68,7 @@ export function EmailEditor({ cv, documents, library }: { cv: CvDocument; docume
   const narrow = useNarrow();
   const [view, setView] = useState<View>('text');
   const side = view === 'text' ? 'comments' : view;
-  const [form, setForm] = useState<'details' | 'sent' | 'words' | null>(null);
+  const [form, setForm] = useState<'details' | 'attach' | 'sent' | 'words' | null>(null);
   /** How much of the width the email takes. */
   const [split, setSplit] = useStored('mail-split', 0.62);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -111,7 +113,7 @@ export function EmailEditor({ cv, documents, library }: { cv: CvDocument; docume
   );
   const actions = (
     <>
-      <JobButton job={cv.job} />
+      <DocumentJob cv={cv} onAttach={() => open('attach')} />
       <button type="button" onClick={() => open('details')} disabled={cv.status === 'trashed'}>
         Details
       </button>
@@ -225,6 +227,7 @@ export function EmailEditor({ cv, documents, library }: { cv: CvDocument; docume
         </Popover>
       )}
       <ClaudeBox step={claudeStep} onStep={setClaudeStep} subject={{ documentId: cv.id }} name={cv.name} comments={notes.open} ready={() => live.flush()} note={cv.frozenAt ? 'This email was sent, so Claude never changes it. Ask for a copy, and it changes that one.' : undefined} />
+      {form === 'attach' && <AttachToJob cv={cv} documents={documents} before={() => live.flush()} onAttached={(id) => (id === cv.id ? void reload() : (window.location.hash = cvPath(id)))} onClose={() => setForm(null)} />}
       {form === 'details' && <CvDetails cv={cv} documents={documents} folders={folders} categories={categories} nameOf={nameOf} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'words' && <WordsToAvoid rules={rules} onSaved={reload} onClose={() => setForm(null)} />}
       {form === 'sent' && <MarkSent cv={cv} text={doc.text} source={null} layout={undefined} checks={checks} flush={() => live.flush()} onDone={async (message) => (setForm(null), await reload(), setNotice(message))} onClose={() => setForm(null)} />}

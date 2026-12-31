@@ -18,6 +18,7 @@ import { useApplication } from '../jobs/useApplication.ts';
 import { useNews } from '../news.ts';
 import { usePeople } from '../people.ts';
 import { useWho } from '../useWho.ts';
+import { AttachButton } from './AttachDocument.tsx';
 import { useNow } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
@@ -101,6 +102,7 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
         {drafts && (
           <div className="row job-papers">
             <JobPapers job={job.id} name={job.title} drafts={drafts} />
+            <AttachButton job={job} drafts={drafts} onAttached={read} />
           </div>
         )}
         {error && <p className="error">{error}</p>}

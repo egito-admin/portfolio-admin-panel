@@ -8,6 +8,7 @@ import { timesAt } from '../jobs/places.ts';
 import { isByFilter, type ShownJob } from '../jobs/proposals.ts';
 import { PLACES, REACH, sourceName } from '../jobs/stats.ts';
 import { useApplication } from '../jobs/useApplication.ts';
+import { AttachButton } from './AttachDocument.tsx';
 import { useNow } from './ClaudeBar.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { JobAsk } from './JobAsk.tsx';
@@ -33,6 +34,7 @@ export function JobDetails({ job, nameOf, onClose, onEdit, children }: { job: Sh
   const { work, read, error: draftsError } = useApplication(job.id);
   const now = useNow();
   const ask = work && lastAsk(work.requests, null);
+  const isDrafted = work !== null && work.drafts.documents.length + work.drafts.answers.length > 0;
   useEffect(() => {
     let isHere = true;
     loadPost(job.id).then(
@@ -83,9 +85,10 @@ export function JobDetails({ job, nameOf, onClose, onEdit, children }: { job: Sh
     <Modal title={job.title} onClose={onClose}>
       <div className="job-details">
         <p className="hint">{[job.company, job.location].filter(Boolean).join(' · ')}</p>
-        {work && work.drafts.documents.length + work.drafts.answers.length > 0 && (
+        {work && (
           <div className="row job-papers">
-            <JobPapers job={job.id} name={job.title} drafts={work.drafts} />
+            {isDrafted && <JobPapers job={job.id} name={job.title} drafts={work.drafts} />}
+            <AttachButton job={job} drafts={work.drafts} onAttached={read} />
           </div>
         )}
         {job.waiting && (
@@ -106,7 +109,7 @@ export function JobDetails({ job, nameOf, onClose, onEdit, children }: { job: Sh
           )}
         </dl>
         {draftsError && <p className="error">{draftsError}</p>}
-        {work && work.drafts.documents.length + work.drafts.answers.length > 0 && (
+        {work && isDrafted && (
           <>
             <h3>The application</h3>
             <JobDrafts job={job} work={work} onChanged={read} />

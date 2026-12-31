@@ -718,6 +718,7 @@ main { padding: 1.25rem; }
 .job-rating { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--line); }
 .job-rating .job-changes { font-size: 1em; }
 .job-text { margin: 0.4rem 0; font-size: 0.9em; }
+.row.job-papers:empty { display: none; }
 .row.job-papers { gap: 0.4rem; margin: 0; }
 .job-drafts { display: grid; gap: 0.6rem; margin: 0.6rem 0; }
 .job-drafts :is(.row, p) { margin: 0; }
@@ -1422,6 +1423,18 @@ blockquote.quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 .cv-templates button { width: 100%; padding: 0.3rem; font-size: 0.8em; overflow-wrap: anywhere; }
 .cv-templates button.on { border-color: var(--accent); background: rgb(120 169 255 / 0.18); }
 .cv-templates img { display: block; width: 100%; aspect-ratio: 210 / 297; margin-bottom: 0.3rem; border-radius: 3px; object-fit: cover; object-position: top; background: #fff; }
+
+/* One of many to pick, in a form (AttachDocument.tsx). */
+.pick-list { display: grid; gap: 0.15rem; max-height: 40vh; margin: 0.6rem 0; padding: 0.2rem; overflow: auto; }
+.pick-list label { display: flex; gap: 0.6rem; align-items: center; padding: 0.4rem 0.55rem; border-radius: 6px; cursor: pointer; }
+.pick-list label:hover { background: rgb(255 255 255 / 0.05); }
+.pick-list label:has(:checked) { background: rgb(120 169 255 / 0.18); }
+.pick-list label:has(:focus-visible) { outline: 2px solid var(--accent); }
+.pick-list input { flex: none; width: auto; min-height: 0; margin: 0; }
+.pick-list span { min-width: 0; overflow-wrap: anywhere; }
+.pick-list small { display: block; color: var(--muted); }
+.attach-copy { margin: 0.75rem 0; }
+.attach-copy .hint { margin: 0.4rem 0 0; }
 
 /* The job search (JobsPage.tsx) and what its lists add to the library's. */
 .mode-switch a { display: flex; gap: 0.5rem; align-items: center; color: inherit; text-decoration: none; }

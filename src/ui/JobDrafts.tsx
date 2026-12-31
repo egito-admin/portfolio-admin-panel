@@ -9,6 +9,7 @@ import { ask as askAbout, useRequests } from '../claude.ts';
 import { isClosed, standingOf } from '../content/claude.ts';
 import { needsYou, type Answer } from '../jobs/answers.ts';
 import { changesTo, isAtWork, isSaid, isUnchecked, lastAsk, stepsOn, type Step, type Work } from '../jobs/application.ts';
+import { detachDocument } from '../jobs/attach.ts';
 import { slotName } from '../jobs/proposals.ts';
 import { answersPath, jobPath } from '../jobs/route.ts';
 import { applyAt, type Posted } from '../jobs/search.ts';
@@ -83,7 +84,7 @@ export function JobDrafts({ job, work, onChanged, isSent = false, isCard = false
               </a>
             </span>
           ) : (
-            <ReadyDocument document={document} />
+            <ReadyDocument document={document} onTakeOff={isSent || isAtWork(requests, now, document.id) ? undefined : () => detachDocument(document.id).then(onChanged)} />
           )}
           {stepsOf(document.id, `the ${slotName(document.slot)}`)}
           {checkOf(document.id, `the ${slotName(document.slot)}`)}

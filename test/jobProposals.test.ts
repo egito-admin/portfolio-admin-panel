@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { cardsOf, changesOf, draftsGone, isByFilter, isStale, withProposals, type Drafts, type JobProposal } from '../src/jobs/proposals.ts';
+import { cardsOf, changesOf, draftsGone, isByFilter, isStale, withProposals, type Drafts, type JobProposal, type Said } from '../src/jobs/proposals.ts';
 import type { Job } from '../src/jobs/stats.ts';
 
 const job = (id: string, more: Partial<Job> = {}): Job => ({ id, company: 'Tin Robot', title: 'Unity Developer', url: null, location: '', pay: '', found_at: '2026-12-01T00:00:00Z', posted_at: null, edited_at: null, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: '2026-12-01T00:00:00Z', status_note: '', is_applied: false, applied_at: null, applied_by: null, category: null, field: null, finds: [], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, board: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], ...more });
 const base = { why: '', revision: 1, author: 'me', updatedAt: '2026-12-20T10:00:00Z' };
 const status = (of: Job, data: { status: string; note?: string; sent_on?: string }, seen = of.status) => ({ ...base, id: `s${of.id}`, what: 'status', data, seen, job: { ...of, fit: null } }) as JobProposal;
 const fit = (of: Job, data: { fit: number; reach?: string; blockers?: Job['blockers']; category?: string }) => ({ ...base, id: `f${of.id}`, what: 'fit', data, job: { ...of, fit: 2 } }) as JobProposal;
-const add: JobProposal = { ...base, id: 'a', what: 'add', data: { title: 'Game Designer', company: 'Driftwood', url: 'https://driftwood.test/1', pay: '$10' } };
+const edit = (of: Job, data: Said) => ({ ...base, id: `e${of.id}`, what: 'edit', data, job: { ...of, fit: null } }) as JobProposal;
+const paid: Said = { pay: { from: '', to: '$10' }, is_remote: { from: null, to: true }, category: { from: 'Writer', to: null } };
 
 describe('the jobs with what Claude proposed', () => {
   it('shows a new status, says that it waits, and leaves the job itself alone', () => {
@@ -18,10 +19,11 @@ describe('the jobs with what Claude proposed', () => {
     expect(jobs[0]).not.toHaveProperty('waiting');
   });
 
-  it('lists a job to add, and the fit of one, beside a status of its own', () => {
+  it('shows what one says and its fit, beside a status of its own', () => {
     const one = job('1');
-    const [added, both] = withProposals([one], [add, fit(one, { fit: 4, reach: 'open', category: 'Writer' }), status(one, { status: 'ready' })]);
-    expect(added).toMatchObject({ id: 'a', title: 'Game Designer', status: 'new', waiting: 'add' });
+    const [changed, both] = withProposals([job('2', { category: 'Writer' }), one], [edit(job('2'), { ...paid, description: { from: 'Old', to: 'New' } }), fit(one, { fit: 4, reach: 'open', category: 'Writer' }), status(one, { status: 'ready' })]);
+    expect(changed).toMatchObject({ pay: '$10', is_remote: true, category: null, waiting: 'edit' });
+    expect(changed).not.toHaveProperty('description');
     expect(both).toMatchObject({ fit: 4, reach: 'open', category: 'Writer', status: 'ready', waiting: 'status' });
   });
 
@@ -30,12 +32,15 @@ describe('the jobs with what Claude proposed', () => {
     const proposal = status(moved, { status: 'skipped', note: 'No' }, 'new');
     expect(isStale(proposal)).toBe(true);
     expect(withProposals([moved], [proposal])).toEqual([moved]);
+    expect(isStale(edit(job('1'), { title: { from: 'Another', to: 'Third' } }))).toBe(true);
+    expect(isStale(edit(job('1'), { title: { from: 'Unity Developer', to: 'Third' } }))).toBe(false);
   });
 
   it('puts several ratings on one card, and leaves one alone as it is', () => {
     const [one, two] = [fit(job('1'), { fit: 4 }), fit(job('2'), { fit: 1 })];
-    expect(cardsOf([add, one, two])).toEqual({ ratings: [one, two], others: [add], count: 2 });
-    expect(cardsOf([add, one])).toEqual({ ratings: [], others: [add, one], count: 2 });
+    const other = edit(job('3'), paid);
+    expect(cardsOf([other, one, two])).toEqual({ ratings: [one, two], others: [other], count: 2 });
+    expect(cardsOf([other, one])).toEqual({ ratings: [], others: [other, one], count: 2 });
     expect(cardsOf([])).toEqual({ ratings: [], others: [], count: 0 });
   });
 
@@ -49,7 +54,11 @@ describe('the jobs with what Claude proposed', () => {
       { label: 'Eligibility', after: "Can't take it" },
       { label: 'Obstacles', before: 'C++ (just so you know)', after: 'Asks for German (pretty bad for you), C++ (just so you know)' },
     ]);
-    expect(changesOf(add)).toEqual([{ label: 'Pay', after: '$10' }]);
+    expect(changesOf(edit(job('1'), { ...paid, description: { from: 'Old', to: 'New' } }))).toEqual([
+      { label: 'Where', after: 'Remote' },
+      { label: 'Pay', after: '$10' },
+      { label: 'Category', before: 'Writer', after: 'Nothing' },
+    ]);
   });
 });
 

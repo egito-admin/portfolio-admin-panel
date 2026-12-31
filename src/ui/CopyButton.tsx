@@ -7,14 +7,18 @@ import { Icon } from './Sidebar.tsx';
 interface Props {
   /** What it copies, or how to get it when that takes a moment. */
   text: string | (() => Promise<string>);
+  /** The same with its look, for where that can be pasted. Goes with a `text` that takes a moment. */
+  html?: () => Promise<string>;
   /** What it is, for a screen reader. */
   about: string;
   label?: string;
   /** What it says once it's copied. */
   done?: string;
+  /** The main thing to do where it is. */
+  isMain?: boolean;
 }
 
-export function CopyButton({ text, about, label = 'Copy', done = 'Copied' }: Props) {
+export function CopyButton({ text, html, about, label = 'Copy', done = 'Copied', isMain = false }: Props) {
   /** What was copied, so it says "Copy" again once that changes. */
   const [copied, setCopied] = useState<Props['text'] | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -31,7 +35,8 @@ export function CopyButton({ text, about, label = 'Copy', done = 'Copied' }: Pro
           failure = problem;
           throw problem;
         });
-        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': words.then((found) => new Blob([found], { type: 'text/plain' })) })]);
+        const as = (type: string, found: Promise<string>) => ({ [type]: found.then((content) => new Blob([content], { type })) });
+        await navigator.clipboard.write([new ClipboardItem({ ...as('text/plain', words), ...(html && as('text/html', html())) })]);
       }
       setCopied(() => text);
     } catch {
@@ -42,7 +47,7 @@ export function CopyButton({ text, about, label = 'Copy', done = 'Copied' }: Pro
   const isCopied = copied !== null && (typeof text !== 'string' || copied === text);
   return (
     <>
-      <button type="button" className={`small with-icon copy-button ${isCopied ? 'done' : ''}`} aria-label={`${label}: ${about}`} disabled={isBusy} onClick={() => void copy()}>
+      <button type="button" className={`${isMain ? 'primary' : 'small'} with-icon copy-button ${isCopied ? 'done' : ''}`} aria-label={`${label}: ${about}`} disabled={isBusy} onClick={() => void copy()}>
         <Icon of={isCopied ? faCheck : faCopy} />
         <span aria-live="polite">{isBusy ? 'Copying…' : isCopied ? done : label}</span>
       </button>

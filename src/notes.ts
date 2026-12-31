@@ -1,6 +1,6 @@
 /**
- * What the comments on CVs and on games' write-ups have in common. Both are rows of the
- * same shape, in a table each, and who can do what is up to the database.
+ * What the comments on CVs, on games' write-ups, on form answers and on the context's files have in common.
+ * They're rows of the same shape, in a table each, and who can do what is up to the database.
  */
 import { claudeFor } from './content/claude.ts';
 import type { NoteColor } from './content/colors.ts';
@@ -38,7 +38,7 @@ export const fail = (what: string, error: { message: string } | null) => {
 };
 
 /** What can be done to a comment that's already there. */
-export const notesIn = (table: 'cv_notes' | 'portfolio_notes') => ({
+export const notesIn = (table: 'cv_notes' | 'portfolio_notes' | 'job_answer_notes' | 'context_notes') => ({
   edit: async (id: string, { body, color }: Written) => fail('Changing the comment', (await supabase.from(table).update({ body, color }).eq('id', id)).error),
   finish: async (id: string, done: boolean) => fail('Settling the comment', (await supabase.from(table).update({ done }).eq('id', id)).error),
   remove: async (id: string) => fail('Deleting the comment', (await supabase.from(table).delete().eq('id', id)).error),

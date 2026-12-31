@@ -32,14 +32,14 @@ export interface Category {
   siteRole: string | null;
 }
 
-export type Purpose = 'cv' | 'letter';
+export type Purpose = 'cv' | 'letter' | 'email';
 
 export interface CvDocument {
   id: string;
   kind: 'cv' | 'layout';
   /** What it's for, a layout too. A letter only takes a layout made for letters. */
   purpose: Purpose;
-  /** A letter that's only words, for an email or a form: no Typst code, layout or page. */
+  /** Only words: an email, or a letter for a form. No Typst code, layout or page. */
   isText: boolean;
   name: string;
   /** Null for one in no folder, like every layout. */
@@ -192,6 +192,12 @@ export async function changeCv(id: string, details: Details): Promise<void> {
   const row = Object.fromEntries(Object.entries(details).map(([key, value]) => [names[key as keyof Details], value]));
   const { error } = await supabase.from('cv_documents').update(row).eq('id', id);
   fail('Changing the CV', error);
+}
+
+/** Turns a letter that's only words into an email, with lines on top for who it's to and its subject. */
+export async function letterToEmail(id: string): Promise<void> {
+  const { error } = await supabase.rpc('cv_to_email', { doc: id });
+  fail('Turning it into an email', error);
 }
 
 /** Copies a CV or a layout as it is now, with its files. */

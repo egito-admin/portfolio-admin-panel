@@ -1,5 +1,5 @@
 /**
- * The board's card of a CV, a letter or a layout: how it was published last beside how it is
+ * The board's card of a CV, a letter, an email or a layout: how it was published last beside how it is
  * now, drawn as its pages with the words that changed marked, and its code in the drawer, like a
  * game's card (Compare.tsx). What Claude did besides, like a new name, and files that changed
  * stand over the pages. It stays as it was opened while someone edits on, and only that can be
@@ -12,6 +12,7 @@ import { undecidedOn } from '../content/claudeCards.ts';
 import { CODE, editCard, editCards } from '../content/groups.ts';
 import { columnOf, sendBackOf } from '../content/review.ts';
 import { readObject } from '../cv/api.ts';
+import { readable } from '../cv/email.ts';
 import { readEdits, type ReadEdits } from '../cv/edits.ts';
 import { isImage, isText } from '../cv/files.ts';
 import { hasPage, nounOf } from '../cv/library.ts';
@@ -136,10 +137,11 @@ export function CvEditPage({ id, file }: { id: string; file: string | null }) {
   // One that's being deleted has no page to come, so its text says it all.
   const isDrawn = read !== null && hasPage(read.document) && !isDeleted;
   const side = (which: 'before' | 'after', label: string): Side => ({ key: `${id} ${which} ${read!.document.version}`, label, ...read![which] });
+  const shown = (text: string) => (read?.document.purpose === 'email' ? readable(text) : text);
   const diff = read && (
     <section data-file={CODE}>
       <DiffLegend labels={labels} />
-      {isCodeChanged ? <TextDiff before={isNew ? '' : read.before.content} after={isDeleted ? '' : read.after.content} isNew={isNew} /> : <p className="hint">The text is the same.</p>}
+      {isCodeChanged ? <TextDiff before={isNew ? '' : shown(read.before.content)} after={isDeleted ? '' : shown(read.after.content)} isNew={isNew} /> : <p className="hint">The text is the same.</p>}
     </section>
   );
 

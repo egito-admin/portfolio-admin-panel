@@ -11,21 +11,41 @@ import { supabase } from '../supabase.ts';
 /** The most jobs in one go, which is what Claude's list has room for. */
 export const MOST = 30;
 
-export const DRAFTS = { cv: 'CV', letter: 'Cover letter', answers: 'Answers to the form' } as const;
+export const DRAFTS = { cv: 'CV', letter: 'Cover letter', email: 'Email to apply with', answers: 'Answers to the form' } as const;
 export type Draft = keyof typeof DRAFTS;
-const IN_WORDS: Record<Draft, string> = { cv: 'the CV', letter: 'the cover letter', answers: 'the answers to the form' };
+/** What most jobs ask for. An email is only for the ones that take applications by one. */
+export const USUAL: Draft[] = ['cv', 'letter', 'answers'];
+const IN_WORDS: Record<Draft, string> = { cv: 'the CV', letter: 'the cover letter', email: 'the email', answers: 'the answers to the form' };
 export const listed = (names: string[]) => new Intl.ListFormat('en-US').format(names);
 
 /** What Claude reads in each job's request. `isMore` is for jobs that have some of it already. */
 export function draftWords(wanted: readonly Draft[], note: string, isMore: boolean): string {
   const all = Object.keys(DRAFTS) as Draft[];
-  const [chosen, others] = [all.filter((one) => wanted.includes(one)), all.filter((one) => !wanted.includes(one))];
+  const [chosen, others] = [all.filter((one) => wanted.includes(one)), USUAL.filter((one) => !wanted.includes(one))];
   const words = (drafts: Draft[]) => listed(drafts.map((one) => IN_WORDS[one]));
   return [
     `${others.length ? 'Only draft' : 'Draft'} ${words(chosen)}.${others.length ? ` Leave out ${words(others)}.` : ''}`,
     ...(isMore ? ["If some of it is drafted already, keep that as it is and only add what's missing, unless the words below say otherwise."] : []),
     ...(note.trim() ? [note.trim()] : []),
   ].join('\n\n');
+}
+
+/** What Claude can do for a job as it's added. */
+export const WANTS = { rate: 'Rate it', cv: 'Draft a CV', letter: 'Draft a cover letter', email: 'Write an email' } as const;
+export type Want = keyof typeof WANTS;
+/** The same in what Claude reads. A rating by hand never counts, since it was asked for its own. */
+export function wantWords(wants: readonly Want[], note: string): string {
+  const drafts = wants.filter((one) => one !== 'rate');
+  return [
+    wants.includes('rate') ? 'Rate it by its post, and ignore the rating it has, if any.' : "Don't rate it.",
+    drafts.length ? draftWords(drafts, '', false) : "Don't draft anything.",
+    ...(note.trim() ? [note.trim()] : []),
+  ].join('\n\n');
+}
+/** What Claude reads to add a job: where its post is, and what to do with it after that. */
+export function addWords({ url, hasText, images, wants, note }: { url: string; hasText: boolean; images: number; wants: readonly Want[]; note: string }): string {
+  const post = [...(url ? [`Its link: ${url}`] : []), ...(hasText ? ['The text of its post is attached.'] : []), ...(images ? [images === 1 ? 'The attached image shows its post.' : 'The attached images show its post.'] : [])];
+  return [`Add this job to the panel. ${post.join(' ')}`, wantWords(wants, note)].join('\n\n');
 }
 
 export interface Asked {

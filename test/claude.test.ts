@@ -7,7 +7,7 @@ const NOW = Date.parse('2026-12-24T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const ID = '83bb5852-384d-4c64-92cf-696283d83998';
 const request = (change: Partial<ClaudeRequest> = {}): ClaudeRequest => ({
-  id: ID, documentId: null, game: 'snake', jobId: null, answerId: null, instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
+  id: ID, documentId: null, game: 'snake', jobId: null, answerId: null, contextPath: null, addsJob: false, instructions: 'Shorter', askedBy: 'ana', askedAt: ago(60_000),
   startedAt: null, heardAt: null, finishedAt: null, summary: null, outcome: null, reply: null, repliedAt: null, saves: 0, stoppedAt: null, settledAt: null, dismissedAt: null, name: null, leftToDo: null, fromChat: false, chatUrl: null, holds: [], proposed: [], done: [], ...change,
 });
 
@@ -186,7 +186,7 @@ describe('an attachment', () => {
 describe('what it did', () => {
   const action = (change: Partial<Action> = {}): Action => ({
     id: 1, action: 'rename', kind: 'cv', item: ID, name: 'Designer', affects: [], madeAt: ago(1000), settledAt: null, revertedAt: null, revertedBy: null,
-    isGone: false, isText: false, isLetter: false, forJob: false, before: { name: 'Designer' }, after: { name: 'Main' }, ...change,
+    isGone: false, isText: false, purpose: null, forJob: false, before: { name: 'Designer' }, after: { name: 'Main' }, ...change,
   });
 
   test('ties a request to everything it touched, and not only to what it was asked about', () => {
@@ -200,13 +200,13 @@ describe('what it did', () => {
     expect(itemPath({ kind: 'media', item: 'shared/a.webp' })).toBe('/media?shared');
     expect(textKey({ kind: 'site', item: 'tags' })).not.toBe(textKey({ kind: 'post', item: 'tags' }));
     expect(claudeRoute(`${claudePath(ID)}?${textKey({ kind: 'site', item: 'tags' })}`)).toEqual({ id: ID, item: 'site/tags' });
-    expect(countDone({ done: [], proposed: [{ id: 'p', path: 'a.md', status: 'pending', what: 'edit', updatedAt: ago(0) }] })).toBe('1 proposed for the career context');
+    expect(countDone({ jobId: null, addsJob: false, done: [], proposed: [{ id: 'p', path: 'a.md', status: 'pending', what: 'edit', updatedAt: ago(0) }] })).toBe('1 proposed for the career context');
   });
 
   test("names a job's answer, and compares it like any other text", () => {
     const answer = action({ kind: 'answer', action: 'edit', isText: true, name: 'Why us?' });
     expect(`${kindName(answer)} "${answer.name}"`).toBe('answer to "Why us?"');
-    expect(itemPath(answer)).toBe('/jobs');
+    expect(itemPath(answer)).toBe(`/answers?answer=${answer.item}`);
     expect([isCompared(answer), isCompared(action({ isText: true })), isCompared(action({ isText: true, isGone: true }))]).toEqual([true, true, false]);
   });
 
@@ -236,4 +236,12 @@ describe('what it did', () => {
     expect(undoClaude('One.\nThree, by Claude.\n', edits).kept).toEqual([]);
     expect(undoClaude(edits[0]!.before, edits).kept).toEqual([]);
   });
+});
+
+test('a request says that it added its job, and not that nothing changed', () => {
+  const nothing = { done: [], proposed: [], jobId: null, addsJob: false };
+  expect(countDone(nothing)).toBe('Nothing was changed');
+  expect(countDone({ ...nothing, jobId: 'a', addsJob: true })).toBe('Added the job');
+  // Its rating may wait on a card of its own.
+  expect(countDone({ ...nothing, jobId: 'a' })).toBe('No drafts were changed');
 });

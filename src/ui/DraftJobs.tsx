@@ -1,7 +1,7 @@
 /** Asking Claude to draft the applications of one job or several: what to draft, anything to know, and the message for its chat. */
 import { useState, type FormEvent } from 'react';
 import { useConnection } from '../claude.ts';
-import { askDrafts, askedText, DRAFTS, draftWords, type Asked, type Draft } from '../jobs/draft.ts';
+import { askDrafts, askedText, DRAFTS, draftWords, USUAL, type Asked, type Draft } from '../jobs/draft.ts';
 import type { ShownJob } from '../jobs/proposals.ts';
 import { ConnectDialog } from './ClaudeButton.tsx';
 import { AppSwitch, ClaudeFrame } from './ClaudeFrame.tsx';
@@ -14,7 +14,7 @@ export function DraftJobs({ jobs, onAsked, onClose }: { jobs: ShownJob[]; onAske
   const app = useAppHere();
   const isFirst = useConnection().connected === false;
   const [isConnecting, setIsConnecting] = useState(isFirst);
-  const [wanted, setWanted] = useState<Draft[]>(ALL);
+  const [wanted, setWanted] = useState<Draft[]>(USUAL);
   const [note, setNote] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [sent, setSent] = useState<{ by: SendBy; asked: Asked } | null>(null);

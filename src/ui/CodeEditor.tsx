@@ -62,6 +62,8 @@ interface Props {
    * what it starts with.
    */
   live?: boolean;
+  /** Words to read and not code: no line numbers, the page's own letters, and as tall as what's in it. */
+  isProse?: boolean;
 }
 
 const NO_KEYS: KeyBinding[] = [];
@@ -98,6 +100,18 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
+/** Its colors come from what it's in, like the white page of an email. */
+const prose = EditorView.theme({
+  '&': { color: 'inherit', fontSize: 'inherit' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', overflow: 'visible' },
+  '.cm-content': { padding: '0', caretColor: 'currentColor' },
+  '.cm-line': { padding: '0' },
+  '.cm-gutters': { backgroundColor: 'transparent', border: 'none' },
+  '.cm-cursor': { borderLeftColor: 'currentColor' },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'rgb(120 169 255 / 0.35) !important' },
+});
+
 const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
   problems
     .filter((problem) => problem.line <= state.doc.lines)
@@ -106,7 +120,7 @@ const toDiagnostics = (state: EditorState, problems: Problem[]): Diagnostic[] =>
       return { from: line.from, to: line.to, severity: problem.severity, message: problem.message };
     });
 
-export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor, keys = NO_KEYS, language, label, readOnly = false, live = false }: Props) {
+export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor, keys = NO_KEYS, language, label, readOnly = false, live = false, isProse = false }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const [lock] = useState(() => new Compartment());
@@ -122,12 +136,12 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor
       state: EditorState.create({
         doc: value,
         extensions: [
-          lineNumbers(),
+          isProse ? EditorView.lineWrapping : lineNumbers(),
           history(),
           drawSelection(),
           language,
           lock.of(EditorState.readOnly.of(readOnly)),
-          theme,
+          isProse ? prose : theme,
           keymap.of([...keys, ...defaultKeymap, ...historyKeymap]),
           EditorView.contentAttributes.of({ 'aria-label': label, autocapitalize: 'sentences' }),
           EditorView.updateListener.of((update) => {
@@ -204,5 +218,5 @@ export function CodeEditor({ ref, value, onChange, problems, onPointer, onCursor
     view: () => view.current,
   }));
 
-  return <div ref={holder} className="code-editor" />;
+  return <div ref={holder} className={isProse ? 'prose-editor' : 'code-editor'} />;
 }

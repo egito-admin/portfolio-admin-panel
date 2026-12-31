@@ -1,5 +1,5 @@
 /**
- * The library: every CV and cover letter as text, in folders, to open, copy, tag, archive,
+ * The library: every CV, cover letter and email as text, in folders, to open, copy, tag, archive,
  * delete and download. The layouts, the look they share, have a list of their own. Only the
  * Owner and Admins get here. A CV opens in its editor (CvEditor.tsx).
  */
@@ -7,12 +7,14 @@ import { useMemo, useRef, useState, type DragEvent } from 'react';
 import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
 import { changeCv, createCv, loadFiles, loadVersions, openText, pinVersions, readObject, saveFolder, type Category, type CvDocument, type Folder, type Purpose } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
+import { emailOf, withHead } from '../cv/email.ts';
 import { categoryOfFile, isIn, libraryFiles, listOf, matches, nameOfFile, pathName, pathOf, type List, type Place, type Sort, type SortBy } from '../cv/library.ts';
 import { merge } from '../cv/live.ts';
 import { isLayoutText, readStamp, saysLetter } from '../cv/source.ts';
 import { useLibrary } from '../cv/useLibrary.ts';
 import { useStored } from './useStored.ts';
 import { zip } from '../cv/zip.ts';
+import { AnswerSheets, useSheets } from './AnswerSheets.tsx';
 import { CategoriesForm } from './CvCategories.tsx';
 import { CvList, CategoryIcon, sortBy, sortsOf } from './CvList.tsx';
 import { useHistory } from './History.tsx';
@@ -23,11 +25,12 @@ import { useCvMenu } from './useCvMenu.tsx';
 import { useNarrow } from './useNarrow.ts';
 import { WordsToAvoid } from './WordsToAvoid.tsx';
 
-const LISTS: Record<List, string> = { cv: 'CVs', letter: 'Cover letters', layout: 'Layouts' };
-const NEW: Record<List, string> = { cv: 'New CV', letter: 'New cover letter', layout: 'New layout' };
+const LISTS: Record<List, string> = { cv: 'CVs', letter: 'Cover letters', email: 'Emails', layout: 'Layouts' };
+const NEW: Record<List, string> = { cv: 'New CV', letter: 'New cover letter', email: 'New email', layout: 'New layout' };
 const ABOUT: Record<List, string> = {
   cv: 'Every CV, saved as text you can edit. Only the Owner and Admins see this page.',
-  letter: 'Every cover letter: with a page that becomes a PDF, or as only text for an email or a form.',
+  letter: 'Every cover letter: with a page that becomes a PDF, or as only text for a form.',
+  email: 'Every email to a company, as it will look in Outlook, with its subject and what to attach.',
   layout: "A layout is the look that CVs or cover letters share: their fonts, spacing and headings. Changing one changes everything that uses it, except what was already sent.",
 };
 
@@ -50,7 +53,9 @@ export function CvsPage() {
   const { documents, folders, categories, rules, noteCounts, error, reload, nameOf } = library;
   const history = useHistory();
   // Kept, so coming back from a CV shows the folder it was opened from.
-  const [list, setList] = useStored<List>('cv-library-kind', 'cv');
+  const [tab, setTab] = useStored<List | 'answers'>('cv-library-kind', 'cv');
+  const sheets = useSheets();
+  const list = tab === 'answers' ? 'cv' : tab;
   const inFolders = list !== 'layout';
   const [kept, setPlace] = useStored<Place>('cv-library-place', 'all');
   const [search, setSearch] = useState('');
@@ -101,7 +106,7 @@ export function CvsPage() {
       const done: string[] = [];
       // A new one gets the layout for its kind that's uploaded with it, or else the first one there is.
       const firstFor = (purpose: Purpose) => documents!.find((cv) => cv.kind === 'layout' && cv.purpose === purpose && cv.status === 'active')?.id;
-      const layoutIds = { cv: firstFor('cv'), letter: firstFor('letter') };
+      const layoutIds: Record<Purpose, string | undefined> = { cv: firstFor('cv'), letter: firstFor('letter'), email: undefined };
       for (const file of files) {
         const { content, id, version } = readStamp(await file.text());
         const known = documents!.find((cv) => cv.id === id);
@@ -112,16 +117,17 @@ export function CvsPage() {
           done.push(known.version === version ? `${known.name} updated.` : `${known.name} updated. It had changed since you downloaded it, so both edits are in it now. Give it a read.`);
         } else {
           const isText = /\.txt$/i.test(file.name);
+          const isEmail = isText && (list === 'email' || emailOf(content) !== null);
           const kind = !isText && isLayoutText(content) ? 'layout' : 'cv';
           // A file that doesn't say what it's for is for the list that's open.
-          const purpose: Purpose = isText || saysLetter(content) || list === 'letter' ? 'letter' : 'cv';
+          const purpose: Purpose = isEmail ? 'email' : isText || saysLetter(content) || list === 'letter' ? 'letter' : 'cv';
           const layoutId = kind === 'layout' || isText ? null : layoutIds[purpose];
           if (layoutId === undefined) throw new Error(`${file.name} needs a layout for ${purpose === 'cv' ? 'CVs' : 'cover letters'}. Upload one first.`);
           const name = nameOfFile(file.name);
           const said = categoryOfFile(file.name, categories)?.id ?? null;
-          const made = await createCv({ kind, purpose, isText, name, content, folderId: kind === 'cv' ? (openFolder?.id ?? null) : null, categoryId: kind === 'cv' ? (openCategory?.id ?? said) : null, layoutId });
+          const made = await createCv({ kind, purpose, isText, name, content: isEmail ? withHead(content) : content, folderId: kind === 'cv' ? (openFolder?.id ?? null) : null, categoryId: kind === 'cv' ? (openCategory?.id ?? said) : null, layoutId });
           if (kind === 'layout') layoutIds[purpose] = made.id;
-          done.push(`${name} added${kind === 'layout' ? ` to the layouts, for ${purpose === 'cv' ? 'CVs' : 'cover letters'}` : purpose === 'letter' ? ' to the cover letters' : ''}.`);
+          done.push(`${name} added${kind === 'layout' ? ` to the layouts, for ${purpose === 'cv' ? 'CVs' : 'cover letters'}` : purpose === 'letter' ? ' to the cover letters' : isEmail ? ' to the emails' : ''}.`);
         }
       }
       setNotice(done.join(' '));
@@ -221,6 +227,31 @@ export function CvsPage() {
     />
   );
 
+  const head = (
+    <div className="page-head">
+      <h1>Documents</h1>
+      <div className="mode-switch view-switch" role="group" aria-label="What to show">
+        {(Object.keys(LISTS) as List[]).map((id) => (
+          <button key={id} type="button" className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => (setTab(id), setPlace('all'), setTag(null), setCategory(null))}>
+            {LISTS[id]} <small>{documents.filter((cv) => listOf(cv) === id && cv.status === 'active').length}</small>
+          </button>
+        ))}
+        <button type="button" className={tab === 'answers' ? 'on' : ''} aria-pressed={tab === 'answers'} onClick={() => setTab('answers')}>
+          Form answers <small>{sheets.sheets?.filter(({ isSent }) => !isSent).length ?? ''}</small>
+        </button>
+      </div>
+      <p>{tab === 'answers' ? "What was written for each job's form, one question at a time. Claude looks at these when it answers a new form." : ABOUT[list]}</p>
+    </div>
+  );
+  if (tab === 'answers') {
+    return (
+      <div className="page list-page">
+        {head}
+        <AnswerSheets {...sheets} />
+      </div>
+    );
+  }
+
   return (
     <div className="cvs-space" onContextMenu={actions.menuOfSpace(openFolder?.id ?? null, openCategory?.id ?? null, inFolders)}>
       <div className="page list-page">
@@ -229,17 +260,7 @@ export function CvsPage() {
             {NEW[list]}
           </button>
         </BarActions>
-        <div className="page-head">
-          <h1>CVs and letters</h1>
-          <div className="mode-switch view-switch" role="group" aria-label="What to show">
-            {(Object.keys(LISTS) as List[]).map((id) => (
-              <button key={id} type="button" className={list === id ? 'on' : ''} aria-pressed={list === id} onClick={() => (setList(id), setPlace('all'), setTag(null), setCategory(null))}>
-                {LISTS[id]} <small>{documents.filter((cv) => listOf(cv) === id && cv.status === 'active').length}</small>
-              </button>
-            ))}
-          </div>
-          <p>{ABOUT[list]}</p>
-        </div>
+        {head}
         {error && <p className="error">{error}</p>}
         {actions.messages}
 
@@ -260,7 +281,7 @@ export function CvsPage() {
           <>
             <div className="list-tools">
               <input type="search" aria-label={`Search the ${LISTS[list]}`} placeholder={`Search names, ${inFolders ? 'categories, ' : ''}tags and text`} value={search} onChange={(event) => setSearch(event.target.value)} />
-              <button type="button" onClick={pickFiles} title="Typst files (.typ), or a letter that's only text (.txt). New ones go in the folder and the category that are open.">
+              <button type="button" onClick={pickFiles} title="Typst files (.typ), or a letter or an email as text (.txt). New ones go in the folder and the category that are open.">
                 Upload
               </button>
               <button type="button" disabled={!documents.length} onClick={downloadAll}>
@@ -353,7 +374,7 @@ export function CvsPage() {
             menuOfFolder={menuOfFolder}
           />
         ) : (
-          <p className="empty">{!documents.length ? 'No CVs yet. Upload a layout and its CVs to start.' : looking ? 'Nothing here matches.' : openFolder ? "This folder is empty. What you make or upload while it's open goes in it." : list === 'letter' && place === 'all' ? 'No cover letters yet. "New cover letter" starts one.' : 'Nothing here.'}</p>
+          <p className="empty">{!documents.length ? 'No CVs yet. Upload a layout and its CVs to start.' : looking ? 'Nothing here matches.' : openFolder ? "This folder is empty. What you make or upload while it's open goes in it." : list === 'letter' && place === 'all' ? 'No cover letters yet. "New cover letter" starts one.' : list === 'email' && place === 'all' ? 'No emails yet. "New email" starts one, and a job that only asks for an email gets one from Claude.' : 'Nothing here.'}</p>
         )}
 
         {actions.dialogs}

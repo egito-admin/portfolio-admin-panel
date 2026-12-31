@@ -1,17 +1,20 @@
 /**
- * What Claude wants to change about the jobs (egito-backend's job_proposals migration): one to add,
- * another status, how well one fits, or what to write to someone there. Each waits on the Changes page, and nothing of it is in the
+ * What Claude wants to change about the jobs (egito-backend's job_proposals migration): what one
+ * says, another status, how well it fits, or what to write to someone there. Each waits on the Changes page, and nothing of it is in the
  * jobs until a person approves it there. The Jobs page shows it already, marked as waiting.
  */
 import { ApiError } from '../api.ts';
+import { loadCategories } from '../cv/api.ts';
 import { supabase } from '../supabase.ts';
 import { ANSWER_COLUMNS, type Answer } from './answers.ts';
 import { STAGES } from './stages.ts';
-import { LEVELS, REACH, worstFirst, type Job, type Obstacle } from './stats.ts';
+import { LEVELS, PLACES, REACH, worstFirst, type Job, type Obstacle } from './stats.ts';
 
 /** The job as it is now. */
-export type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system' | 'board' | 'follow_up' | 'people'>;
-type Added = Pick<Job, 'title' | 'company' | 'url'> & Partial<Pick<Job, 'location' | 'pay'> & { description: string; posted_at: string; source: string; type: string }>;
+export type Now = Pick<Job, 'id' | 'title' | 'company' | 'url' | 'location' | 'status' | 'reach' | 'blockers' | 'fit' | 'finds' | 'system' | 'board' | 'follow_up' | 'people' | 'is_applied'>;
+/** What Claude can change of what a job says, by its column, with the category by its name. */
+const SAYS = { title: 'Job', company: 'Company', url: 'Link', location: 'Place', is_remote: 'Where', pay: 'Pay', posted_at: 'Posted', source: 'Found on', category: 'Category', description: 'The post' };
+export type Said = Partial<Record<keyof typeof SAYS, { from: string | boolean | null; to: string | boolean | null }>>;
 interface Moved {
   status: string;
   note?: string;
@@ -34,7 +37,7 @@ export interface Message {
 
 /** What Claude wrote for a job, to read before saying that it's ready. */
 export interface Drafts {
-  documents: { id: string; slot: 'cv' | 'letter' | 'text' }[];
+  documents: { id: string; slot: keyof typeof SLOT }[];
   answers: Answer[];
 }
 
@@ -45,7 +48,7 @@ export type JobProposal = {
   revision: number;
   author: string;
   updatedAt: string;
-} & ({ what: 'add'; data: Added } | { what: 'status'; data: Moved; job: Now; /** Its status when this was proposed. */ seen: string } | { what: 'fit'; data: Fit; job: Now } | { what: 'message'; data: Message; job: Now });
+} & ({ what: 'edit'; data: Said; job: Now } | { what: 'status'; data: Moved; job: Now; /** Its status when this was proposed. */ seen: string } | { what: 'fit'; data: Fit; job: Now } | { what: 'message'; data: Message; job: Now });
 
 /** How well one job fits. */
 export type Rating = Extract<JobProposal, { what: 'fit' }>;
@@ -66,7 +69,7 @@ const read = async <T>(what: string, query: PromiseLike<{ data: unknown; error: 
 interface Row {
   id: string;
   what: JobProposal['what'];
-  job_id: string | null;
+  job_id: string;
   data: unknown;
   why: string;
   seen: string;
@@ -74,7 +77,16 @@ interface Row {
   author: string;
   updated_at: string;
 }
-const asProposal = ({ job_id, updated_at, ...row }: Row, jobs?: Map<string, Now>) => ({ ...row, updatedAt: updated_at, ...(job_id && { job: jobs?.get(job_id) }) }) as JobProposal;
+const asProposal = ({ job_id, updated_at, ...row }: Row, jobs: Map<string, Now>) => ({ ...row, updatedAt: updated_at, job: jobs.get(job_id) }) as JobProposal;
+/** With the names of the categories, since the database has their ids. */
+async function withCategories(rows: Row[]): Promise<Row[]> {
+  if (!rows.some(({ what, data }) => what === 'edit' && 'category_id' in (data as object))) return rows;
+  const names = new Map((await loadCategories()).map(({ id, name }) => [id, name]));
+  return rows.map((row) => {
+    const { category_id: moved, ...data } = row.data as { category_id?: { from: string | null; to: string | null } };
+    return row.what === 'edit' && moved ? { ...row, data: { ...data, category: { from: names.get(moved.from ?? '') ?? null, to: names.get(moved.to ?? '') ?? null } } } : row;
+  });
+}
 
 /** What's drafted for each of these jobs. */
 export async function loadDrafts(ids: string[]): Promise<Map<string, Drafts>> {
@@ -95,15 +107,14 @@ export async function loadDrafts(ids: string[]): Promise<Map<string, Drafts>> {
 
 /** These jobs as they are now, by id. */
 export const loadJobs = async (ids: string[]) =>
-  new Map((await read<Now[]>('Reading the jobs', supabase.from('job_facts').select('id, title, company, url, location, status, reach, blockers, fit, finds, system, board, follow_up, people').in('id', ids))).map((job) => [job.id, job]));
+  new Map((await read<Now[]>('Reading the jobs', supabase.from('job_facts').select('id, title, company, url, location, status, reach, blockers, fit, finds, system, board, follow_up, people, is_applied').in('id', ids))).map((job) => [job.id, job]));
 
 export async function loadJobProposals(): Promise<JobProposal[]> {
   const rows = await read<Row[]>('Reading what Claude proposed for the jobs', supabase.from('job_proposals').select('id, what, job_id, data, why, seen, revision, author, updated_at').is('decided_at', null).order('updated_at'));
-  const ids = [...new Set(rows.flatMap(({ job_id }) => job_id ?? []))];
-  if (!ids.length) return rows.map((row) => asProposal(row));
+  if (!rows.length) return [];
+  const [known, named] = await Promise.all([loadJobs([...new Set(rows.map(({ job_id }) => job_id))]), withCategories(rows)]);
   // A job deleted between the two reads takes its proposals along.
-  const known = await loadJobs(ids);
-  return rows.filter(({ job_id }) => job_id === null || known.has(job_id)).map((row) => asProposal(row, known));
+  return named.filter(({ job_id }) => known.has(job_id)).map((row) => asProposal(row, known));
 }
 
 /** Makes it so. The database refuses one that Claude changed since, or whose job someone moved. */
@@ -115,7 +126,7 @@ export async function declineJob({ id, revision }: JobProposal, keep: string[] =
   await read("That didn't work", supabase.rpc('job_decline', { proposal: id, expected: revision, keep }));
 }
 
-const SLOT = { cv: 'CV', letter: 'cover letter', text: 'letter as text' };
+const SLOT = { cv: 'CV', letter: 'cover letter', text: 'letter as text', email: 'email' };
 export const slotName = (slot: keyof typeof SLOT) => SLOT[slot].replace(/^./, (first) => first.toUpperCase());
 /** What discarding a job's drafts throws away and what it leaves in the library, in words. */
 export function draftsGone({ documents, answers }: Drafts, kept: ReadonlySet<string>): { gone: string[]; stays: string[] } {
@@ -135,17 +146,24 @@ export const STATUS: Record<string, string> = {
   // Here it's beside the one above.
   rejected: 'They said no',
 };
+/** What someone changed of a job, by its columns, in words. */
+export const namesOf = (fields: string[]) => new Intl.ListFormat('en-US').format(fields.map((field) => ({ ...SAYS, category_id: 'Category', reach: 'Eligibility', fit: 'Rating', fit_notes: 'Why that rating' })[field] ?? field));
 const statusName = (status: string) => STATUS[status] ?? status;
 const reachName = (reach: string) => (reach === 'closed' ? "Can't take it" : (REACH[reach] ?? reach));
 
 const obstaclesText = (obstacles: Obstacle[] = []) => worstFirst(obstacles).map(({ text, level }) => `${text} (${LEVELS[level].toLowerCase()})`).join(', ');
 
+const saidAs = (field: keyof typeof SAYS, value: string | boolean | null) => (field === 'is_remote' ? PLACES[String(value)] : field === 'posted_at' ? (value as string | null)?.slice(0, 10) : (value as string)) || null;
+
 /** What it changes, one line each, with what's there now when there's something. */
 export function changesOf(proposal: JobProposal): { label: string; before?: string; after: string }[] {
   const line = (label: string, after: string | null | undefined, before?: string | null) => (after ? [{ label, after, ...(before && before !== after ? { before } : {}) }] : []);
-  if (proposal.what === 'add') {
-    const { location, pay, posted_at, source, type } = proposal.data;
-    return [...line('Place', location), ...line('Pay', pay), ...line('Category', type), ...line('Found on', source), ...line('Posted', posted_at?.slice(0, 10))];
+  if (proposal.what === 'edit') {
+    // The post is long, so its card compares it on its own.
+    return (Object.keys(SAYS) as (keyof typeof SAYS)[]).flatMap((field) => {
+      const change = field !== 'description' && proposal.data[field];
+      return change ? line(SAYS[field], saidAs(field, change.to) ?? 'Nothing', saidAs(field, change.from)) : [];
+    });
   }
   if (proposal.what === 'status') {
     const { status, note, sent_on } = proposal.data;
@@ -169,8 +187,10 @@ export function changesOf(proposal: JobProposal): { label: string; before?: stri
   ];
 }
 
-/** Whether a person moved the job after this was proposed, so it can only be discarded. */
-export const isStale = (proposal: JobProposal) => proposal.what === 'status' && proposal.job.status !== proposal.seen;
+/** Whether a person moved or changed the job after this was proposed, so it can only be discarded. */
+export const isStale = (proposal: JobProposal) =>
+  (proposal.what === 'status' && proposal.job.status !== proposal.seen) ||
+  (proposal.what === 'edit' && (['title', 'company', 'url', 'location'] as const).some((field) => proposal.data[field] && proposal.data[field].from !== proposal.job[field]));
 
 export type ShownJob = Job & { /** What of it waits for a yes in Changes. */ waiting?: JobProposal['what']; /** What Claude wrote for it, which waits too. */ message?: Message };
 
@@ -179,15 +199,14 @@ export const isByFilter = ({ status, rejected_by, waiting }: Pick<ShownJob, 'sta
 
 /** The jobs as they'd be with everything that waits, for the list only. What's counted anywhere is what's approved. */
 export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[] {
-  const about = Map.groupBy(proposals.filter((one) => one.what !== 'add' && !isStale(one)), (one) => (one as Extract<JobProposal, { job: Now }>).job.id);
-  const added = proposals.flatMap(({ id, what, data, updatedAt }): ShownJob[] => {
-    if (what !== 'add') return [];
-    const { title, company, url, location = '', pay = '', posted_at = null, type = null } = data as Added;
-    return [{ id, title, company, url, location, pay, posted_at, edited_at: null, found_at: updatedAt, reach: null, reach_why: '', is_remote: null, blockers: [], status: 'new', status_at: updatedAt, status_note: '', is_applied: false, applied_at: null, applied_by: null, category: type, field: null, finds: [{ via: 'hand', url, at: updatedAt }], rejected_by: null, people: [], fit: null, fit_notes: '', is_favorite: false, system: null, board: null, next_step: '', next_on: null, next_at: null, follow_up: '', helpers: [], waiting: 'add' }];
-  });
-  const changed = jobs.map((job) =>
+  const about = Map.groupBy(proposals.filter((one) => !isStale(one)), ({ job }) => job.id);
+  return jobs.map((job) =>
     (about.get(job.id) ?? []).reduce<ShownJob>((now, one) => {
       if (one.what === 'fit') return { ...now, fit: one.data.fit, fit_notes: one.data.fit_notes ?? '', reach: one.data.reach ?? now.reach, blockers: one.data.blockers ?? now.blockers, category: one.data.category ?? now.category, waiting: now.waiting ?? 'fit' };
+      if (one.what === 'edit') {
+        const { description: _, source: __, ...said } = one.data;
+        return { ...now, ...Object.fromEntries(Object.entries(said).map(([field, { to }]) => [field, to])), waiting: now.waiting ?? 'edit' };
+      }
       if (one.what === 'message') return { ...now, message: one.data, waiting: now.waiting ?? 'message' };
       if (one.what !== 'status') return now;
       const { status, note = '', sent_on } = one.data;
@@ -195,5 +214,4 @@ export function withProposals(jobs: Job[], proposals: JobProposal[]): ShownJob[]
       return status === 'applied' ? { ...moved, status: 'waiting', is_applied: true, applied_at: sent_on ? `${sent_on}T12:00:00Z` : one.updatedAt, applied_by: one.author } : { ...moved, status };
     }, job),
   );
-  return [...added, ...changed];
 }

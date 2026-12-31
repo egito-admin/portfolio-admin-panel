@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { phraseChanges } from '../content/compare.ts';
 import { cvComparePath } from '../content/history.ts';
 import { presentSource, type CvDocument } from '../cv/api.ts';
+import { readable } from '../cv/email.ts';
 import type { Source } from '../cv/files.ts';
 import { hasPage } from '../cv/library.ts';
 import { useDrawing } from '../cv/useDrawing.ts';
@@ -99,7 +100,7 @@ export function CvTextDiff({ left, right, labels }: Pick<Props, 'left' | 'right'
   return (
     <>
       <DiffLegend labels={labels} />
-      {left?.content === right.content ? <p className="hint">The text is the same on both sides.</p> : <TextDiff before={left?.content ?? ''} after={right.content} isNew={!left} />}
+      {left?.content === right.content ? <p className="hint">The text is the same on both sides.</p> : <TextDiff before={readable(left?.content ?? '')} after={readable(right.content)} isNew={!left} />}
     </>
   );
 }

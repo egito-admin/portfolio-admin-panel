@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { needsYou, type Answer } from '../src/jobs/answers.ts';
 
-const answer = (over: Partial<Answer>): Answer => ({ id: '1', question: 'When can you start?', answer: '', needs_input: null, max_length: null, is_required: false, version: 1, ...over });
+const answer = (over: Partial<Answer>): Answer => ({ id: '1', question: 'When can you start?', answer: '', needs_input: null, max_length: null, is_required: false, version: 1, text_version: 1, ...over });
 
 test.each<[string, Partial<Answer>, boolean]>([
   ['one that Claude asks about', { answer: 'Soon', needs_input: 'Which day?' }, true],

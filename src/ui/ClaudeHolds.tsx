@@ -23,7 +23,7 @@ function Ask({ hold }: { hold: Hold }) {
   return (
     <span>
       <strong>
-        {hold.what === 'delete' ? 'Delete' : 'Change'} the {kindName({ kind: hold.kind, item: hold.item, isLetter: false })} <a href={`#${itemPath({ kind: hold.kind, item: hold.item })}`}>{hold.kind === 'post' ? nameOf(hold.item) : hold.name}</a>
+        {hold.what === 'delete' ? 'Delete' : 'Change'} the {kindName({ kind: hold.kind, item: hold.item, purpose: null })} <a href={`#${itemPath({ kind: hold.kind, item: hold.item })}`}>{hold.kind === 'post' ? nameOf(hold.item) : hold.name}</a>
       </strong>
       {hold.affects.length > 0 && (
         <small>

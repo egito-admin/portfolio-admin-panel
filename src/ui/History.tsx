@@ -11,8 +11,8 @@
  * review and publishing like any edit.
  *
  * In a game's editor the icon opens only that game's commits, and a commit opens its
- * comparison straight away. A CV's versions aren't commits, so they have a drawer and a
- * comparison of their own (CvHistory.tsx), made of the pieces here.
+ * comparison straight away. The versions of a CV or a context file aren't commits, so they have
+ * a drawer and a comparison of their own (CvHistory.tsx, ContextHistory.tsx), made of the pieces here.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { loadHistory, loadVersion, type Against, type History, type HistoryEntry, type Version, type VersionFile } from '../api.ts';
@@ -35,12 +35,14 @@ import { useCloseRequest } from './useCloseRequest.ts';
 import { useNarrow } from './useNarrow.ts';
 
 interface HistoryState {
-  /** Whether the drawer is open, and for which game or CV (null for the whole site). */
+  /** Whether the drawer is open, and for which game, CV or context file (null for the whole site). */
   open: boolean;
   slug: string | null;
   cv: string | null;
+  file: string | null;
   show: (slug: string | null) => void;
   showCv: (id: string) => void;
+  showFile: (path: string) => void;
   hide: () => void;
   /** The commits the drawer listed last, so a comparison can name its commit. */
   entries: HistoryEntry[];
@@ -52,12 +54,15 @@ interface HistoryState {
 
 const HistoryContext = createContext<HistoryState | null>(null);
 
+/** What the drawer is about: nothing in particular, so the whole site. */
+const OF_SITE: Pick<HistoryState, 'slug' | 'cv' | 'file'> = { slug: null, cv: null, file: null };
+
 export function HistoryProvider({ children }: { children: ReactNode }) {
-  const [drawer, setDrawer] = useState<{ open: boolean; slug: string | null; cv: string | null }>({ open: false, slug: null, cv: null });
+  const [drawer, setDrawer] = useState({ open: false, ...OF_SITE });
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [highlight, setHighlight] = useState(true);
   const state = useMemo<HistoryState>(
-    () => ({ ...drawer, show: (slug) => setDrawer({ open: true, slug, cv: null }), showCv: (cv) => setDrawer({ open: true, slug: null, cv }), hide: () => setDrawer((now) => ({ ...now, open: false })), entries, setEntries, highlight, setHighlight }),
+    () => ({ ...drawer, show: (slug) => setDrawer({ open: true, ...OF_SITE, slug }), showCv: (cv) => setDrawer({ open: true, ...OF_SITE, cv }), showFile: (file) => setDrawer({ open: true, ...OF_SITE, file }), hide: () => setDrawer((now) => ({ ...now, open: false })), entries, setEntries, highlight, setHighlight }),
     [drawer, entries, highlight],
   );
   return <HistoryContext.Provider value={state}>{children}</HistoryContext.Provider>;
@@ -78,11 +83,11 @@ function HistoryIcon() {
   );
 }
 
-/** The bar's history button: the whole site's commits, or one game's or one CV's in its editor. */
-export function HistoryButton({ slug = null, cv = null }: { slug?: string | null; cv?: string | null }) {
+/** The bar's history button: the whole site's commits, or in an editor, those of its game, its CV or its context file. */
+export function HistoryButton({ slug = null, cv = null, file = null }: { slug?: string | null; cv?: string | null; file?: string | null }) {
   const history = useHistory();
-  const on = history.open && history.slug === slug && history.cv === cv;
-  const label = slug ? "This game's version history" : cv ? 'Its version history' : 'Version history';
+  const on = history.open && history.slug === slug && history.cv === cv && history.file === file;
+  const label = slug ? "This game's version history" : cv || file ? 'Its version history' : 'Version history';
   return (
     <button
       type="button"
@@ -90,7 +95,7 @@ export function HistoryButton({ slug = null, cv = null }: { slug?: string | null
       aria-pressed={on}
       aria-label={label}
       title={label}
-      onClick={() => (on ? history.hide() : cv ? history.showCv(cv) : history.show(slug))}
+      onClick={() => (on ? history.hide() : cv ? history.showCv(cv) : file ? history.showFile(file) : history.show(slug))}
     >
       <HistoryIcon />
     </button>

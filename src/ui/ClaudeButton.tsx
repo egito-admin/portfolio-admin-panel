@@ -11,6 +11,7 @@ import { chatLink, CONNECT_LINK, requestText, type SentFile, type Subject } from
 import { useAttachments } from './Attachments.tsx';
 import { AppSwitch, ClaudeFrame } from './ClaudeFrame.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
+import { PastButton } from './ClaudePast.tsx';
 import { APP_LABEL, sendToClaude, useAppHere, type SendBy } from './ClaudeSend.tsx';
 import { Modal } from './Modal.tsx';
 import { useNarrow } from './useNarrow.ts';
@@ -148,6 +149,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
         <button type="button" className="ghost small" onClick={() => onStep('connect')}>
           How to connect Claude
         </button>
+        <PastButton subject={subject} name={name} />
         {switcher}
       </div>
     </form>

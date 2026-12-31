@@ -13,13 +13,13 @@ import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { SendButtons } from './ClaudeSend.tsx';
 import { GrowingText } from './GrowingText.tsx';
 
-export function JobAsk({ request, now, onDone }: { request: ClaudeRequest; now: number; onDone: () => Promise<void> }) {
+export function JobAsk({ request, now, isOnCard, onDone }: { request: ClaudeRequest; now: number; /** On a card, where what Claude said is a line until someone opens it. */ isOnCard?: boolean; onDone: () => Promise<void> }) {
   const { role } = useAuth();
   const { me, nameOf } = useWho();
   const [copied, onCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const standing = standingOf(request, now);
-  if (isSaid(request, standing)) return <Answer request={request} standing={standing} isNamed={false} hasTalk />;
+  if (isSaid(request, standing)) return <Answer request={request} standing={standing} isNamed={false} isOnCard={isOnCard} />;
   const isWorking = standing === 'working';
   const isMine = request.askedBy === me;
   const canSend = isMine && atLeast(role, 'admin');
@@ -40,7 +40,10 @@ export function JobAsk({ request, now, onDone }: { request: ClaudeRequest; now: 
           </span>
         )}
       </header>
-      <p className="claude-words">{request.instructions}</p>
+      <details>
+        <summary>What was asked</summary>
+        <p className="claude-words">{request.instructions}</p>
+      </details>
       {!isWorking && canSend && (
         <div className="claude-reply">
           <SendButtons id={request.id} copied={copied} onCopied={onCopied} />

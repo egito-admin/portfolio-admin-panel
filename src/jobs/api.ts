@@ -154,6 +154,44 @@ export async function loadPost(id: string): Promise<string> {
   fail('Reading the post', error);
   return (data as { description: string } | null)?.description ?? '';
 }
+/** What a person can write about a job, by its columns. */
+export interface JobSays {
+  title: string;
+  company: string;
+  url: string | null;
+  location: string;
+  /** Null when nobody knows. */
+  is_remote: boolean | null;
+  pay: string;
+  posted_at: string | null;
+  reach: string | null;
+  category_id: string | null;
+  fit: number | null;
+  fit_notes: string;
+  description: string;
+}
+export async function loadSays(id: string): Promise<JobSays> {
+  const { data, error } = await supabase.from('jobs').select('title, company, url, location, is_remote, pay, posted_at, reach, category_id, fit, fit_notes, description').eq('id', id).single();
+  fail('Reading the job', error);
+  return data as JobSays;
+}
+/** `why` is for Claude to learn from. It gives the new job's id. */
+export async function addJob(says: Partial<JobSays>, why: string): Promise<string> {
+  const { data, error } = await supabase.rpc('job_add', { fields: says, why });
+  fail('Adding the job', error);
+  return data as string;
+}
+/** Changes some of what a job says. Refused when any of it isn't what this person `saw` anymore. */
+export async function editJob(id: string, change: Partial<JobSays>, saw: JobSays, why: string): Promise<void> {
+  const seen = Object.fromEntries(Object.keys(change).map((field) => [field, saw[field as keyof JobSays]]));
+  fail('Changing the job', (await supabase.rpc('job_edit', { job: id, fields: change, seen, why })).error);
+}
+/** Asks Claude to change what a job says, and gives the request. */
+export async function askEdit(id: string, instructions: string, why: string): Promise<string> {
+  const { data, error } = await supabase.rpc('job_ask_edit', { job: id, instructions, why });
+  fail('Saving the request', error);
+  return data as string;
+}
 export const loadMissCounts = () => readAll<MissCount>("Counting the jobs that didn't match", 'job_miss_counts', ['day', 'via', 'host', 'reason']);
 
 /** Of the jobs that didn't match and have these words: how many for each reason, and the newest `many`, of one reason or of all. */

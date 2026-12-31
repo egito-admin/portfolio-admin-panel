@@ -1,4 +1,7 @@
-/** The comments on the games' write-ups. They go by game, so a commit doesn't take them away. */
+/**
+ * The comments on the games' write-ups and on the context's files. They go by the game or the
+ * file's path, so a commit or a publish doesn't take them away, and find their own words.
+ */
 import { useCallback, useEffect, useState } from 'react';
 import type { About, Anchor } from './content/anchors.ts';
 import { useNews } from './news.ts';
@@ -10,29 +13,39 @@ export interface PostNote extends Note {
   anchor: Anchor | null;
 }
 
-export async function loadPostNotes(game: string): Promise<{ version: number; notes: PostNote[] }> {
-  const { data, error } = await supabase.from('portfolio_notes').select('*').eq('game', game).order('created_at');
-  fail('Reading the comments', error);
+/** A new comment, and what it answers or is about. */
+export type AddNote = (written: Written, on: { replyTo?: string; about?: About | null }) => Promise<void>;
+
+/** One table of them, whose rows say what they're on in `column`. */
+function commentsIn(table: 'portfolio_notes' | 'context_notes', column: 'game' | 'path') {
   return {
-    // Posts have no numbered versions. The comments find their own words.
-    version: 0,
-    notes: (data ?? []).map((row) => ({ ...noteOf(row), anchor: row.words === null ? null : { words: row.words, before: row.words_before, after: row.words_after, place: row.place } })),
+    load: async (id: string): Promise<{ version: number; notes: PostNote[] }> => {
+      const { data, error } = await supabase.from(table).select('*').eq(column, id).order('created_at');
+      fail('Reading the comments', error);
+      return {
+        // These texts have no numbered versions. The comments find their own words.
+        version: 0,
+        notes: (data ?? []).map((row) => ({ ...noteOf(row), anchor: row.words === null ? null : { words: row.words, before: row.words_before, after: row.words_after, place: row.place } })),
+      };
+    },
+    add: async (id: string, ...[{ body, color }, { replyTo = null, about }]: [Written, { replyTo?: string | null; about?: About | null }]) => {
+      const { error } = await supabase.from(table).insert({
+        [column]: id,
+        body,
+        color,
+        reply_to: replyTo,
+        ...(about && { quote: about.quote, words: about.anchor.words, words_before: about.anchor.before, words_after: about.anchor.after, place: about.anchor.place }),
+      });
+      fail('Adding the comment', error);
+    },
   };
 }
 
-export async function addPostNote(game: string, { body, color }: Written, on: { replyTo?: string; about?: About | null } = {}): Promise<void> {
-  const { replyTo = null, about } = on;
-  const { error } = await supabase.from('portfolio_notes').insert({
-    game,
-    body,
-    color,
-    reply_to: replyTo,
-    ...(about && { quote: about.quote, words: about.anchor.words, words_before: about.anchor.before, words_after: about.anchor.after, place: about.anchor.place }),
-  });
-  fail('Adding the comment', error);
-}
+export const { load: loadPostNotes, add: addPostNote } = commentsIn('portfolio_notes', 'game');
+export const { load: loadContextNotes, add: addContextNote } = commentsIn('context_notes', 'path');
 
 export const postNotes = notesIn('portfolio_notes');
+export const contextNotes = notesIn('context_notes');
 
 /** Calls `read` when a game's comments change, or any game's when none is given. */
 export const useNotesHeard = (read: () => void, game?: string) => useNews('notes', read, (about) => !game || about.game === game);
@@ -46,5 +59,13 @@ export function useNoteCounts(): Record<string, number> {
   }, []);
   useEffect(() => void read(), [read]);
   useNotesHeard(read);
+  return counts;
+}
+
+/** The same for the context's files. */
+export async function loadContextNoteCounts(): Promise<Record<string, number>> {
+  const { data } = await supabase.from('context_notes').select('path').is('reply_to', null).eq('done', false);
+  const counts: Record<string, number> = {};
+  for (const { path } of data ?? []) counts[path] = (counts[path] ?? 0) + 1;
   return counts;
 }

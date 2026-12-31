@@ -1,6 +1,7 @@
 /** The forms of the library: the details of a CV, a letter or a layout, a new one, and a folder. */
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { changeCv, copyCv, createCv, presentSource, putFile, saveFolder, type Category, type CvDocument, type Folder, type Purpose } from '../cv/api.ts';
+import { BLANK_EMAIL } from '../cv/email.ts';
 import { byWhom, listOf, pathName, pathOf, readTags, type List } from '../cv/library.ts';
 import { asTypst } from '../cv/plainText.ts';
 import { blankFor, PLAIN_LETTER_LAYOUT } from '../cv/source.ts';
@@ -195,7 +196,7 @@ export function CvDetails({ cv, only, documents, folders, categories, nameOf, on
       {!only && isCv && (
         <label className="check-field">
           <input type="checkbox" checked={template} onChange={(event) => setTemplate(event.target.checked)} />
-          Offer it as a template for new {cv.purpose === 'cv' ? 'CVs' : 'letters'}
+          Offer it as a template for new {{ cv: 'CVs', letter: 'letters', email: 'emails' }[cv.purpose]}
         </label>
       )}
       {!only && (
@@ -275,7 +276,7 @@ interface NewProps {
   onClose: () => void;
 }
 
-export const NewOne = (props: NewProps) => (props.list === 'layout' ? <NewLayout {...props} /> : <NewCv {...props} purpose={props.list} />);
+export const NewOne = (props: NewProps) => (props.list === 'layout' ? <NewLayout {...props} /> : props.list === 'email' ? <NewEmail {...props} /> : <NewCv {...props} purpose={props.list} />);
 
 /** A new layout, from one there is or a plain one for letters. */
 function NewLayout({ documents, onCreated, onClose }: NewProps) {
@@ -324,6 +325,48 @@ async function lettersWords(letter: CvDocument, documents: CvDocument[], isText:
 /** Makes a letter that's only the words of one with a page. */
 export const makeTextVersion = (letter: CvDocument, words: string) =>
   createCv({ kind: 'cv', purpose: 'letter', isText: true, name: `${letter.name.slice(0, 113)} (text)`, content: words, folderId: letter.folderId, categoryId: letter.categoryId, tags: letter.tags, copiedFrom: letter.id, copiedVersion: letter.version });
+
+/** A new email, from one there is or from an empty one. */
+function NewEmail({ documents, folders, categories, openFolder, openCategory, onCreated, onClose }: NewProps) {
+  const sources = documents.filter((cv) => listOf(cv) === 'email' && cv.status === 'active').sort((a, b) => Number(b.isTemplate) - Number(a.isTemplate));
+  const [name, setName] = useState('');
+  const [folderId, setFolderId] = useState(openFolder);
+  const [categoryId, setCategoryId] = useState(openCategory);
+  const [from, setFrom] = useState(sources.find((cv) => cv.isTemplate)?.id ?? '');
+  const source = sources.find((cv) => cv.id === from);
+  return (
+    <FormModal
+      title="New email"
+      action="Create"
+      onClose={onClose}
+      onSave={async () => {
+        const kept = { name: name.trim(), folderId, categoryId };
+        onCreated(source ? await copyCv(source, kept) : await createCv({ kind: 'cv', purpose: 'email', isText: true, ...kept, content: BLANK_EMAIL }));
+      }}
+    >
+      <label className="field">
+        <span>Name</span>
+        <input autoFocus value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} placeholder="Only we see it" />
+      </label>
+      <CategoryField categories={categories} value={categoryId} onChange={setCategoryId} />
+      <FolderField label="Folder" none="No folder" folders={folders} value={folderId} onChange={setFolderId} />
+      {sources.length > 0 && (
+        <label className="field">
+          <span>Start from</span>
+          <select value={from} onChange={(event) => setFrom(event.target.value)}>
+            {sources.map((cv) => (
+              <option key={cv.id} value={cv.id}>
+                {cv.name}
+                {cv.isTemplate ? ' (template)' : ''}
+              </option>
+            ))}
+            <option value="">An empty email</option>
+          </select>
+        </label>
+      )}
+    </FormModal>
+  );
+}
 
 function NewCv({ purpose, documents, folders, categories, openFolder, openCategory, onCreated, onClose }: NewProps & { purpose: Purpose }) {
   const isLetter = purpose === 'letter';
@@ -379,7 +422,7 @@ function NewCv({ purpose, documents, folders, categories, openFolder, openCatego
           <span>How it's sent</span>
           <select value={isText ? 'text' : 'page'} onChange={(event) => setIsText(event.target.value === 'text')}>
             <option value="page">With a page, as a PDF</option>
-            <option value="text">Only text, for an email or a form</option>
+            <option value="text">Only text, for a form</option>
           </select>
         </label>
       )}

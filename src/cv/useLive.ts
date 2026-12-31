@@ -1,6 +1,6 @@
 /**
- * A CV open for live editing: its text, whether it's saved, who else is in it and their
- * cursors. The CV's channel brings everything at once. Without it (a blocked network, the
+ * A text open for live editing, of a CV or of anything else with a channel: whether it's saved, who else
+ * is in it and their cursors. The channel brings everything at once. Without it (a blocked network, the
  * free plan's limit) the text still saves, and the news is asked for every few seconds.
  */
 import type { EditorView } from '@codemirror/view';
@@ -10,7 +10,7 @@ import { enter, TAB, type Seat } from '../channel.ts';
 import { CLAUDE, claudeFor } from '../content/claude.ts';
 import { keepCursors, setCursor } from '../content/cursors.ts';
 import { peersOf } from '../ui/Peers.tsx';
-import { LiveText, type Announced } from './live.ts';
+import { LiveText, type Announced, type Transport } from './live.ts';
 
 /** How often to ask what's new with the channel down, and how often to make sure with it up. */
 const ASK = 5_000;
@@ -24,6 +24,7 @@ interface Spoken {
   version: number;
   anchor: number;
   head: number;
+  answer?: string;
 }
 
 /** What the last moment of typing left goes out after the editor closed. Leaving the page before that asks first. */
@@ -34,10 +35,31 @@ function finish(live: LiveText) {
 }
 const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 
-export function useLive({ cv, me, nameOf, colorOf, view, onNotes, withClaude }: { cv: CvDocument; me: string | undefined; nameOf: (user: string | null) => string; colorOf: (user: string | null) => string; view: () => EditorView | null; onNotes: () => void; /** Claude is at work on it, so where it edited last is shown. */ withClaude: boolean }) {
-  const [live] = useState(() => new LiveText({ content: cv.content, version: cv.version, transport: { push: (...edit) => pushCv(cv.id, ...edit), pull: (base) => pullCv(cv.id, base) } }));
+interface Seen {
+  me: string | undefined;
+  nameOf: (user: string | null) => string;
+  colorOf: (user: string | null) => string;
+  view: () => EditorView | null;
+  onNotes: () => void;
+  /** Claude is at work on it, so where it edited last is shown. */
+  withClaude: boolean;
+}
+
+interface Live extends Seen {
+  /** What it starts with. */
+  text: { content: string; version: number };
+  transport: Transport;
+  channel: string;
+  /** Which text of the channel it is, where one has several, like the answers of a job. What's said there names it. */
+  part?: string;
+}
+
+export const useLive = ({ cv, ...seen }: Seen & { cv: CvDocument }) => useLiveText({ ...seen, text: cv, transport: { push: (...edit) => pushCv(cv.id, ...edit), pull: (base) => pullCv(cv.id, base) }, channel: `cv:${cv.id}` });
+
+export function useLiveText({ text: start, transport, channel, part, me, nameOf, colorOf, view, onNotes, withClaude }: Live) {
+  const [live] = useState(() => new LiveText({ content: start.content, version: start.version, transport }));
   const status = useSyncExternalStore(live.subscribe, live.status);
-  const [text, setText] = useState(cv.content);
+  const [text, setText] = useState(start.content);
   const [tabs, setTabs] = useState<Map<string, string>>(new Map());
   const [up, setUp] = useState(true);
   const seat = useRef<Seat | null>(null);
@@ -72,14 +94,14 @@ export function useLive({ cv, me, nameOf, colorOf, view, onNotes, withClaude }: 
       // While something typed is on its way out, nobody could tell where this is. It's said once that's saved.
       if (!editor || live.status().pending) return;
       const { anchor, head } = editor.state.selection.main;
-      seat.current?.send('cursor', { tab: TAB, user: me, version: live.version, anchor, head } satisfies Spoken);
+      seat.current?.send('cursor', { tab: TAB, user: me, version: live.version, anchor, head, answer: part } satisfies Spoken);
     };
     const later = () => void (timer ??= setTimeout(tellCursor, CURSOR));
     live.onCursor = later;
     live.onClaude = (version, anchor, head) => show({ tab: CLAUDE, user: claudeFor(null), version, anchor, head });
 
     const here = enter(
-      `cv:${cv.id}`,
+      channel,
       {
         onUp: () => {
           setUp(true);
@@ -94,6 +116,7 @@ export function useLive({ cv, me, nameOf, colorOf, view, onNotes, withClaude }: 
           later();
         },
         onMessage: (event, payload) => {
+          if (payload.answer !== part) return;
           if (event === 'edit') live.hear(payload as unknown as Announced);
           if (event === 'notes') latest.current.onNotes();
           if (event === 'cursor') show(payload as unknown as Spoken);
@@ -132,7 +155,7 @@ export function useLive({ cv, me, nameOf, colorOf, view, onNotes, withClaude }: 
       live.onClaude = () => {};
       finish(live);
     };
-  }, [cv.id, me, live]);
+  }, [channel, part, me, live]);
 
   useEffect(() => {
     if (!status.pending) return;

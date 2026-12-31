@@ -21,6 +21,7 @@ import { groupOf, GROUPS, groups, isApplication, STAGES, stageOrder, stagesFor, 
 import type { Contact, Job } from '../jobs/stats.ts';
 import { addTo, dayOf, dueSoon, isUndecided, nextOf, shortDay, tenseOf, timeOf, untilDay, type Next } from '../jobs/track.ts';
 import { finishStep, loadFollowUpDays, loadGoing, loadPayments, moveJob, planStep, sendJob, setFollowUpDays, undoLast, type Payment } from '../jobs/tracker.ts';
+import { useAskedJob, type AskedJob } from '../jobs/route.ts';
 import { useAsks, type useJobs } from '../jobs/useJobs.ts';
 import { useNews } from '../news.ts';
 import { useWho } from '../useWho.ts';
@@ -30,6 +31,7 @@ import { useConfirm } from './Confirm.tsx';
 import { CategoryIcon } from './CvList.tsx';
 import { DraftJobs } from './DraftJobs.tsx';
 import { AddApplication } from './JobAdd.tsx';
+import { EditJob } from './JobForm.tsx';
 import { ImportSheet } from './JobImport.tsx';
 import { JobPay } from './JobPay.tsx';
 import { Reject, When } from './JobPiles.tsx';
@@ -59,7 +61,7 @@ const EMPTY = 'No applications yet. "I applied" on a job puts it here, and so do
 /** Saves something, says so, and reads the list again. It's false when it didn't work, which shows by itself. */
 export type Act = (work: () => Promise<unknown>, done?: { words: string; undo?: () => Promise<unknown> }) => Promise<boolean>;
 
-export function JobTracker({ list: { jobs: all, error: failure, read } }: { list: ReturnType<typeof useJobs> }) {
+export function JobTracker({ list: { jobs: all, error: failure, read }, asked }: { list: ReturnType<typeof useJobs>; asked: AskedJob }) {
   const isOwner = useAuth().role === 'owner';
   const { me, nameOf } = useWho();
   const isPhone = useNarrow();
@@ -73,8 +75,10 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
   const [shown, setShown] = useState(PAGE);
   const [isAllNext, setIsAllNext] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
+  useAskedJob(asked, setOpened);
   const [asking, setAsking] = useState<'add' | 'import' | null>(null);
   const [rejecting, setRejecting] = useState<Job | null>(null);
+  const [editing, setEditing] = useState<ShownJob | null>(null);
   const [drafting, setDrafting] = useState<ShownJob | null>(null);
   const [writing, setWriting] = useState<{ job: Job; to: Contact | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -175,6 +179,7 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
     menuOf(job.title, () => [
       { label: 'Open', run: () => setOpened(job.id) },
       ...(job.url ? [{ label: 'Go to the post ↗', run: () => void window.open(job.url!, '_blank', 'noopener') }] : []),
+      { label: 'Edit', run: () => setEditing(job) },
       ...(canDraft(job) ? [{ label: 'Draft with Claude', run: () => setDrafting(job) }] : []),
       ...(canMove(job) ? [null, ...stageItems(job), ...decide(job)] : []),
     ]);
@@ -369,6 +374,7 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
           onStage={openStages(open)}
           onOpen={setOpened}
           onWrite={(to) => (setOpened(null), setWriting({ job: open, to }))}
+          onEdit={() => (setOpened(null), setEditing(open))}
           onDraft={canDraft(open) ? () => (setOpened(null), setDrafting(open)) : undefined}
           onSend={canMove(open) && !open.is_applied ? () => void send(open) : undefined}
           onReject={canMove(open) && !open.is_applied ? () => (setOpened(null), setRejecting(open)) : undefined}
@@ -376,6 +382,14 @@ export function JobTracker({ list: { jobs: all, error: failure, read } }: { list
         />
       )}
       {writing && <WriteWithClaude key={`${writing.job.id} ${writing.to?.id}`} {...writing} onClose={() => setWriting(null)} />}
+      {editing && (
+        <EditJob
+          key={editing.id}
+          job={editing}
+          onClose={() => (setEditing(null), setOpened(editing.id))}
+          onSaved={() => (setEditing(null), void act(async () => {}, { words: `${editing.title} was changed` }).then(() => setOpened(editing.id)))}
+        />
+      )}
       {drafting && <DraftJobs key={drafting.id} jobs={[drafting]} onAsked={() => void readAsks()} onClose={() => setDrafting(null)} />}
       {rejecting && <Reject job={rejecting} onClose={() => setRejecting(null)} onReject={(why) => (setRejecting(null), void act(() => rejectJob(rejecting, why), { words: `${rejecting.title} is in Rejected now`, undo: () => undoLast(rejecting, 'moved') }))} />}
       {asking === 'add' && <AddApplication onAct={act} onClose={() => setAsking(null)} />}

@@ -16,10 +16,11 @@ import { cardsOf } from '../jobs/proposals.ts';
 import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { Details } from './ClaudeActions.tsx';
-import { Answer, CloseAnswer, OutcomeTag, TITLE } from './ClaudeAnswer.tsx';
+import { Answer, CloseAnswer, TITLE } from './ClaudeAnswer.tsx';
 import { useShown } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { Modal } from './Modal.tsx';
+import { OutcomeTag } from './OutcomeTag.tsx';
 import { Person } from './Person.tsx';
 
 /** Claude's news by card, and the ids of the cards that are there only for them. */

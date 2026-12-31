@@ -1,5 +1,5 @@
 /**
- * A cover letter as it goes in an email or a form's box: its words, how many there are, and a
+ * A cover letter as it goes in a form's box: its words, how many there are, and a
  * button that copies them. A letter with a page can also get a version that's only this text,
  * to change on its own.
  */
@@ -35,9 +35,11 @@ interface Props {
   versions: CvDocument[];
   /** Makes one more. Left out where there's nothing to make it from. */
   onMake?: (words: string) => void;
+  /** Turns it into an email. Only for a letter that's only words. */
+  onEmail?: () => void;
 }
 
-export function LetterWords({ text, source, versions, onMake }: Props) {
+export function LetterWords({ text, source, versions, onMake, onEmail }: Props) {
   const { words, error } = useWords(text, source);
   const [copied, setCopied] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -53,8 +55,13 @@ export function LetterWords({ text, source, versions, onMake }: Props) {
           {copied !== null && copied === words ? 'Copied' : 'Copy the text'}
         </button>
         {onMake && (
-          <button type="button" disabled={!words || error !== null} title="A copy that's only this text, to change for an email or a form" onClick={() => onMake(words!)}>
+          <button type="button" disabled={!words || error !== null} title="A copy that's only this text, to change for a form" onClick={() => onMake(words!)}>
             Make a text version
+          </button>
+        )}
+        {onEmail && (
+          <button type="button" title="Moves it to the emails, with fields for who it's to, the subject and what's attached" onClick={onEmail}>
+            Turn it into an email
           </button>
         )}
         {words !== null && (

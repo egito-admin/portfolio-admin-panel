@@ -38,7 +38,7 @@ import { attrOf, MediaFields } from './MediaFields.tsx';
 import { Popover } from './Popover.tsx';
 import { GoTo } from './textLook.tsx';
 import type { PostComments } from './usePostComments.ts';
-import type { Caret } from './usePostLive.ts';
+import type { Caret } from './useCursors.ts';
 import { QUIET, VisualMargin } from './VisualMargin.tsx';
 
 /** What the blocks' views need from the editor around them, read when they need it. */

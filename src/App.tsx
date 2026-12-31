@@ -7,7 +7,9 @@ import { useEffect, useState } from 'react';
 import { requestAccess } from './api.ts';
 import { useAuth } from './auth.tsx';
 import { atLeast } from './content/paths.ts';
+import { answersRoute } from './jobs/route.ts';
 import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
+import { AnswersPage } from './ui/AnswersPage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { UpdateNotice } from './ui/UpdateNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
@@ -15,7 +17,10 @@ import { ClaudeHistoryPage } from './ui/ClaudeActions.tsx';
 import { ClaudePage } from './ui/ClaudePage.tsx';
 import { ComparePage } from './ui/Compare.tsx';
 import { CvEditPage } from './ui/CvEditCard.tsx';
+import { ContextEditor } from './ui/ContextEditor.tsx';
+import { ContextHistoryDrawer, ContextVersionPage } from './ui/ContextHistory.tsx';
 import { ContextPage } from './ui/ContextPage.tsx';
+import { ContextSidebar } from './ui/ContextSidebar.tsx';
 import { LiveComparePage } from './ui/LiveCompare.tsx';
 import { CvPairPage } from './ui/CvCompare.tsx';
 import { CvEditor } from './ui/CvEditor.tsx';
@@ -37,7 +42,7 @@ import { useClaudeErrands } from './useClaudeErrands.ts';
 import { CLAUDE_HISTORY, claudeRoute } from './content/claude.ts';
 import { usePresence } from './people.ts';
 import { JobReportPage } from './ui/JobReportPage.tsx';
-import { JobsPage, jobsView } from './ui/JobsPage.tsx';
+import { JobsPage, jobsRoute } from './ui/JobsPage.tsx';
 import { MediaPage } from './ui/MediaPage.tsx';
 import { MockPage } from './ui/MockPage.tsx';
 import { PageGuard } from './ui/PageGuard.tsx';
@@ -169,8 +174,10 @@ function Shell() {
   const card = cardRoute(hash);
   const edits = card && editOfCard(card.id);
   const proposal = card && proposalOfCard(card.id);
-  const jobs = jobsView(hash);
-  const context = contextRoute(hash);
+  const jobs = jobsRoute(hash);
+  const answers = answersRoute(hash);
+  const context = atLeast(role, 'admin') ? contextRoute(hash) : null;
+  const file = context?.version === null ? context.file : null;
   const claude = claudeRoute(hash);
   // The Site page opened at one of its parts, from a card's Edit button.
   const siteFocus = /^\/site(?:\?([a-zA-Z]+))?$/.exec(hash);
@@ -187,8 +194,11 @@ function Shell() {
   else if (hash === CLAUDE_HISTORY) page = <ClaudeHistoryPage />;
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
-  else if (jobs && atLeast(role, 'admin')) page = <JobsPage view={jobs} />;
-  else if (context && atLeast(role, 'admin')) page = <ContextPage key={hash} file={context.file} isEditing={context.isEditing} />;
+  else if (answers && atLeast(role, 'admin')) page = <AnswersPage key={hash} {...answers} />;
+  else if (jobs && atLeast(role, 'admin')) page = <JobsPage {...jobs} />;
+  else if (file) page = <ContextEditor key={file} path={file} />;
+  else if (context?.file) page = <ContextVersionPage key={hash} path={context.file} version={context.version!} />;
+  else if (context) page = <ContextPage folder={context.folder} />;
   else if (siteFocus && atLeast(role, 'admin')) page = <SitePage focus={siteFocus[1]} />;
   else if (hash === '/tags' && atLeast(role, 'admin')) page = <TagsPage />;
   else if (hash === '/media' || hash === '/media?shared') page = <MediaPage key={hash} start={hash === '/media' ? 'Posts' : 'Shared'} />;
@@ -212,16 +222,16 @@ function Shell() {
   );
 
   // The history drawer sits on the right of every page, the editor's included.
-  const drawer = history.open && ws.content && (history.cv ? <CvHistoryDrawer key={history.cv} id={history.cv} hash={hash} /> : <HistoryDrawer hash={hash} />);
-  // And on the left, the list of games beside an open one, or the CVs beside an open CV and a comparison.
-  const [cvs, games] = [useSidebar('cvs'), useSidebar('games')];
+  const drawer = history.open && ws.content && (history.cv ? <CvHistoryDrawer key={history.cv} id={history.cv} hash={hash} /> : history.file ? <ContextHistoryDrawer key={history.file} path={history.file} hash={hash} /> : <HistoryDrawer hash={hash} />);
+  // And on the left, the list of games beside an open one, the CVs beside an open CV and a comparison, or the context's files beside one.
+  const [cvs, games, files] = [useSidebar('cvs'), useSidebar('games'), useSidebar('context')];
   const sidebarWidth = useSidebarWidth();
   const openCv = cv?.id ?? compared?.id ?? pair?.id;
-  const sidebar = ws.content && ((game && games.open && <GameSidebar slug={game} />) || (openCv !== undefined && cvs.open && <CvSidebar id={openCv} other={pair?.other ?? null} />));
+  const sidebar = ws.content && ((game && games.open && <GameSidebar slug={game} />) || (openCv !== undefined && cvs.open && <CvSidebar id={openCv} other={pair?.other ?? null} />) || (context?.file && files.open && <ContextSidebar file={context.file} />));
   const shell = `shell${drawer ? ' history-open' : ''}${sidebar ? ' sidebar-open' : ''}`;
 
   // An editor brings its own bar, in place of the site-wide one.
-  if ((game || cv) && ws.content) {
+  if ((game || cv || file) && ws.content) {
     return (
       <div className={shell} style={sidebarWidth}>
         {sidebar}

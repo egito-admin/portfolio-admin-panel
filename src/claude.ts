@@ -18,7 +18,7 @@ const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
 };
 
-const COLUMNS = 'id, document_id, game, job_id, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do, from_chat, chat_url, answer_id';
+const COLUMNS = 'id, document_id, game, job_id, instructions, asked_by, asked_at, started_at, heard_at, finished_at, summary, outcome, saves, stopped_at, replied_at, settled_at, left_to_do, from_chat, chat_url, answer_id, context_path, adds_job';
 const ACTION = 'id, action, kind, item, name, affects, made_at, settled_at, reverted_at, reverted_by, before, after';
 type Row = Record<string, unknown>;
 
@@ -29,14 +29,14 @@ const nameOf = (row: Row) => (row.kind === 'site' ? (SITE_LABELS[fileOf(row as P
 const asAction = (row: Row) =>
   ({
     id: row.id, action: row.action, kind: row.kind, item: row.item, name: nameOf(row), affects: row.affects, madeAt: row.made_at, settledAt: row.settled_at, revertedAt: row.reverted_at, revertedBy: row.reverted_by,
-    isGone: row.is_gone ?? (row.before === null && row.after === null), isText: row.is_text ?? hasText(row), forJob: row.for_job ?? false, isLetter: row.purpose === 'letter', before: row.before, after: row.after,
+    isGone: row.is_gone ?? (row.before === null && row.after === null), isText: row.is_text ?? hasText(row), forJob: row.for_job ?? false, purpose: row.purpose ?? null, before: row.before, after: row.after,
   }) as Action;
 const asHold = (row: Row) => ({ id: row.id, what: row.what, kind: row.kind, item: row.item, name: row.name, affects: row.affects, decidedAt: row.decided_at }) as Hold;
 const asProposed = (row: Row) => ({ id: row.id, path: row.path, status: row.status, what: row.what, updatedAt: row.updated_at }) as Proposed;
 /** A request as the database gives it. */
 export const asRequest = (row: Row) =>
   ({
-    id: row.id, documentId: row.document_id, game: row.game, jobId: row.job_id ?? null, answerId: row.answer_id ?? null, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
+    id: row.id, documentId: row.document_id, game: row.game, jobId: row.job_id ?? null, answerId: row.answer_id ?? null, contextPath: row.context_path ?? null, addsJob: row.adds_job ?? false, instructions: row.instructions, askedBy: row.asked_by, askedAt: row.asked_at,
     startedAt: row.started_at, heardAt: row.heard_at, finishedAt: row.finished_at, summary: row.summary, outcome: row.outcome, saves: row.saves, stoppedAt: row.stopped_at,
     repliedAt: row.replied_at, settledAt: row.settled_at, name: row.name ?? null, reply: row.reply ?? null, dismissedAt: row.dismissed_at ?? null,
     leftToDo: row.left_to_do ?? null, done: ((row.done ?? []) as Row[]).map(asAction), proposed: ((row.proposed ?? []) as Row[]).map(asProposed), fromChat: row.from_chat ?? false, holds: ((row.holds ?? []) as Row[]).map(asHold), chatUrl: row.chat_url ?? null,
@@ -98,10 +98,40 @@ export async function loadHistory(olderThan: string | null, many: number): Promi
   return ((data ?? []) as Row[]).map(asRequest);
 }
 
+/** How many of its requests something's past messages go back. */
+const PAST = 30;
+
+/** What was ever asked about something, or changed it on the way, the newest first. */
+export async function loadPast(subject: Subject): Promise<ClaudeRequest[]> {
+  const [column, id] = subject.documentId ? ['document_id', subject.documentId] : subject.game ? ['game', subject.game] : subject.contextPath ? ['context_path', subject.contextPath] : ['job_id', subject.jobId!];
+  const read = () => supabase.from('claude_requests').select(COLUMNS).order('asked_at', { ascending: false }).limit(PAST);
+  const [asked, touched] = await Promise.all([
+    read().eq(column, id),
+    subject.contextPath ? supabase.from('context_proposals').select('request_ids').eq('path', id) : supabase.from('claude_actions').select('request_id').eq('item', id),
+  ]);
+  fail("Reading what was said with Claude", asked.error ?? touched.error);
+  const known = new Set((asked.data ?? []).map((row) => row.id));
+  const others = [...new Set((touched.data as Row[]).flatMap((row) => (row.request_ids ?? [row.request_id]) as string[]))].filter((other) => !known.has(other));
+  const more = others.length ? await read().in('id', others) : null;
+  fail("Reading what was said with Claude", more?.error ?? null);
+  const rows = [...(asked.data ?? []), ...(more?.data ?? [])];
+  const done = rows.length ? await supabase.from('claude_actions').select(`request_id, ${ACTION}`).in('request_id', rows.map((row) => row.id)).order('id') : null;
+  fail("Reading what was said with Claude", done?.error ?? null);
+  return rows
+    .map((row) => asRequest({ ...row, done: ((done?.data ?? []) as Row[]).filter((action) => action.request_id === row.id) }))
+    .sort((a, b) => Date.parse(b.askedAt) - Date.parse(a.askedAt));
+}
+
 /** Saves a request, to be opened in Claude by its id. */
 export async function ask(id: string, subject: Subject, instructions: string, files: SentFile[]): Promise<void> {
-  const { error } = await supabase.from('claude_requests').insert({ id, document_id: subject.documentId ?? null, game: subject.game ?? null, instructions, files });
+  const { error } = await supabase.from('claude_requests').insert({ id, document_id: subject.documentId ?? null, game: subject.game ?? null, context_path: subject.contextPath ?? null, instructions, files });
   fail('Saving the request', error);
+  await readRequests().catch(() => {});
+}
+
+/** Saves a request to add a job, which is about that job once Claude added it. */
+export async function askToAdd(id: string, instructions: string, files: SentFile[]): Promise<void> {
+  fail('Saving the request', (await supabase.from('claude_requests').insert({ id, adds_job: true, instructions, files })).error);
   await readRequests().catch(() => {});
 }
 

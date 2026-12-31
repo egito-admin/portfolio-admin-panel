@@ -125,6 +125,12 @@ who posted it, the sources and the pay are in its window (`src/ui/JobDetails.tsx
 the ones of Documents, and the other filters are in `src/jobs/filters.ts`. Rejecting one asks why, and it
 can come back.
 
+"Add job" (`src/ui/JobForm.tsx`) takes the facts by hand, or a link, a text or a screenshot of the post for
+Claude to read. Its boxes ask Claude to rate the job and to draft a CV, a letter or an email for it, tied to the
+job. "Edit" in a job's window works the same way. A reason written with an edit by hand is kept
+(`job_reasons` in egito-backend) and changes nothing by itself: Claude proposes rules from the reasons, and a
+rule counts once it's approved in Changes.
+
 The lists here and in Documents are the same table (`src/ui/ListTable.tsx`), which sorts by any column and
 turns into cards on a phone. There, what's over a list is the search, one button with the filters and the
 order, and a `⋯` menu with the rest (`src/ui/ListTools.tsx`). Each filter that's on shows as a bubble.
@@ -161,8 +167,13 @@ in `src/jobs/stats.ts`. The two share their charts and menus (`src/analytics`), 
 
 The Context page (`src/ui/ContextPage.tsx`) has the files Claude reads before it writes about
 my work. A change to one waits on the Changes page like any other (`src/ui/ProposalCard.tsx`), and
-only the Owner approves and publishes it. The file stays as it was until then. Both pages show a
-file formatted first, with a tab for its plain text (`src/ui/Markdown.tsx`). Claude reaches the same files through a connector, set up in
+only the Owner approves and publishes it. The file stays as it was until then. The files are in folders, which
+come from their paths (`src/content/contextFiles.ts`), and each one opens in an editor of its own
+(`src/ui/ContextEditor.tsx`): the text beside its preview, saved as it's typed (`src/contextText.ts`), with
+comments, everyone's cursors, Claude and the version history, like the game editor. It shares its hooks with it
+(`src/ui/useCursors.ts`, `src/ui/usePostComments.ts`, `src/ui/codeMarks.ts`). An edit stays in Editing until
+someone says it's ready for review. There's no Visual mode, since that one only knows what a game's page can have, and
+these files have tables and numbered lists. Claude reaches the same files through a connector, set up in
 [egito-backend](https://github.com/Roger-Egito/egito-backend)'s README. Someone who adds it to
 their Claude account lands here to allow it (`src/ui/ConnectPage.tsx`).
 
@@ -213,7 +224,8 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
 - **Its answer** is at the top of what it's about, until the person closes it
   (`src/ui/ClaudeAnswer.tsx`). On the Changes page it's a few lines on the card of what it's about,
   and opens whole from there (`src/content/claudeCards.ts`, `src/ui/ClaudeCards.tsx`). It's done, partly done, blocked or a question, and the last two
-  have a reply box right there.
+  have a reply box right there. It folds, and its height is dragged from its bottom edge. "Past messages"
+  (`src/ui/ClaudePast.tsx`) has the ones from before about the same thing.
 - **What it did:** every action is listed with its answer, and in "Claude's history" on the Changes
   page (`src/ui/ClaudeActions.tsx`). Each one, or the whole request, can be reverted
   (`src/useRevert.tsx`). All of it is on the card of what it changed, a new name or a
@@ -226,7 +238,7 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
   smaller copies of big pictures (`src/useClaudeErrands.ts`).
 - **Jobs:** what Claude wants to change about a job is a card in review (`src/ui/JobProposals.tsx`). The
   Jobs page shows it as if it was done, marked as waiting (`src/jobs/proposals.ts`), and it's only final
-  once it's approved.
+  once it's approved. A new job is the exception: it goes right to the list, so what Claude writes for it has a job to be tied to.
 - **Stars for many jobs** (`src/ui/JobRatings.tsx`) are one card, to approve all at once. "Rate ★ with
   Claude" on the Jobs page (`src/ui/RateJobs.tsx`) asks for them, in the same box as an edit (`src/ui/ClaudeFrame.tsx`).
 - **An application** is one card in review (`src/ui/ApplicationCard.tsx`), with Claude's whole answer, the
@@ -239,8 +251,7 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
   before and after. When an Admin made them, "Does it still sound like Roger?" asks their Claude, which only
   answers and changes nothing (`VoiceCheck` in `src/ui/JobAsk.tsx`).
 - **A job's drafts** (`src/ui/JobDrafts.tsx`) are on its card and in its window: the CV and the letter, a
-  link to the form, and the answers. The questions Claude couldn't answer come first, and what a person
-  writes there is saved right away. `applyAt` in `src/jobs/search.ts` knows where each job board has its
+  link to the form, and the answers. The questions Claude couldn't answer come first. `applyAt` in `src/jobs/search.ts` knows where each job board has its
   form. For any other site, the link opens the post.
 - **Filling in a form** is done by hand. The job's window has a button that copies each answer
   (`src/ui/CopyButton.tsx`), the PDFs and the letter's words (`src/cv/ready.ts`), and what every form asks
@@ -249,6 +260,17 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
 Commits name the person Claude worked for. Claude is never an author of one, or named in it.
 
 What Claude may do is held by the database and the `career` function in egito-backend.
+
+## Emails and form answers
+
+Both are documents too, with their own tabs in Documents and buttons to and from their job.
+
+- **An email** (`src/ui/EmailEditor.tsx`) is text with a few lines on top: To, Cc, Subject and Attachments
+  (`src/cv/email.ts`). It's typed as it will look. "Copy for Outlook" copies it with its look
+  (`src/cv/emailLook.ts`), and "New email in Outlook" opens one with the addresses and the subject. An
+  attachment is another document of the library, and downloads as a PDF from there. Nothing is sent from the panel.
+- **Form answers** (`src/ui/AnswersPage.tsx`) are by job, with one question per row. Each opens in an editor
+  with the same live typing, comments and history as the rest (`src/ui/AnswerEditor.tsx`).
 
 ## The CV library
 

@@ -1,8 +1,8 @@
-/** A job's CV or letter with what a form takes of it: its PDF to upload, and a letter's words to paste. */
+/** A job's CV, letter or email with what's needed of it: its PDF to upload, a letter's words to paste in a form, and an email to paste in Outlook. */
 import { useState } from 'react';
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
 import { download } from '../cv/download.ts';
-import { readyPdf, readyWords } from '../cv/ready.ts';
+import { readyEmail, readyPdf, readyWords } from '../cv/ready.ts';
 import { slotName, type Drafts } from '../jobs/proposals.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Icon } from './Sidebar.tsx';
@@ -26,13 +26,14 @@ export function ReadyDocument({ document: { id, slot } }: { document: Drafts['do
       <a className="button small" href={`#/cvs/${id}`} title="Open it in the library">
         {slotName(slot)}
       </a>
-      {slot !== 'text' && (
+      {(slot === 'cv' || slot === 'letter') && (
         <button type="button" className="small with-icon" aria-label={`Download the ${slotName(slot)} as a PDF`} disabled={isMaking} onClick={() => void save()}>
           <Icon of={faDownload} />
           {isMaking ? 'Making it…' : 'PDF'}
         </button>
       )}
-      {slot !== 'cv' && <CopyButton text={() => readyWords(id)} about={`the text of the ${slotName(slot)}`} label="Copy its text" />}
+      {slot === 'email' && <CopyButton text={async () => (await readyEmail(id)).text} html={async () => (await readyEmail(id)).html} about="the email with its look" label="Copy for Outlook" />}
+      {(slot === 'letter' || slot === 'text') && <CopyButton text={() => readyWords(id)} about={`the text of the ${slotName(slot)}`} label="Copy its text" />}
       {error && <small className="error">{error}</small>}
     </div>
   );

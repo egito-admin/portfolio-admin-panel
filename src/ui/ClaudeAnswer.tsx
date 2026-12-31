@@ -1,13 +1,15 @@
 /**
  * What Claude left for the person: its whole answer, a question to answer right there, or the
  * news that it stopped halfway. It has a place of its own at the top of what it's about, and opens
- * from its card on the Changes page (ClaudeCards.tsx). It stays until the person closes it.
+ * from its card on the Changes page (ClaudeCards.tsx). It stays until the person closes it. Anywhere it shows, it folds
+ * into a line, and the line under it makes it taller or shorter.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { answerBack, dismiss, reopen, stop, useTalk } from '../claude.ts';
 import { claudePath, countDone, isAnswered, lastChanged, needsYou, replyText, requestText, textKey, textsOf, type ClaudeRequest, type Outcome, type Standing, type Subject, type Text } from '../content/claude.ts';
 import { pageTitle } from '../content/mdx.ts';
 import { atLeast, pagePath } from '../content/paths.ts';
+import { contextPath } from '../content/cardRoute.ts';
 import { ago } from '../content/time.ts';
 import { useAuth } from '../auth.tsx';
 import { useWho } from '../useWho.ts';
@@ -15,11 +17,11 @@ import { useWorkspace } from '../workspace.tsx';
 import { ActionList } from './ClaudeActions.tsx';
 import { useShown } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
+import { PastButton, Talk } from './ClaudePast.tsx';
 import { SendButtons } from './ClaudeSend.tsx';
-
-/** How a request went, in a word or two. */
-export const OUTCOME: Record<Outcome, string> = { done: 'Done', partly: 'Partly done', blocked: 'Blocked', question: 'Question' };
-export const OutcomeTag = ({ outcome }: { outcome: Outcome }) => <span className={`claude-outcome ${outcome}`}>{OUTCOME[outcome]}</span>;
+import { Divider } from './Divider.tsx';
+import { OutcomeTag } from './OutcomeTag.tsx';
+import { useStored } from './useStored.ts';
 
 export const TITLE: Record<Outcome, string> = { done: 'Claude finished', partly: 'Claude did part of it', blocked: "Claude couldn't go on", question: 'Claude has a question' };
 
@@ -41,7 +43,7 @@ export function ClaudeAnswers({ subject }: { subject: Subject }) {
   return (
     <div ref={box} className="claude-answers">
       {left.map(({ request, standing }) => (
-        <Answer key={request.id} request={request} standing={standing} isNamed={!(subject.documentId ? request.documentId === subject.documentId : request.game === subject.game)} />
+        <Answer key={request.id} request={request} standing={standing} subject={subject} isNamed={!(subject.documentId ? request.documentId === subject.documentId : subject.contextPath ? request.contextPath === subject.contextPath : request.game === subject.game)} />
       ))}
       {isAway && (
         <button type="button" className={`claude-jump${unread ? ' needs-you' : ''}`} onClick={() => box.current!.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
@@ -69,7 +71,38 @@ export function CloseAnswer({ request, standing, isOnBoard = false, onError }: {
   );
 }
 
-export function Answer({ request, standing, isAll = false, isNamed, hasTalk = false }: { request: ClaudeRequest; standing: Standing; /** With all that was said before in sight. */ hasTalk?: boolean; /** With all that was done, and not only for what's open. */ isAll?: boolean; /** Whether to say what it was asked about. */ isNamed: boolean }) {
+const TOGGLED = 'claude-toggled';
+const toggledNow = () => JSON.parse(localStorage.getItem(TOGGLED) ?? '[]') as string[];
+/** Whether it's open, kept in this browser. Something new from Claude starts over, as `startsOpen` says. */
+function useFold(key: string, startsOpen: boolean): [boolean, () => void] {
+  const [toggled, setToggled] = useState(toggledNow);
+  const toggle = () => {
+    // Read again, since another one may have been folded meanwhile.
+    const now = toggledNow();
+    const next = now.includes(key) ? now.filter((other) => other !== key) : [...now, key].slice(-100);
+    localStorage.setItem(TOGGLED, JSON.stringify(next));
+    setToggled(next);
+  };
+  return [startsOpen !== toggled.includes(key), toggle];
+}
+
+/** How much of the window's height one takes at most, until someone drags the line under it. */
+const HEIGHT = 0.45;
+
+interface AnswerProps {
+  request: ClaudeRequest;
+  standing: Standing;
+  /** What the page is about, for a way to the other messages there were about it. */
+  subject?: Subject;
+  /** With all that was done, and not only for what's open. */
+  isAll?: boolean;
+  /** Whether to say what it was asked about. */
+  isNamed: boolean;
+  /** On a card, where it's a line until someone opens it. */
+  isOnCard?: boolean;
+}
+
+export function Answer({ request, standing, subject, isAll = false, isNamed, isOnCard = false }: AnswerProps) {
   const { role } = useAuth();
   const { me, nameOf } = useWho();
   const { textOf } = useWorkspace();
@@ -77,12 +110,14 @@ export function Answer({ request, standing, isAll = false, isNamed, hasTalk = fa
   const [copied, onCopied] = useState(false);
   const copying = { copied, onCopied };
   const [error, setError] = useState<string | null>(null);
+  const [isOpen, toggle] = useFold(`${isOnCard ? 'card' : isAll ? 'whole' : 'page'} ${request.id} ${request.finishedAt}`, !isOnCard);
+  const [height, setHeight] = useStored('claude-answer-height', HEIGHT);
   const isMine = request.askedBy === me;
   const canSend = isMine && atLeast(role, 'admin');
   const outcome = isAnswered(request) ? (request.outcome ?? 'done') : null;
   const isAsking = outcome !== null && needsYou(request);
 
-  const about = request.game ? (pageTitle(textOf(pagePath(request.game)) ?? '') ?? request.game) : request.name;
+  const about = request.game ? (pageTitle(textOf(pagePath(request.game)) ?? '') ?? request.game) : (request.contextPath ?? request.name);
   const title = outcome ? TITLE[outcome] : { quiet: 'Interrupted', stopped: 'Claude was stopped', unopened: 'Claude never opened the request' }[standing as 'quiet' | 'stopped' | 'unopened'];
   const more: ReactNode = outcome
     ? null
@@ -93,15 +128,18 @@ export function Answer({ request, standing, isAll = false, isNamed, hasTalk = fa
       }[standing as 'quiet' | 'stopped' | 'unopened'];
 
   return (
-    <section className={`claude-answer ${isAsking ? 'needs-you' : (outcome ?? standing)}`} aria-label={title}>
+    <section className={`claude-answer ${isAsking ? 'needs-you' : (outcome ?? standing)}${isOpen ? '' : ' folded'}`} aria-label={title} style={{ '--answer-height': `${height * 100}dvh` } as CSSProperties}>
       <header>
+        <button type="button" className="history-chevron-button" aria-expanded={isOpen} aria-label={isOpen ? 'Fold it' : 'Open it'} title={isOpen ? 'Fold it into a line' : 'Open it'} onClick={toggle}>
+          <span className={`history-chevron${isOpen ? ' open' : ''}`}>›</span>
+        </button>
         <ClaudeIcon />
         <strong role="status">
           {title}
           {isNamed && about && (
             <>
               {' '}
-              in <a href={request.game ? `#/games/${request.game}` : `#/cvs/${request.documentId}`}>{about}</a>
+              in <a href={request.game ? `#/games/${request.game}` : request.contextPath ? `#${contextPath(request.contextPath)}` : `#/cvs/${request.documentId}`}>{about}</a>
             </>
           )}
           {!isMine && `, for ${nameOf(request.askedBy)}`}
@@ -112,12 +150,12 @@ export function Answer({ request, standing, isAll = false, isNamed, hasTalk = fa
           {request.heardAt && `, ${ago(request.heardAt)}`}
         </small>
         <span className="claude-answer-end">
-          {request.saves > 0 && !isAll && (
+          {isOpen && request.saves > 0 && !isAll && (
             <a className="button small" href={`#${claudePath(request.id)}`} title="Only what Claude changed, before and after, with a button to undo it">
               See what changed
             </a>
           )}
-          {!outcome && canSend && !isWriting && (
+          {isOpen && !outcome && canSend && !isWriting && (
             <button type="button" className="small" title={request.saves ? "Claude sees what it already saved, and does what's left" : 'Sends the same request again'} onClick={() => setIsWriting(true)}>
               Continue
             </button>
@@ -125,67 +163,78 @@ export function Answer({ request, standing, isAll = false, isNamed, hasTalk = fa
           <CloseAnswer request={request} standing={standing} isOnBoard={isAll} onError={setError} />
         </span>
       </header>
-      {hasTalk && <Talk request={request} asker={isMine ? 'You' : nameOf(request.askedBy)} />}
-      <div className="claude-answer-body">
-        <p className="claude-words">{outcome ? request.summary : more}</p>
-        {request.leftToDo && outcome !== 'done' && (
-          <p className="claude-words">
-            <strong>Left to do, as Claude wrote it at its last save:</strong> {request.leftToDo}
-          </p>
-        )}
-        {!hasTalk && (
-          <details>
-            <summary>What {isMine ? 'you' : nameOf(request.askedBy)} asked for</summary>
-            <p className="claude-words">{request.instructions}</p>
-          </details>
-        )}
-        <div className="claude-reply">
-          {outcome && request.repliedAt && (
-            <>
-              <p className="claude-words">
-                <strong>{isMine ? 'You' : nameOf(request.askedBy)} answered:</strong> {request.reply}
-              </p>
-              {canSend && !isWriting && (
-                <>
-                  <p>It's saved. Claude reads it once you send the request again, in the same chat or a new one.</p>
-                  <SendButtons {...copying} id={request.id} chat={{ url: request.chatUrl, text: replyText(request.id, request.reply ?? '') }} />
-                </>
-              )}
-            </>
+      {!isOpen && (
+        <button type="button" className="claude-answer-line" onClick={toggle}>
+          {outcome ? request.summary : more}
+        </button>
+      )}
+      {isOpen && (
+        <div className="claude-answer-body">
+          <p className="claude-words">{outcome ? request.summary : more}</p>
+          {request.leftToDo && outcome !== 'done' && (
+            <p className="claude-words">
+              <strong>Left to do, as Claude wrote it at its last save:</strong> {request.leftToDo}
+            </p>
           )}
-          {outcome && canSend && (isWriting || isAsking ? <Reply request={request} copying={copying} onClose={isAsking ? undefined : () => setIsWriting(false)} /> : <button type="button" className="small" onClick={() => setIsWriting(true)}>{request.repliedAt ? 'Change your reply' : 'Reply'}</button>)}
-          {outcome && isAsking && !canSend && <p className="hint">Only {nameOf(request.askedBy)} can answer it, since it's their Claude.</p>}
-          {!outcome && canSend && isWriting && (
-            <>
-              <p>{request.saves ? "Send it again, in the same chat or a new one. Claude sees what it already saved, and does only what's left." : 'Send it again, in the same chat or a new one.'}</p>
-              <SendButtons {...copying} id={request.id} chat={{ url: request.chatUrl, text: requestText(request.id) }} save={request.stoppedAt ? () => reopen(request.id) : undefined} />
-              <p className="hint">If Claude reached its limit, it says there when you can use it again. It all waits here until then.</p>
-            </>
-          )}
+          <div className="claude-before">
+            <Before request={request} />
+            {subject && <PastButton subject={subject} />}
+          </div>
+          <div className="claude-reply">
+            {outcome && request.repliedAt && (
+              <>
+                <p className="claude-words">
+                  <strong>{isMine ? 'You' : nameOf(request.askedBy)} answered:</strong> {request.reply}
+                </p>
+                {canSend && !isWriting && (
+                  <>
+                    <p>It's saved. Claude reads it once you send the request again, in the same chat or a new one.</p>
+                    <SendButtons {...copying} id={request.id} chat={{ url: request.chatUrl, text: replyText(request.id, request.reply ?? '') }} />
+                  </>
+                )}
+              </>
+            )}
+            {outcome && canSend && (isWriting || isAsking ? <Reply request={request} copying={copying} onClose={isAsking ? undefined : () => setIsWriting(false)} /> : <button type="button" className="small" onClick={() => setIsWriting(true)}>{request.repliedAt ? 'Change your reply' : 'Reply'}</button>)}
+            {outcome && isAsking && !canSend && <p className="hint">Only {nameOf(request.askedBy)} can answer it, since it's their Claude.</p>}
+            {!outcome && canSend && isWriting && (
+              <>
+                <p>{request.saves ? "Send it again, in the same chat or a new one. Claude sees what it already saved, and does only what's left." : 'Send it again, in the same chat or a new one.'}</p>
+                <SendButtons {...copying} id={request.id} chat={{ url: request.chatUrl, text: requestText(request.id) }} save={request.stoppedAt ? () => reopen(request.id) : undefined} />
+                <p className="hint">If Claude reached its limit, it says there when you can use it again. It all waits here until then.</p>
+              </>
+            )}
+          </div>
+          {isAll && <ActionList request={request} />}
         </div>
-      </div>
-      {isAll && <ActionList request={request} />}
+      )}
+      {isOpen && (
+        <Divider
+          isFlat
+          label="How tall Claude's message is"
+          within=".claude-answer"
+          variable="--answer-height"
+          value={height}
+          initial={HEIGHT}
+          limits={[0.12, 0.85]}
+          step={0.04}
+          sizeAt={(y, around) => (y - around.querySelector('.claude-answer-body')!.getBoundingClientRect().top) / window.innerHeight}
+          css={(size) => `${size * 100}dvh`}
+          onChange={setHeight}
+        />
+      )}
       {error && <p className="error">{error}</p>}
     </section>
   );
 }
 
-/** What was said before Claude's last answer, from the first request on. */
-function Talk({ request, asker }: { request: ClaudeRequest; asker: string }) {
-  const talk = useTalk(request) ?? [];
-  const last = talk.findLastIndex(({ outcome }) => outcome !== null);
-  const said = [{ outcome: null, body: request.instructions, at: request.askedAt }, ...talk.slice(0, Math.max(last, 0))];
+/** What was asked, and what was said until Claude's last answer. */
+function Before({ request }: { request: ClaudeRequest }) {
+  const [isOpen, setIsOpen] = useState(false);
   return (
-    <ol className="claude-talk" aria-label="The conversation so far" tabIndex={0}>
-      {said.map(({ outcome, body, at }, index) => (
-        <li key={index} className={outcome ? 'claude' : undefined}>
-          <small title={new Date(at).toLocaleString()}>
-            {outcome ? 'Claude' : asker}, {ago(at)}
-          </small>
-          <p className="claude-words">{body}</p>
-        </li>
-      ))}
-    </ol>
+    <details onToggle={(event) => setIsOpen(event.currentTarget.open)}>
+      <summary>What was asked, and said before</summary>
+      {isOpen && <Talk request={request} isPast />}
+    </details>
   );
 }
 

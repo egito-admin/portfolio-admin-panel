@@ -1,15 +1,16 @@
 /**
- * What can be done with a CV, a cover letter, a layout or a folder from a list of them: the menu a right-click
+ * What can be done with a CV, a cover letter, an email, a layout or a folder from a list of them: the menu a right-click
  * opens, the forms and questions behind it, and a new one. The library's page (CvsPage.tsx) and
  * the list beside an open CV (CvSidebar.tsx) share it, so both offer the same.
  */
 import { useState, type MouseEvent, type ReactNode } from 'react';
-import { changeCv, copyCv, deleteCv, deleteFolder, loadCv, pinVersions, type CvDocument, type Folder } from '../cv/api.ts';
+import { changeCv, copyCv, deleteCv, deleteFolder, letterToEmail, loadCv, pinVersions, type CvDocument, type Folder } from '../cv/api.ts';
 import { download } from '../cv/download.ts';
 import { pathName, type List } from '../cv/library.ts';
 import { stamp } from '../cv/source.ts';
 import type { useLibrary } from '../cv/useLibrary.ts';
 import { fileNames } from '../cv/zip.ts';
+import { jobPath } from '../jobs/route.ts';
 import { useConfirm } from './Confirm.tsx';
 import { CvDetails, FolderForm, NewOne, PARTS, type DetailsPart } from './CvDetails.tsx';
 import { useMenu, type MenuItem } from './Menu.tsx';
@@ -119,6 +120,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     return [
       { label: 'Open', run: () => open(cv) },
       { label: 'Open in a new tab', run: () => void window.open(`#/cvs/${cv.id}`, '_blank') },
+      ...(cv.job ? [{ label: 'Go to its job', run: () => void (window.location.hash = jobPath(cv.job!)) }] : []),
       null,
       ...(trashed
         ? []
@@ -130,6 +132,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
             ...(cv.kind === 'cv' && !cv.isText && !cv.frozenAt ? [change('layout')] : []),
             null,
             { label: 'Make a copy', run: () => copy(cv) },
+            ...(cv.isText && cv.purpose === 'letter' && !cv.frozenAt ? [{ label: 'Turn it into an email', run: () => run(() => letterToEmail(cv.id)) }] : []),
           ]),
       { label: 'Download the text', run: () => downloadText(cv) },
       { label: 'See activity', run: () => seeActivity(cv) },
@@ -148,6 +151,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     ...(openFolder ? [{ label: 'Open', run: () => openFolder(folder.id) }, null] : []),
     ...(canMake('cv') ? [{ label: 'New CV here', run: () => newOne('cv', folder.id) }] : []),
     { label: 'New cover letter here', run: () => newOne('letter', folder.id) },
+    { label: 'New email here', run: () => newOne('email', folder.id) },
     ...(openFolder ? [{ label: 'New folder inside', run: () => newFolder(folder.id) }] : []),
     null,
     ...changesTo(folder),
@@ -161,6 +165,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     menuFor('The library', () => [
       ...(canMake('cv') ? [{ label: 'New CV', run: () => newOne('cv', folder, category) }] : []),
       { label: 'New cover letter', run: () => newOne('letter', folder, category) },
+      { label: 'New email', run: () => newOne('email', folder, category) },
       { label: 'New layout', run: () => newOne('layout', null) },
       ...(canFolder ? [{ label: 'New folder', run: () => newFolder(folder) }] : []),
     ])(event);

@@ -4,6 +4,7 @@
  * request from their own account, and it saves through the career connector (egito-backend).
  */
 import { CONNECTOR_NAME, CONNECTOR_URL } from '../config.ts';
+import { answerPath } from '../jobs/route.ts';
 import { editsBetween } from './diff.ts';
 import { BANNER_PATH, CVS_PATH, EDITORS, gameOf, GAMES_DIR, HERO_PATH, isShared, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from './paths.ts';
 
@@ -24,8 +25,17 @@ export const saverOf = ({ updatedBy, throughClaude }: { updatedBy: string | null
 
 // ── requests ─────────────────────────────────────────────────────────────────────────
 
-/** What a request is about: a CV, a game, or one of the site's own files. Only an action is about the last one. */
-export type Subject = { documentId: string; game?: undefined; path?: undefined } | { game: string; documentId?: undefined; path?: undefined } | { path: string; documentId?: undefined; game?: undefined };
+interface Subjects {
+  documentId: string;
+  game: string;
+  /** One of the site's own files. Only an action is about one. */
+  path: string;
+  /** A file of the career context. */
+  contextPath: string;
+  jobId: string;
+}
+/** What a request is about, which is one of these. */
+export type Subject = { [Key in keyof Subjects]: Pick<Subjects, Key> & { [Other in Exclude<keyof Subjects, Key>]?: undefined } }[keyof Subjects];
 
 /** How a request went, as Claude says at the end. The last two need the person. */
 export type Outcome = 'done' | 'partly' | 'blocked' | 'question';
@@ -38,6 +48,10 @@ export interface ClaudeRequest {
   jobId: string | null;
   /** The one answer to the job's form that it's about, which is all it can save. */
   answerId: string | null;
+  /** The file of the career context it's about. */
+  contextPath: string | null;
+  /** It's to add a job, which it's about once Claude added it. */
+  addsJob: boolean;
   /** The CV's or the layout's. */
   name: string | null;
   instructions: string;
@@ -147,7 +161,7 @@ export interface Action {
   /** It changed a text, which can be reverted around what people wrote since. */
   isText: boolean;
   /** Of a cover letter, or a layout for them. Not known once it's deleted for good. */
-  isLetter: boolean;
+  purpose: 'cv' | 'letter' | 'email' | null;
   /** Of a CV made for a job, which has no card on the Changes page. */
   forJob: boolean;
   /** The name or the details, as they were and as Claude left them. */
@@ -159,7 +173,7 @@ const VERB: Record<Action['action'], string> = { edit: 'Edited', create: 'Create
 export const verbOf = ({ action, kind }: Pick<Action, 'action' | 'kind'>) => (kind === 'pdf' ? 'Made' : VERB[action]);
 const KIND_NAME: Record<Action['kind'], string> = { cv: 'CV', layout: 'layout', post: 'game', site: 'setting', media: 'picture', pdf: 'PDF for the site of', answer: 'answer to' };
 /** What it did something to, as said inside a sentence. */
-export const kindName = ({ kind, item, isLetter }: Pick<Action, 'kind' | 'item' | 'isLetter'>) => (kind === 'cv' && isLetter ? 'cover letter' : kind === 'media' && item.endsWith('.mp4') ? 'clip' : KIND_NAME[kind]);
+export const kindName = ({ kind, item, purpose }: Pick<Action, 'kind' | 'item' | 'purpose'>) => (kind === 'cv' && purpose === 'letter' ? 'cover letter' : kind === 'cv' && purpose === 'email' ? 'email' : kind === 'media' && item.endsWith('.mp4') ? 'clip' : KIND_NAME[kind]);
 
 /** The settings Claude can change, by the ids it knows them by. The same as claude_path in egito-backend. */
 const SETTINGS: Record<string, string> = { background: BANNER_PATH, info: SITE_PATH, colors: THEME_PATH, tags: TAGS_PATH, order: ORDER_PATH, header: HERO_PATH };
@@ -176,7 +190,7 @@ export function subjectOf(action: Pick<Action, 'kind' | 'item'>): Subject {
 }
 /** Where to open what an action was about. */
 export function itemPath(action: Pick<Action, 'kind' | 'item'>): string {
-  if (action.kind === 'answer') return '/jobs';
+  if (action.kind === 'answer') return answerPath(action.item);
   const { documentId, game, path } = subjectOf(action);
   return documentId ? `/cvs/${documentId}` : game ? `/games/${game}` : isShared(path!) ? '/media?shared' : EDITORS[action.kind === 'pdf' ? CVS_PATH : path!]!;
 }
@@ -192,8 +206,12 @@ export const detailsOf = (values: Record<string, unknown> | null | undefined) =>
  */
 export const isUndecided = ({ kind, isText, forJob, settledAt, revertedAt }: Action) => settledAt === null && revertedAt === null && (kind === 'cv' || kind === 'layout') && (!isText || forJob);
 export const countActions = (count: number) => (count === 0 ? 'Nothing was changed' : `${count} ${count === 1 ? 'change' : 'changes'}`);
-/** How much a request did, with what it proposed. */
-export const countDone = ({ done, proposed }: Pick<ClaudeRequest, 'done' | 'proposed'>) => [...(done.length || !proposed.length ? [countActions(done.length)] : []), ...(proposed.length ? [`${proposed.length} proposed for the career context`] : [])].join(', ');
+/** How much a request did, with what it proposed. What it proposed about a job, like its rating, has a card of its own, so without drafts it only says that. */
+export function countDone({ done, proposed, jobId, addsJob }: Pick<ClaudeRequest, 'done' | 'proposed' | 'jobId' | 'addsJob'>): string {
+  const added = addsJob && jobId !== null;
+  const parts = [...(added ? ['Added the job'] : []), ...(done.length ? [countActions(done.length)] : []), ...(proposed.length ? [`${proposed.length} proposed for the career context`] : [])];
+  return parts.length ? parts.join(', ') : jobId !== null ? 'No drafts were changed' : countActions(0);
+}
 /** Names in a row, quoted since they can have commas of their own. */
 export const namesInRow = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
 /** Whether its text has a comparison to open. */
@@ -270,8 +288,8 @@ export function standingOf({ askedAt, startedAt, heardAt, finishedAt, stoppedAt,
 }
 
 /** Whether it was asked about it, or Claude did something to it on the way. */
-export const isAbout = ({ documentId, game, done }: Pick<ClaudeRequest, 'documentId' | 'game' | 'done'>, subject: Subject) =>
-  (subject.documentId ? documentId === subject.documentId : subject.game ? game === subject.game : false) ||
+export const isAbout = ({ documentId, game, contextPath, done, proposed }: Pick<ClaudeRequest, 'documentId' | 'game' | 'contextPath' | 'done' | 'proposed'>, subject: Subject) =>
+  (subject.documentId ? documentId === subject.documentId : subject.game ? game === subject.game : subject.contextPath ? contextPath === subject.contextPath || proposed.some(({ path, status }) => path === subject.contextPath && status === 'pending') : false) ||
   done.map(subjectOf).some((of) => of.documentId === subject.documentId && of.game === subject.game && of.path === subject.path);
 
 /** For how long Claude has said nothing. */

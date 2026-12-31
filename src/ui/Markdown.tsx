@@ -34,9 +34,9 @@ export const TextTabs = ({ view, setView }: { view: TextView; setView: (view: Te
   </div>
 );
 
-/** `path` is the file's, which its links start from. */
-export function Markdown({ ref, text, path }: { ref?: Ref<HTMLDivElement>; text: string; path: string }) {
-  const html = useMemo(() => renderMarkdown(text, path), [text, path]);
+/** `path` is the file's, which its links start from. `withLines` is for finding the lines of the text in it. */
+export function Markdown({ ref, text, path, withLines = false }: { ref?: Ref<HTMLDivElement>; text: string; path: string; withLines?: boolean }) {
+  const html = useMemo(() => renderMarkdown(text, path, withLines), [text, path, withLines]);
   return <div ref={ref} className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

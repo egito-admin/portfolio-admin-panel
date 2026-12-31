@@ -128,7 +128,7 @@ export const editCards = (edits: CvEdit[], claudeOn: (card: string) => Action[] 
     return {
       id: editCard(id),
       label: name,
-      what: kind === 'layout' ? 'Layout' : purpose === 'letter' ? 'Cover letter' : 'CV',
+      what: kind === 'layout' ? 'Layout' : { cv: 'CV', letter: 'Cover letter', email: 'Email' }[purpose],
       changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, throughClaude, readyAt, readyBy, approvedAt, approvedBy, goingLiveAt, reviewNote, notedBy, notedAt }],
       files: editFiles(edit, claude),
       claude,
@@ -144,11 +144,11 @@ export const proposalOfCard = (card: string) => (card.startsWith('context:') ? c
  * One arrives in review, and it's only in Editing while it's sent back.
  */
 export const contextCards = (proposals: Proposal[]): Group[] =>
-  proposals.map(({ id, path, content, base_version, author, through_app, updated_at, returned_at, returned_by, return_note, approved_at, approved_by, going_live_at }) => ({
+  proposals.map(({ id, path, content, base_version, author, through_app, is_draft, updated_at, returned_at, returned_by, return_note, approved_at, approved_by, going_live_at }) => ({
     id: contextCard(id),
     label: path,
     files: [{ file: path, name: path, ...(content === null ? { what: 'Deleted', tone: 'delete' } : base_version === 0 ? { what: 'Added', tone: 'file' } : { what: 'Edited', tone: 'text' }) }],
-    changes: [{ path: `context/${id}`, kind: 'text', content: null, baseSha: null, updatedBy: author, updatedAt: updated_at, throughClaude: through_app, readyAt: returned_at === null ? updated_at : null, readyBy: null, approvedAt: approved_at, approvedBy: approved_by, goingLiveAt: going_live_at, reviewNote: return_note, notedBy: returned_by, notedAt: returned_at }],
+    changes: [{ path: `context/${id}`, kind: 'text', content: null, baseSha: null, updatedBy: author, updatedAt: updated_at, throughClaude: through_app, readyAt: returned_at === null && !is_draft ? updated_at : null, readyBy: null, approvedAt: approved_at, approvedBy: approved_by, goingLiveAt: going_live_at, reviewNote: return_note, notedBy: returned_by, notedAt: returned_at }],
   }));
 
 /** Whether a card is about the site, whose files go through the draft branch. */

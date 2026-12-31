@@ -35,7 +35,19 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
   return renderer.renderToken(tokens, index, options);
 };
 
-export const renderMarkdown = (text: string, path: string): string => markdown.render(text, { path });
+/** `withLines` writes on each block which 1-based line it starts on, to find it from the text and back. */
+export function renderMarkdown(text: string, path: string, withLines = false): string {
+  const env = { path };
+  const tokens = markdown.parse(text, env);
+  if (withLines) for (const token of tokens) if (token.map && token.nesting >= 0) token.attrSet('data-line', String(token.map[0] + 1));
+  return markdown.renderer.render(tokens, markdown.options, env);
+}
+
+/** The headings, for the list of a text's parts. */
+export function headingsOf(text: string): { label: string; level: number; line: number }[] {
+  const tokens = markdown.parse(text, {});
+  return tokens.flatMap((token, index) => (token.type === 'heading_open' ? [{ label: tokens[index + 1]!.content, level: Number(token.tag.slice(1)), line: token.map![0] + 1 }] : []));
+}
 
 /** Each paragraph, heading, list item, table cell or code block: its words, and how they're formatted. */
 function blocksOf(text: string): { words: string; look: string }[] {

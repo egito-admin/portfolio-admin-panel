@@ -22,6 +22,7 @@ import { groupOf, isApplication } from '../jobs/stages.ts';
 import { sourceName } from '../jobs/stats.ts';
 import { isSearching, withTimes } from '../jobs/times.ts';
 import { summaryOf } from '../jobs/track.ts';
+import { jobIn } from '../jobs/route.ts';
 import { useJobs } from '../jobs/useJobs.ts';
 import { useNews } from '../news.ts';
 import { useConfirm } from './Confirm.tsx';
@@ -47,15 +48,33 @@ const VIEWS = {
   quiet: { path: '/jobs/quiet', label: 'Quiet time', icon: faMoon, isMore: true, about: 'When no source is read.' },
 };
 type View = keyof typeof VIEWS;
-/** The view in an address, or undefined when it isn't one of this page's. */
 /** How long what came of a search by hand stays in sight. */
 const SHOWN_FOR = 10 * 60 * 1000;
 const listOf = (names: string[]) => new Intl.ListFormat('en').format(names);
-export const jobsView = (path: string) => (Object.keys(VIEWS) as View[]).find((id) => VIEWS[id].path === path);
+/** The view in an address, and the job to open in it, or undefined when it isn't one of this page's. */
+export function jobsRoute(path: string): { view: View; job: string | null } | undefined {
+  const job = jobIn(path);
+  const view = (Object.keys(VIEWS) as View[]).find((id) => VIEWS[id].path === (job ? path.split('?')[0] : path));
+  return view && { view, job };
+}
 
-export function JobsPage({ view: asked }: { view: View }) {
+export function JobsPage({ view: asked, job }: { view: View; job: string | null }) {
   const [confirmDialog, confirm] = useConfirm();
   const list = useJobs();
+  /** One that a link opens, until its list did. */
+  const [toOpen, setToOpen] = useState<string | null>(null);
+  const isListed = list.jobs !== null;
+  useEffect(() => {
+    if (!job || !list.jobs) return;
+    const found = list.jobs.find(({ id }) => id === job);
+    setToOpen(found?.id ?? null);
+    setError(found ? null : "That job isn't in the panel anymore.");
+    // The address goes back to the list's own, so closing the job and the back button work as always.
+    window.location.replace(`#${VIEWS[found && isApplication(found) ? 'applications' : 'jobs'].path}`);
+    // The list changes often, and only has to be there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job, isListed]);
+  const opening = { id: job ? null : toOpen, onOpened: () => setToOpen(null) };
   const [search, setSearch] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** What came of searches before this was closed. */
@@ -205,9 +224,9 @@ export function JobsPage({ view: asked }: { view: View }) {
         </div>
       )}
       {view === 'jobs' ? (
-        <JobPiles list={list} />
+        <JobPiles list={list} asked={opening} />
       ) : view === 'applications' ? (
-        <JobTracker list={list} />
+        <JobTracker list={list} asked={opening} />
       ) : !search ? (
         !error && <p className="empty">Loading…</p>
       ) : (

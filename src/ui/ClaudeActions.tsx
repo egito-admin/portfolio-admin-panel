@@ -16,7 +16,7 @@ import { useRevert } from '../useRevert.tsx';
 import { useWho } from '../useWho.ts';
 import { useClaudeWorksOn } from './ClaudeBar.tsx';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
-import { OutcomeTag } from './ClaudeAnswer.tsx';
+import { OutcomeTag } from './OutcomeTag.tsx';
 
 /** Whether it's still on the board. */
 const isWaiting = ({ settledAt, revertedAt, isGone }: Action) => settledAt === null && revertedAt === null && !isGone;

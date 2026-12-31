@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { loadTexts } from '../claude.ts';
 import { claudePath, isCompared, textKey, verbOf, type ClaudeEdit } from '../content/claude.ts';
 import { ago } from '../content/time.ts';
+import { readable } from '../cv/email.ts';
 import { loadHandEdit, type HandEdit, type Step } from '../jobs/application.ts';
 import { useWho } from '../useWho.ts';
 import { Details } from './ClaudeActions.tsx';
@@ -50,7 +51,7 @@ function HandLine({ edit: { id, madeBy, madeAt } }: { edit: HandEdit }) {
         <summary>
           <strong>{nameOf(madeBy)}</strong> edited it <small title={new Date(madeAt).toLocaleString()}>{ago(madeAt)}</small> <span className="job-step-open">Before and after</span>
         </summary>
-        {error ? <p className="error">{error}</p> : text ? <TextDiff before={text.before} after={text.after} isNew={false} /> : <p className="hint">Loading…</p>}
+        {error ? <p className="error">{error}</p> : text ? <TextDiff before={readable(text.before)} after={readable(text.after)} isNew={false} /> : <p className="hint">Loading…</p>}
       </details>
     </div>
   );
@@ -74,7 +75,7 @@ function StepLine({ step, text, name, isBusy, onRevert }: Omit<Props, 'steps'> &
           <summary>
             {title} <span className="job-step-open">Before and after</span>
           </summary>
-          {error ? <p className="error">{error}</p> : edit ? <TextDiff before={edit.before} after={edit.after} isNew={false} /> : <p className="hint">Loading…</p>}
+          {error ? <p className="error">{error}</p> : edit ? <TextDiff before={readable(edit.before)} after={readable(edit.after)} isNew={false} /> : <p className="hint">Loading…</p>}
           {edit && text !== undefined && text !== edit.after && <p className="hint">Someone changed it after Claude, so it says something else now.</p>}
           {isCompared(action) && (
             <a className="button small" href={`#${claudePath(request)}?${textKey(action)}`}>

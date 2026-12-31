@@ -1,8 +1,8 @@
 /**
  * The list on the left of an open page, to go from one thing to another: the CVs beside a CV
- * (CvSidebar.tsx) and the games beside a game (GameSidebar.tsx). It belongs to the panel's
+ * (CvSidebar.tsx), the games beside a game (GameSidebar.tsx) and the context's files beside one (ContextSidebar.tsx). It belongs to the panel's
  * frame (App.tsx), so it stays as it is while the page beside it changes. Each list
- * remembers whether it's open, and both have the same width.
+ * remembers whether it's open, and they all have the same width.
  */
 import { createContext, useContext, useState, type CSSProperties, type MouseEventHandler, type ReactNode } from 'react';
 import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
@@ -21,6 +21,7 @@ const widthOf = (pixels: number) => `min(${pixels}px, 45vw)`;
 const LISTS = {
   cvs: { icon: faFolderTree, things: 'CVs', hint: 'to switch or compare' },
   games: { icon: faListUl, things: 'games', hint: 'to switch to another' },
+  context: { icon: faFolderTree, things: 'files', hint: 'to switch to another' },
 } as const;
 type List = keyof typeof LISTS;
 
@@ -38,6 +39,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   // A computer has room for it, so there it's still open next time.
   const [cvs, setCvs] = useStored('cv-sidebar', false);
   const [games, setGames] = useStored('game-sidebar', false);
+  const [context, setContext] = useStored('context-sidebar', false);
   const [over, setOver] = useState<List | null>(null);
   const [width, setWidth] = useStored('cv-sidebar-width', WIDTH);
   const state = (list: List, beside: boolean, setBeside: (open: boolean) => void): SidebarState => ({
@@ -45,7 +47,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     setOpen: narrow ? (open) => setOver(open ? list : null) : setBeside,
     picked: () => setOver(null),
   });
-  return <SidebarContext.Provider value={{ cvs: state('cvs', cvs, setCvs), games: state('games', games, setGames), width, setWidth }}>{children}</SidebarContext.Provider>;
+  return <SidebarContext.Provider value={{ cvs: state('cvs', cvs, setCvs), games: state('games', games, setGames), context: state('context', context, setContext), width, setWidth }}>{children}</SidebarContext.Provider>;
 }
 
 function useSidebars() {

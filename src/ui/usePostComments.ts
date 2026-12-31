@@ -1,13 +1,13 @@
 /**
- * The comments on an open game: which one is being looked at, the one being written, and what
- * the Visual and Code editors have to show and tell. A comment's words are kept as what finds
+ * The comments on an open game or context file: which one is being looked at, the one being written, and what
+ * the editors have to show and tell. A comment's words are kept as what finds
  * them in the text (content/anchors.ts), so changing the view in the middle of one is fine.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { lettersOfSource, placeOf, type About } from '../content/anchors.ts';
 import type { ShownComments } from '../content/visualComments.ts';
 import { writersOf, type Written } from '../notes.ts';
-import { addPostNote, loadPostNotes, useNotesHeard } from '../postNotes.ts';
+import { addPostNote, loadPostNotes, useNotesHeard, type AddNote, type PostNote } from '../postNotes.ts';
 import { useWho } from '../useWho.ts';
 import { UNWRITTEN, useNotes } from './Notes.tsx';
 
@@ -23,10 +23,24 @@ export interface PostComments {
   pick: (id: string | null) => void;
 }
 
-/** `showing` is whether the comments are on the screen, and `show` brings them there. */
-export function usePostComments({ slug, body, showing, narrow, show }: { slug: string; body: string; showing: boolean; narrow: boolean; show: () => void }) {
-  const state = useNotes(useCallback(() => loadPostNotes(slug), [slug]));
-  useNotesHeard(state.reload, slug);
+interface Options {
+  body: string;
+  /** Whether the comments are on the screen. */
+  showing: boolean;
+  narrow: boolean;
+  /** Brings them there. */
+  show: () => void;
+}
+
+export function usePostComments({ slug, ...options }: Options & { slug: string }) {
+  const comments = useWordComments({ ...options, thing: 'post', load: useCallback(() => loadPostNotes(slug), [slug]), add: (...note) => addPostNote(slug, ...note) });
+  useNotesHeard(comments.reload, slug);
+  return comments;
+}
+
+/** `thing` is what the comments are on, and `load` has to stay the same function for the same one. */
+export function useWordComments({ thing, load, add: addNote, body, showing, narrow, show }: Options & { thing: string; load: () => Promise<{ version: number; notes: PostNote[] }>; add: AddNote }) {
+  const state = useNotes(load);
   const { me, nameOf, colorOf } = useWho();
   const [active, setActive] = useState<string | null>(null);
   const [about, setAbout] = useState<About | null>(null);
@@ -76,8 +90,8 @@ export function usePostComments({ slug, body, showing, narrow, show }: { slug: s
   };
 
   const add = async (next: Written) => {
-    if (about && !placeOf(letters, about.anchor)) throw new Error("The words you selected aren't in the text anymore. Select others, or comment on the whole post.");
-    await addPostNote(slug, next, { about });
+    if (about && !placeOf(letters, about.anchor)) throw new Error(`The words you selected aren't in the text anymore. Select others, or comment on the whole ${thing}.`);
+    await addNote(next, { about });
     setWritten(UNWRITTEN);
     setAbout(null);
   };
@@ -86,12 +100,12 @@ export function usePostComments({ slug, body, showing, narrow, show }: { slug: s
     editors,
     /** What the panel (Notes.tsx) needs, besides how to show a comment's words. */
     panel: {
-      thing: 'post' as const,
+      thing,
       me,
       nameOf,
       colorOf,
       state: { ...state, notes: placed },
-      onAnswer: (to: string, answer: Written) => addPostNote(slug, answer, { replyTo: to }),
+      onAnswer: (to: string, answer: Written) => addNote(answer, { replyTo: to }),
       draft: about?.quote ?? null,
       onDropDraft: () => setAbout(null),
       written,
@@ -101,6 +115,7 @@ export function usePostComments({ slug, body, showing, narrow, show }: { slug: s
       active,
     },
     openCount: state.open,
+    reload: state.reload,
     setActive,
     /** Where a comment's words are, for either editor to go to. Null when they aren't there anymore. */
     find: (id: string) => {

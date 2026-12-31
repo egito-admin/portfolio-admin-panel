@@ -23,7 +23,8 @@ import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { JobAsk } from './JobAsk.tsx';
 import { Contacts } from './JobContacts.tsx';
-import { JobDrafts, useWriting } from './JobDrafts.tsx';
+import { JobDrafts } from './JobDrafts.tsx';
+import { JobPapers } from './JobPapers.tsx';
 import type { Act } from './JobTracker.tsx';
 import { useMenu } from './Menu.tsx';
 import { MessageBox } from './MessageBox.tsx';
@@ -51,15 +52,16 @@ interface Props {
   onOpen: (job: string) => void;
   /** Asks Claude for a message: to someone, or a follow-up. It has a box of its own, so this window closes. */
   onWrite: (to: Contact | null) => void;
+  /** Opens the form with what the job says. */
+  onEdit: () => void;
   onDraft?: () => void;
   onSend?: () => void;
   onReject?: () => void;
   onClose: () => void;
 }
 
-export function JobWindow({ job, others, next, payments, turn, error, onAct, onPlan, onFinish, onStage, onOpen, onWrite, onDraft, onSend, onReject, onClose }: Props) {
+export function JobWindow({ job, others, next, payments, turn, error, onAct, onPlan, onFinish, onStage, onOpen, onWrite, onEdit, onDraft, onSend, onReject, onClose }: Props) {
   const [dialog, confirm] = useConfirm();
-  const writing = useWriting();
   /** What's being written here and isn't saved, by where. */
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
   const hold = useCallback((what: string, isUnsaved: boolean) => setUnsaved((now) => (now.has(what) === isUnsaved ? now : new Set(isUnsaved ? [...now, what] : [...now].filter((one) => one !== what)))), []);
@@ -70,8 +72,7 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
   const isOver = groupOf(job) === 'ended';
   const isWaiting = isUndecided(job);
   const leave = async (go: () => void) => {
-    const isLosing = writing[0].size > 0 || unsaved.size > 0;
-    if (!isLosing || (await confirm({ title: 'Leave without what you wrote?', body: <p>Something you wrote here isn't saved. Save it first to keep it.</p>, action: 'Leave without it' }))) go();
+    if (!unsaved.size || (await confirm({ title: 'Leave without what you wrote?', body: <p>Something you wrote here isn't saved. Save it first to keep it.</p>, action: 'Leave without it' }))) go();
   };
   const facts: [string, ReactNode][] = [
     ['Pay', job.pay],
@@ -97,6 +98,11 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
           <p>{[job.company, job.location].filter(Boolean).join(' · ')}</p>
           <StagePill status={job.status} onOpen={onStage} />
         </div>
+        {drafts && (
+          <div className="row job-papers">
+            <JobPapers job={job.id} name={job.title} drafts={drafts} />
+          </div>
+        )}
         {error && <p className="error">{error}</p>}
         {isWaiting && <p className="warning">{job.status === 'ready' ? 'Claude says its drafts are ready.' : 'Claude wants to move it here.'} It's not final until you approve it in Changes.</p>}
         {ask && !job.is_applied && <JobAsk request={ask} now={now} onDone={read} />}
@@ -126,7 +132,7 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
               {!work || !drafts ? (
                 !draftsError && <p className="hint">Loading…</p>
               ) : drafts.documents.length + drafts.answers.length > 0 ? (
-                <JobDrafts job={job} work={work} writing={writing} onChanged={read} isSent={job.is_applied} />
+                <JobDrafts job={job} work={work} onChanged={read} isSent={job.is_applied} />
               ) : (
                 <p className="hint">{job.is_applied ? 'It was sent without documents from the panel.' : 'Nothing is drafted for it yet.'}</p>
               )}
@@ -159,6 +165,9 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
       <div className="row modal-actions">
         <button type="button" onClick={() => void leave(onClose)}>
           Close
+        </button>
+        <button type="button" onClick={() => void leave(onEdit)}>
+          Edit
         </button>
         {onDraft && (
           <button type="button" className="claude-button" onClick={() => void leave(onDraft)}>

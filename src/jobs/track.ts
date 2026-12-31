@@ -2,7 +2,7 @@
  * Following the applications: which stage each is in, what to do next and by when, and what happened so far.
  * They're the same jobs as in the other piles, from when there's something to send until it's over.
  */
-import { slotName, type ShownJob } from './proposals.ts';
+import { namesOf, slotName, type ShownJob } from './proposals.ts';
 import { groupOf, isApplication, STAGES, type Look } from './stages.ts';
 import { isAnswered, type Job } from './stats.ts';
 
@@ -52,7 +52,7 @@ export function nextOf(job: ShownJob, today: string, followUpDays: number): Next
   return null;
 }
 /** Whether Claude moved it here and nobody said yes yet, so there's only that to decide. */
-export const isUndecided = ({ waiting }: ShownJob) => waiting === 'add' || waiting === 'status';
+export const isUndecided = ({ waiting }: ShownJob) => waiting === 'status';
 
 const SOON = 7;
 /** What's due in the next days, and what's late, the first ones first. Late follow-ups can wait, so they never hide an interview. */
@@ -79,7 +79,7 @@ export function summaryOf(jobs: Job[]): string {
 export interface JobEvent {
   id: number;
   action: string;
-  details: { lane?: string; to?: string; note?: string; at?: string | null; is_by_unknown?: boolean; step?: string; text?: string; name?: string; state?: string; slot?: Parameters<typeof slotName>[0] };
+  details: { lane?: string; /** What someone changed of the job, by its columns. */ fields?: string[]; to?: string; note?: string; at?: string | null; is_by_unknown?: boolean; step?: string; text?: string; name?: string; state?: string; slot?: Parameters<typeof slotName>[0] };
   made_by: string | null;
   through_claude: boolean;
   made_at: string;
@@ -122,6 +122,8 @@ export function storyOf(events: JobEvent[], nameOf: (user: string | null) => str
       }
       case 'done':
         return tell(`Done: ${details.step}`, by);
+      case 'changed':
+        return tell(`${isMine ? 'You' : who} changed the job`, details.fields && namesOf(details.fields));
       case 'note':
         return tell(details.text ?? '', by);
       case 'person':

@@ -6,9 +6,10 @@ import { useWho } from '../useWho.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { RefusalBox, useStep } from './CardSteps.tsx';
 import { useConfirm } from './Confirm.tsx';
+import { TextDiff } from './DiffView.tsx';
 import { Person } from './Person.tsx';
 
-const WHAT: Record<JobProposal['what'], string> = { add: 'Add this job', status: "Change the job's status", fit: 'How well the job fits', message: 'What to write to them' };
+const WHAT: Record<JobProposal['what'], string> = { edit: 'Change what the job says', status: "Change the job's status", fit: 'How well the job fits', message: 'What to write to them' };
 
 export function JobProposalCard({ proposal }: { proposal: JobProposal }) {
   const { lookAtJobs } = useWorkspace();
@@ -16,12 +17,12 @@ export function JobProposalCard({ proposal }: { proposal: JobProposal }) {
   const { busy, error, step } = useStep();
   const [dialog, confirm] = useConfirm();
   const { id, what, why, author, updatedAt } = proposal;
-  const { title, company, url } = proposal.what === 'add' ? proposal.data : proposal.job;
+  const { title, company, url } = proposal.job;
   const stale = isStale(proposal);
   // Read again after a refusal too, which can mean that it changed.
   const run = (work: (proposal: JobProposal) => Promise<void>) => step(id, () => work(proposal).finally(lookAtJobs));
   const discard = async () => {
-    const yes = await confirm({ title: 'Discard this?', body: <p>{what === 'add' ? `${title} at ${company} isn't added.` : `${title} at ${company} stays as it is.`}</p>, action: 'Discard' });
+    const yes = await confirm({ title: 'Discard this?', body: <p>{title} at {company} stays as it is.</p>, action: 'Discard' });
     if (yes) await run(declineJob);
   };
   return (
@@ -58,13 +59,13 @@ export function JobProposalCard({ proposal }: { proposal: JobProposal }) {
             </div>
           ))}
         </dl>
-        {proposal.what === 'add' && proposal.data.description && (
+        {proposal.what === 'edit' && proposal.data.description && (
           <details className="job-text">
-            <summary>The post</summary>
-            <p>{proposal.data.description}</p>
+            <summary>What changes in the post</summary>
+            <TextDiff before={String(proposal.data.description.from ?? '')} after={String(proposal.data.description.to ?? '')} isNew={false} />
           </details>
         )}
-        {stale && <p className="board-callout warn">Someone moved this job after Claude proposed this, so it can only be discarded.</p>}
+        {stale && <p className="board-callout warn">Someone {what === 'status' ? 'moved' : 'changed'} this job after Claude proposed this, so it can only be discarded.</p>}
         <footer className="board-card-foot">
           <Person user={claudeFor(author)} note={`Proposed by ${nameOf(claudeFor(author))}`} />
           <span title={new Date(updatedAt).toLocaleString()}>{ago(updatedAt)}</span>

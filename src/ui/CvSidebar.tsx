@@ -1,9 +1,10 @@
 /**
- * The CVs and letters in their folders, on the left of an open one or a comparison, to go from one to
+ * The CVs, letters and emails in their folders, on the left of an open one or a comparison, to go from one to
  * another, compare the open one with another, add one, or do what the library's menu does
  * (useCvMenu.tsx).
  */
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import { faAt } from '@fortawesome/free-solid-svg-icons/faAt';
 import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
 import { faEnvelope } from '@fortawesome/free-solid-svg-icons/faEnvelope';
 import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette';
@@ -72,7 +73,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
   const row = (cv: CvDocument) => {
     const inside = (
       <>
-        {listOf(cv) === 'cv' ? <CategoryIcon category={categories.find((category) => category.id === cv.categoryId)} /> : <Icon of={cv.kind === 'layout' ? faPalette : faEnvelope} />}
+        {listOf(cv) === 'cv' ? <CategoryIcon category={categories.find((category) => category.id === cv.categoryId)} /> : <Icon of={cv.kind === 'layout' ? faPalette : cv.purpose === 'email' ? faAt : faEnvelope} />}
         <span>{cv.name}</span>
         <CommentCount count={noteCounts[cv.id]} />
         {other && (cv.id === id || cv.id === other) && <span className={`sidebar-dot ${cv.id === id ? 'gone' : 'new'}`} title={cv.id === id ? 'On the left' : 'On the right'} />}
@@ -103,7 +104,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
           <div className="sidebar-item" onContextMenu={menu}>
             <button type="button" className="sidebar-row sidebar-folder" aria-expanded={open} onClick={() => setClosed(open ? [...closed, key] : closed.filter((item) => item !== key))}>
               <span className={`history-chevron${open ? ' open' : ''}`}>›</span>
-              <Icon of={key === 'layouts' ? faPalette : key === 'letters' ? faEnvelope : faFolder} />
+              <Icon of={key === 'layouts' ? faPalette : key === 'letters' ? faEnvelope : key === 'emails' ? faAt : faFolder} />
               <span>{name}</span>
             </button>
             {menu && more(`the folder ${name}`, menu)}
@@ -120,6 +121,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
     ...foldersIn(null),
     group('none', 'CVs in no folder', shown.filter((cv) => listOf(cv) === 'cv' && cv.folderId === null).map(row)),
     group('letters', 'Letters in no folder', shown.filter((cv) => listOf(cv) === 'letter' && cv.folderId === null).map(row)),
+    group('emails', 'Emails in no folder', shown.filter((cv) => listOf(cv) === 'email' && cv.folderId === null).map(row)),
     group('layouts', 'Layouts', shown.filter((cv) => cv.kind === 'layout').map(row)),
   ].filter(Boolean);
 
@@ -146,7 +148,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
           <p className="hint">
             {documents!.some((cv) => cv.id !== id && listOf(cv) === list && cv.status === 'active') ? (
               <>
-                Pick a {nounOf(current)} to compare with <strong>{current.name}</strong>.
+                Pick {list === 'email' ? 'an' : 'a'} {nounOf(current)} to compare with <strong>{current.name}</strong>.
               </>
             ) : (
               `There's no other ${nounOf(current)} to compare it with.`

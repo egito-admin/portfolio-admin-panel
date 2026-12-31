@@ -11,7 +11,8 @@ import { useApplication } from '../jobs/useApplication.ts';
 import { useNow } from './ClaudeBar.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { JobAsk } from './JobAsk.tsx';
-import { JobDrafts, useWriting } from './JobDrafts.tsx';
+import { JobDrafts } from './JobDrafts.tsx';
+import { JobPapers } from './JobPapers.tsx';
 import { Modal } from './Modal.tsx';
 import { Obstacles } from './Obstacles.tsx';
 import { LocalTimes } from './Place.tsx';
@@ -26,18 +27,13 @@ const Out = ({ to, children }: { to: string; children: ReactNode }) => (
 );
 
 /** `children` are what can be done with it. */
-export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; nameOf: (user: string | null) => string | undefined; onClose: () => void; children: ReactNode }) {
+export function JobDetails({ job, nameOf, onClose, onEdit, children }: { job: ShownJob; nameOf: (user: string | null) => string | undefined; onClose: () => void; onEdit: () => void; children: ReactNode }) {
   const [post, setPost] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const writing = useWriting();
-  const [dialog, confirm] = useConfirm();
-  // One that Claude wants to add isn't saved yet.
-  const isSaved = job.waiting !== 'add';
-  const { work, read, error: draftsError } = useApplication(job.id, isSaved);
+  const { work, read, error: draftsError } = useApplication(job.id);
   const now = useNow();
   const ask = work && lastAsk(work.requests, null);
   useEffect(() => {
-    if (!isSaved) return;
     let isHere = true;
     loadPost(job.id).then(
       (text) => isHere && setPost(text),
@@ -46,11 +42,7 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
     return () => {
       isHere = false;
     };
-  }, [job.id, isSaved]);
-  const close = async () => {
-    const isLosing = writing[0].size > 0;
-    if (!isLosing || (await confirm({ title: 'Close without what you wrote?', body: <p>You wrote an answer that isn't saved. Save it first to keep it.</p>, action: 'Close without it' }))) onClose();
-  };
+  }, [job.id]);
   const by = (user: string | null) => (nameOf(user) ? ` by ${nameOf(user)}` : '');
   const edited = editedLater(job);
   const facts: [string, ReactNode][] = [
@@ -88,13 +80,17 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
     ],
   ];
   return (
-    <Modal title={job.title} onClose={() => void close()}>
-      {dialog}
+    <Modal title={job.title} onClose={onClose}>
       <div className="job-details">
         <p className="hint">{[job.company, job.location].filter(Boolean).join(' · ')}</p>
+        {work && work.drafts.documents.length + work.drafts.answers.length > 0 && (
+          <div className="row job-papers">
+            <JobPapers job={job.id} name={job.title} drafts={work.drafts} />
+          </div>
+        )}
         {job.waiting && (
           <p className="warning">
-            {job.status === 'ready' && job.waiting === 'status' ? 'Claude says its drafts are ready.' : { add: 'Claude wants to add this job.', status: 'Claude wants to move it here.', fit: 'Claude looked at how well it fits.', message: 'Claude wrote a message for it.' }[job.waiting]} It's not final until you approve it in Changes.
+            {job.status === 'ready' && job.waiting === 'status' ? 'Claude says its drafts are ready.' : { edit: 'Claude wants to change what it says.', status: 'Claude wants to move it here.', fit: 'Claude looked at how well it fits.', message: 'Claude wrote a message for it.' }[job.waiting]} It's not final until you approve it in Changes.
           </p>
         )}
         {ask && <JobAsk request={ask} now={now} onDone={read} />}
@@ -113,19 +109,18 @@ export function JobDetails({ job, nameOf, onClose, children }: { job: ShownJob; 
         {work && work.drafts.documents.length + work.drafts.answers.length > 0 && (
           <>
             <h3>The application</h3>
-            <JobDrafts job={job} work={work} writing={writing} onChanged={read} />
+            <JobDrafts job={job} work={work} onChanged={read} />
           </>
         )}
-        {isSaved && (
-          <>
-            <h3>The post</h3>
-            {error ? <p className="error">{error}</p> : post === null ? <p className="hint">Loading…</p> : post ? <div className="job-post" tabIndex={0}>{post}</div> : <p className="hint">Its text wasn't read. The link has it.</p>}
-          </>
-        )}
+        <h3>The post</h3>
+        {error ? <p className="error">{error}</p> : post === null ? <p className="hint">Loading…</p> : post ? <div className="job-post" tabIndex={0}>{post}</div> : <p className="hint">Its text wasn't read. The link has it.</p>}
       </div>
       <div className="row modal-actions">
-        <button type="button" onClick={() => void close()}>
+        <button type="button" onClick={onClose}>
           Close
+        </button>
+        <button type="button" onClick={onEdit}>
+          Edit
         </button>
         {children}
         {job.waiting && (

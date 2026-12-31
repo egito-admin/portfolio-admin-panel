@@ -165,8 +165,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 /* What Claude left for the person (ClaudeAnswer.tsx), at the top of what it's about. A long answer scrolls in here, so the text under it stays in reach. */
 .claude-answers { display: grid; flex: none; gap: 0.6rem; }
 .shell > main > .claude-answers, .compare > .claude-answers { margin: 0.8rem 1.25rem 0; }
-.claude-answer { max-height: min(26rem, 45dvh); overflow: auto; padding: 0.8rem 1rem; border: 1px solid #7a4632; border-radius: 10px; background: #221813; }
-.modal .claude-answer { max-height: none; }
+.claude-answer { position: relative; padding: 0.8rem 1rem; border: 1px solid #7a4632; border-radius: 10px; background: #221813; }
 .claude-answer.needs-you { border: 2px solid var(--warn); background: #2b230c; }
 .claude-answer > header { display: flex; flex-wrap: wrap; gap: 0.35rem 0.7rem; align-items: center; }
 .claude-answer > header .claude-icon { width: 1.4rem; height: 1.4rem; }
@@ -175,6 +174,23 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .claude-answer-end { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
 .claude-answer > header:has(.claude-close) { position: relative; padding-right: 2.2rem; }
 .claude-answer .claude-close { position: absolute; top: -0.2rem; right: -0.4rem; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; padding: 0; color: var(--text); font-size: 1.1rem; }
+.claude-answer-body { max-height: var(--answer-height, 45dvh); overflow: auto; }
+.claude-answer:has(> .divider) { padding-bottom: 0.2rem; }
+.claude-answer > .divider { margin: 0 -1rem; }
+.claude-answer > .divider.flat::before { justify-self: center; width: 2.5rem; height: 3px; border-radius: 3px; background: #7a4632; }
+.claude-answer > .divider.flat:is(:hover, :active, :focus-visible)::before { width: 5rem; background: var(--accent); }
+.history-chevron-button { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; margin: 0 -0.4rem 0 -0.4rem; padding: 0; border: 0; background: none; color: inherit; }
+.history-chevron-button > .history-chevron { width: auto; height: auto; margin: 0; }
+/* Folded, it's its first line, and a click on that opens it. */
+.claude-answer.folded { padding: 0.5rem 0.8rem; }
+.claude-answer-line { display: block; overflow: hidden; width: 100%; padding: 0.2rem 0 0; border: 0; background: none; color: var(--muted); font-size: 0.9em; font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.claude-before { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: start; justify-content: space-between; }
+.claude-before > details { flex: 1 1 14rem; }
+.claude-past { display: grid; gap: 0.5rem; }
+.claude-past > details { padding: 0.6rem 0.8rem; border-radius: 8px; background: #221813; }
+.claude-past summary { display: flex; gap: 0.6rem; align-items: start; cursor: pointer; }
+.claude-past summary > span:nth-child(2) { flex: 1; min-width: 0; }
+.claude-past small { color: #cfa796; }
 .claude-answer-body > .claude-words:first-child { margin: 0.6rem 0; }
 .claude-answer .claude-words { max-width: none; }
 .claude-words { max-width: 75ch; font-size: 1rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -194,7 +210,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .claude-outcome:is(.blocked, .question) { background: var(--warn); color: #1c1600; }
 .claude-jump { position: fixed; z-index: 15; top: calc(var(--bar-height) + 0.6rem); left: 50%; display: flex; gap: 0.5em; align-items: center; border-color: #7a4632; border-radius: 999px; background: #2b1c16; color: #f6d9cd; box-shadow: 0 6px 24px rgb(0 0 0 / 0.5); transform: translateX(-50%); }
 .claude-jump.needs-you { border-color: var(--warn); background: var(--warn); color: #1c1600; font-weight: 600; }
-@media (max-width: 899px) { .claude-answer { max-height: 38dvh; } .editor.narrow .claude-answers { margin: 0 0 0.5rem; } }
+@media (max-width: 899px) { .editor.narrow .claude-answers { margin: 0 0 0.5rem; } }
 .claude-note { padding: 0.5rem 0.7rem; border-radius: var(--radius); background: #2b230c; }
 /* What it did, one line per action. */
 .claude-done ul { display: grid; margin: 0.5rem 0 0; padding: 0; list-style: none; }
@@ -702,6 +718,7 @@ main { padding: 1.25rem; }
 .job-rating { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--line); }
 .job-rating .job-changes { font-size: 1em; }
 .job-text { margin: 0.4rem 0; font-size: 0.9em; }
+.row.job-papers { gap: 0.4rem; margin: 0; }
 .job-drafts { display: grid; gap: 0.6rem; margin: 0.6rem 0; }
 .job-drafts :is(.row, p) { margin: 0; }
 .job-drafts .job-text { margin: 0; }
@@ -709,14 +726,33 @@ main { padding: 1.25rem; }
 :is(.ready-document, .form-details) { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
 .ready-document > a { justify-content: center; min-width: 7.5rem; }
 .copy-button.done { border-color: var(--ok); color: var(--ok); }
-.job-needs { display: grid; gap: 0.8rem; padding: 0.6rem 0.7rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 10%, transparent); font-size: 0.9em; }
-.job-needs h4 { margin: 0; color: var(--warn); }
-.job-answer { display: grid; gap: 0.35rem; justify-items: start; }
-.job-text .job-answer { padding: 0.6rem 0; border-top: 1px solid var(--line); }
-.job-text .job-answer:first-of-type { margin-top: 0.4rem; }
-.job-field > label { display: grid; gap: 0.3rem; width: 100%; }
-.job-answer > :is(.job-field, .job-steps, .claude-answer, .claude-reply) { width: 100%; }
-.job-field { display: grid; gap: 0.35rem; }
+.job-needs { padding: 0.6rem 0.7rem 0.2rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.job-needs h4 { margin: 0 0 0.2rem; color: var(--warn); font-size: 0.9em; }
+/* The answers to a form, each folded under its question. */
+.answers { font-size: 0.9em; }
+.answers .answers { font-size: 1em; }
+.answers > div + div { border-top: 1px solid var(--line); }
+.answer-top { display: flex; gap: 0.5rem; align-items: center; }
+.answer-top > .copy-button { flex: none; }
+.answer-toggle { display: flex; flex: 1; gap: 0.3rem; align-items: start; min-width: 0; padding: 0.5rem 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.answer-toggle > .history-chevron { width: 1rem; height: 1.4rem; margin: 0; text-align: center; }
+.answer-toggle > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.answer-toggle .badge { white-space: nowrap; }
+.answer-toggle small { display: block; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.answer-body { display: grid; gap: 0.5rem; justify-items: start; padding: 0 0 0.7rem 1.3rem; }
+.answer-body > :is(.answer-editor, .job-steps, .claude-answer, .claude-reply, p) { width: 100%; }
+.answer-body > p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-editor { display: grid; gap: 0.45rem; min-width: 0; }
+.answer-editor > .prose-editor { min-width: 0; padding: 0.55em 0.65em 0.55em 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); line-height: 1.5; }
+.answer-editor > .warning { margin: 0; }
+.answer-editor > .prose-editor:focus-within { border-color: var(--accent); }
+.answer-editor .cm-content { min-height: 4.5em; }
+.answer-editor > .row { align-items: center; margin: 0; }
+.answer-editor > .row .on { background: rgb(255 255 255 / 0.1); }
+.answer-history { display: grid; gap: 0.35rem; max-height: 20rem; overflow: auto; }
+.answers-page { max-width: 56rem; }
+.answers-page > * + * { margin-top: 1rem; }
+.answers-page > .answers { font-size: 1rem; }
 .job-item { display: grid; gap: 0.35rem; }
 .job-steps { display: grid; gap: 0.35rem; }
 .job-steps summary { cursor: pointer; }
@@ -728,25 +764,18 @@ main { padding: 1.25rem; }
 .job-step .diff-line code { font: inherit; }
 .job-step .diff-number { display: none; }
 .job-step-open { color: var(--accent); font-size: 0.9em; }
-.job-folded { padding: 0.45rem 0; border-top: 1px solid var(--line); }
-.job-folded:first-child { border-top: 0; }
-.job-folded > summary { cursor: pointer; overflow-wrap: anywhere; }
-.job-folded .badge { white-space: nowrap; }
-.job-folded > .job-answer { padding: 0.4rem 0 0.2rem; border-top: 0; }
-.claude-talk { display: grid; gap: 0.5rem; max-height: 14rem; margin: 0.6rem 0 0; padding: 0 0 0.6rem; overflow: auto; border-bottom: 1px solid rgb(255 255 255 / 0.1); list-style: none; }
+.claude-talk { display: grid; gap: 0.5rem; margin: 0.6rem 0; padding: 0; list-style: none; }
 .claude-talk .claude-words { margin: 0.1rem 0 0; }
 .claude-talk li.claude { padding-left: 0.6rem; border-left: 2px solid #cf7a55; }
 .claude-talk small { color: #cfa796; }
-.application-card .claude-answer { max-height: none; margin-top: 0.5rem; }
+.application-card .claude-answer { margin-top: 0.5rem; }
 .growing-text { display: grid; width: 100%; }
 .growing-text::after { content: attr(data-text) ' '; visibility: hidden; }
 /* Laid out alike, so the words behind the box break where the ones in it do. */
 .growing-text > textarea, .growing-text::after { grid-area: 1 / 1; min-width: 0; width: 100%; margin: 0; padding: 0.5em 0.65em; border: 1px solid var(--line); font-size: 1em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .growing-text > textarea { overflow: hidden; resize: none; }
-.job-answer .row { align-items: center; }
-:is(.job-text, .job-text .job-answer) > p { margin: 0.2rem 0 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* A long post or answer scrolls in its place, except where it's folded. */
-:is(.job-text, .job-text > .job-answer) > p { max-height: 14rem; overflow: auto; }
+/* A long post scrolls in its place. */
+.job-text > p { max-height: 14rem; margin: 0.2rem 0 0.5rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What was asked is the title when there's no item, and that can be long. */
 .claude-asked { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .board-done { display: grid; gap: 0.35rem; margin: 0.5rem 0 0; padding: 0; font-size: 0.9em; list-style: none; }
@@ -804,8 +833,8 @@ main { padding: 1.25rem; }
 
 .board-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin-top: 0.55rem; }
 button.small, a.button.small { padding: 0.25em 0.7em; font-size: 0.85em; }
-button.ghost { border-color: transparent; background: none; color: var(--muted); }
-button.ghost:hover:not(:disabled) { border-color: transparent; background: rgb(255 255 255 / 0.07); color: var(--text); }
+button.ghost, a.button.ghost { border-color: transparent; background: none; color: var(--muted); }
+button.ghost:hover:not(:disabled), a.button.ghost:hover { border-color: transparent; background: rgb(255 255 255 / 0.07); color: var(--text); }
 button.ghost.danger { color: var(--danger); }
 .board-card .board-discard { margin-left: auto; }
 .board-send-back { margin-top: 0.5rem; }
@@ -1211,6 +1240,43 @@ main:has(> .analytics) { padding: 0; }
 .cv-page.whole { width: min(100cqw, 100cqh * var(--shape)); margin: 0 auto; }
 .cv-page iframe { display: block; width: 100%; height: 100%; border: 0; }
 .cv-page-break { position: absolute; right: 0; left: 0; padding: 0.1rem 0.6rem; border-top: 2px dashed var(--danger); color: #b00020; font-size: 0.8rem; font-weight: 600; pointer-events: none; }
+/* An email (EmailEditor.tsx): one white page as Outlook shows it, with its fields on top. */
+.mail-editor .editor-main { gap: 0.5rem; }
+.mail-actions { display: flex; flex: none; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.mail { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.mail > .toolbar { display: flex; flex: none; flex-wrap: wrap; gap: 0.3rem; padding: 0 0 0.4rem; }
+.mail > .toolbar button { padding: 0.25em 0.65em; font-size: 0.9em; }
+.mail-sheet { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: #fff; color: #1f1f1f; color-scheme: light; font-family: Aptos, Calibri, 'Segoe UI', Helvetica, Arial, sans-serif; }
+.mail-head { padding: 0.6rem 1.75rem 0; font-size: 0.95rem; }
+.mail-field { display: flex; gap: 0.75rem; align-items: center; min-height: 2.6rem; border-bottom: 1px solid #e3e3e3; }
+.mail-field > label { display: flex; flex: 1; gap: 0.75rem; align-items: center; min-width: 0; margin: 0; }
+.mail-field > span, .mail-field > label > span { flex: 0 0 4.5rem; color: #616161; }
+.mail-field input { flex: 1; min-width: 0; margin: 0; padding: 0.3rem 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.mail-field:focus-within { border-bottom-color: #0f6cbd; box-shadow: 0 1px 0 #0f6cbd; }
+.mail-field input::placeholder { color: #767676; }
+.mail-field :is(button, a) { color: #0f548c; }
+.mail-field button { border-color: transparent; background: none; }
+.mail-field button:hover:not(:disabled) { background: #eef4fa; }
+.mail-field .hint { color: #616161; }
+.mail-files > div { display: flex; flex: 1; flex-wrap: wrap; gap: 0.35rem; align-items: center; padding: 0.35rem 0; }
+.mail-file { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid #d1d1d1; border-radius: 6px; background: #fafafa; }
+.mail-file > a { min-width: 0; padding: 0.2rem 0 0.2rem 0.6rem; overflow: hidden; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.mail-file .warning { padding: 0.2rem 0 0.2rem 0.6rem; color: #a4262c; }
+.mail-choose { display: grid; gap: 0.6rem; }
+.mail-choose .menu-list { max-height: 14rem; overflow: auto; }
+.mail .prose-editor { padding: 1.25rem 1.75rem 2rem 0.85rem; font-size: 11pt; line-height: 1.5; }
+.mail .prose-editor .cm-content { min-height: 14rem; }
+.mail-strong { font-weight: 700; }
+.mail-em { font-style: italic; }
+.mail-link { color: #0b57d0; text-decoration: underline; }
+.mail-bullet { padding-left: 1.6rem !important; text-indent: -1rem; }
+.mail-dot { display: inline-block; width: 1rem; text-indent: 0; }
+.mail-name { margin-top: 0.4rem; padding-top: 0.6rem !important; border-top: 1px solid #d0d0d0; font-size: 12pt; font-weight: 700; }
+.mail-reach { color: #555; font-size: 10pt; }
+.editor.narrow .mail-head { padding: 0.4rem 1rem 0; }
+.editor.narrow .mail .prose-editor { padding: 1rem 1rem 1.5rem 0.1rem; }
+.prose-editor .cm-panels { font-family: system-ui, sans-serif; color-scheme: dark; }
+
 /* The room on its sides is for the outlines of what's picked, which it would cut off. */
 .side-panel { overflow: auto; padding: 0 0.4rem; }
 .letter-words { padding: 1.2rem 1.4rem; border: 1px solid var(--line); border-radius: 10px; background: #151515; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1334,19 +1400,19 @@ blockquote.quote { max-height: 6.5em; margin-bottom: 0.2rem; overflow: auto; }
 .cv-help header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
 .cv-help header button { flex: none; padding: 0.2em 0.65em; font-size: 0.85em; }
 .cv-help pre { margin: 0.3rem 0 0; font: 12.5px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.code-editor .cm-panels { border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); }
-.code-editor .cm-search { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; padding: 0.4rem 2rem 0.4rem 0.5rem; font-size: 0.9rem; }
-.code-editor .cm-search br { flex-basis: 100%; }
-.code-editor .cm-search input.cm-textfield { flex: 1 1 8rem; width: auto; margin: 0; padding: 0.3em 0.5em; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--text); font: inherit; }
-.code-editor .cm-search button { margin: 0; padding: 0.25em 0.65em; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; }
-.code-editor .cm-search label { display: flex; gap: 0.25rem; align-items: center; margin: 0 0.2rem; font-size: 1em; }
-.code-editor .cm-search label input { width: auto; margin: 0; }
-.code-editor .cm-search button[name='close'] { padding: 0 0.4rem; border: 0; background: none; font-size: 1.2rem; }
+:is(.code-editor, .prose-editor) .cm-panels { border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); }
+:is(.code-editor, .prose-editor) .cm-search { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; padding: 0.4rem 2rem 0.4rem 0.5rem; font-size: 0.9rem; }
+:is(.code-editor, .prose-editor) .cm-search br { flex-basis: 100%; }
+:is(.code-editor, .prose-editor) .cm-search input.cm-textfield { flex: 1 1 8rem; width: auto; margin: 0; padding: 0.3em 0.5em; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--text); font: inherit; }
+:is(.code-editor, .prose-editor) .cm-search button { margin: 0; padding: 0.25em 0.65em; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; }
+:is(.code-editor, .prose-editor) .cm-search label { display: flex; gap: 0.25rem; align-items: center; margin: 0 0.2rem; font-size: 1em; }
+:is(.code-editor, .prose-editor) .cm-search label input { width: auto; margin: 0; }
+:is(.code-editor, .prose-editor) .cm-search button[name='close'] { padding: 0 0.4rem; border: 0; background: none; font-size: 1.2rem; }
 /* A row for each here too, with room left for only the buttons that go beside the box. */
 .editor.narrow .cm-search input.cm-textfield { flex-basis: calc(100% - 6rem); min-width: 0; }
 .editor.narrow .cm-search input[name='replace'] { flex-basis: calc(100% - 12rem); }
-.code-editor .cm-searchMatch { background: rgb(255 159 90 / 0.3); }
-.code-editor .cm-searchMatch-selected { background: rgb(255 159 90 / 0.65); }
+:is(.code-editor, .prose-editor) .cm-searchMatch { background: rgb(255 159 90 / 0.3); }
+:is(.code-editor, .prose-editor) .cm-searchMatch-selected { background: rgb(255 159 90 / 0.65); }
 .cv-window { margin: 0; padding: 1rem; }
 .cv-window .cv-box { height: calc(100vh - 2rem); }
 .cv-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.5rem; max-height: 40vh; margin: 0.5rem 0; padding: 0; overflow: auto; list-style: none; }
@@ -1407,6 +1473,16 @@ ul.blocked { display: block; margin: 0.2rem 0 0.75rem; padding: 0; list-style: n
 .job-details dd > span:not(.warning) { display: block; }
 .job-post { max-height: 45dvh; overflow: auto; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: #0e0e0e; white-space: pre-wrap; overflow-wrap: anywhere; }
 .modal-actions .aside { margin-right: auto; }
+/* Adding or editing a job (JobForm.tsx). */
+.modal:has(.job-form) { width: min(46rem, 100%); }
+.job-ways { display: flex; margin: 0.4rem 0 0.9rem; }
+.job-ways button { display: flex; flex: 1; gap: 0.5rem; align-items: center; justify-content: center; }
+.job-form .two-fields .field { margin: 0.4rem 0; }
+.job-images.over { outline: 2px dashed #d97757; outline-offset: 6px; border-radius: var(--radius); }
+.job-images .claude-along { align-items: center; }
+.job-wants { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); margin: 0.9rem 0 0.4rem; }
+.job-wants .hint { grid-column: 1 / -1; margin: 0; }
+.job-stars { grid-template-columns: 9rem 1fr; }
 @media (max-width: 799px) {
   /* Like the top bar on a phone: the symbol over the name. */
   .view-switch { display: flex; }

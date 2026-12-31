@@ -15,7 +15,7 @@ import { RefusalBox, useStep } from './CardSteps.tsx';
 import { useNow } from './ClaudeBar.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { JobAsk } from './JobAsk.tsx';
-import { JobDrafts, useWriting } from './JobDrafts.tsx';
+import { JobDrafts } from './JobDrafts.tsx';
 import { Modal } from './Modal.tsx';
 import { Person } from './Person.tsx';
 
@@ -25,7 +25,6 @@ export function ApplicationCard({ application }: { application: Application }) {
   const { busy, error, step } = useStep();
   const [dialog, confirm] = useConfirm();
   const now = useNow();
-  const writing = useWriting();
   const [isWide, setIsWide] = useState(false);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const { job, drafts, requests, ready } = application;
@@ -46,14 +45,6 @@ export function ApplicationCard({ application }: { application: Application }) {
     });
   // Read again after a refusal too, which can mean that it changed.
   const run = (work: () => Promise<void>) => step(job.id, () => work().finally(lookAtJobs));
-  /** What's being written isn't part of it until it's saved. */
-  const mayLose = async (title: string, action: string) => writing[0].size === 0 || (await confirm({ title, body: <p>You wrote an answer that isn't saved. Save it first to keep it.</p>, action }));
-  const approve = async () => {
-    if (await mayLose('Approve without what you wrote?', 'Approve without it')) await run(() => approveJob(ready!));
-  };
-  const keepAll = async () => {
-    if (await mayLose('Keep it without what you wrote?', 'Keep it without that')) await run(() => keep(undecided));
-  };
   const discard = async () => {
     const { gone, stays } = draftsGone(drafts, kept);
     const yes = await confirm(
@@ -77,15 +68,15 @@ export function ApplicationCard({ application }: { application: Application }) {
   };
   const all: ReactNode = (
     <>
-      {ask && <JobAsk request={ask} now={now} onDone={lookAtJobs} />}
-      <JobDrafts job={job} work={application} writing={writing} onChanged={lookAtJobs} isCard keeping={ready && !stale ? { kept, onKeep } : undefined} />
+      {ask && <JobAsk request={ask} now={now} isOnCard={!isWide} onDone={lookAtJobs} />}
+      <JobDrafts job={job} work={application} onChanged={lookAtJobs} isCard keeping={ready && !stale ? { kept, onKeep } : undefined} />
     </>
   );
   const actions: ReactNode = (
     <>
       {ready ? (
         <>
-          <button type="button" className="primary small" disabled={busy !== null || stale} onClick={() => void approve()}>
+          <button type="button" className="primary small" disabled={busy !== null || stale} onClick={() => void run(() => approveJob(ready))}>
             {busy ? 'Saving…' : 'Approve'}
           </button>
           <button type="button" className="ghost small danger board-discard" disabled={busy !== null} onClick={() => void discard()}>
@@ -94,7 +85,7 @@ export function ApplicationCard({ application }: { application: Application }) {
         </>
       ) : (
         undecided.length > 0 && (
-          <button type="button" className="primary small" disabled={busy !== null || isWorking} title={isWorking ? 'Claude is still working on it' : 'What Claude changed stays, and this card goes away. It can still be reverted from its history'} onClick={() => void keepAll()}>
+          <button type="button" className="primary small" disabled={busy !== null || isWorking} title={isWorking ? 'Claude is still working on it' : 'What Claude changed stays, and this card goes away. It can still be reverted from its history'} onClick={() => void run(() => keep(undecided))}>
             {busy ? 'Saving…' : 'Keep the changes'}
           </button>
         )

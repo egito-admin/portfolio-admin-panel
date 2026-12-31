@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Change } from '../src/api.ts';
-import { contextPath, contextRoute, editPath } from '../src/content/cardRoute.ts';
+import { contextFolderPath, contextPath, contextRoute, editPath } from '../src/content/cardRoute.ts';
 import { lineDiff, withContext, wordDiff } from '../src/content/diff.ts';
 import { contextCards, cvCard, editCards, editOfCard, filesOf, groupChanges, groupPaths, kindOf, listDifference, proposalOfCard, withRequired, type Group } from '../src/content/groups.ts';
 import { hasOtherMarkup } from '../src/content/mdx.ts';
@@ -87,19 +87,20 @@ describe('commit groups', () => {
   });
 
   it('puts a change to the context in review, and in Editing once it is sent back', () => {
-    const proposal = { id: 'some-id', path: '_Career/profile.md', content: 'new', base_version: 1, revision: 2, note: 'Why', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: '2026-12-24T10:00:00Z' };
+    const proposal = { id: 'some-id', path: '_Career/profile.md', content: 'new', base_version: 1, revision: 2, note: 'Why', author: 'ana', through_app: true, is_draft: false, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: '2026-12-24T10:00:00Z' };
     const [waiting, sent] = contextCards([proposal, { ...proposal, id: 'another', returned_at: '2026-12-24T11:00:00Z', returned_by: 'roger', return_note: 'Shorter' }]);
     expect([waiting.label, kindOf(waiting.id), proposalOfCard(waiting.id), columnOf(waiting.changes), columnOf(sent.changes)]).toEqual(['_Career/profile.md', 'context', 'some-id', 'review', 'editing']);
     expect(sendBackOf(waiting.changes)).toBeNull();
     expect(sendBackOf(sent.changes)).toEqual({ note: 'Shorter', by: 'roger' });
-    expect([editPath(waiting, 'admin'), editPath(waiting, 'moderator')]).toEqual(['/context?edit=_Career%2Fprofile.md', null]);
-    expect(contextRoute(editPath(waiting, 'admin')!)).toEqual({ file: '_Career/profile.md', isEditing: true });
-    expect([contextRoute(contextPath('a.md')), contextRoute('/context'), contextRoute('/contexts')]).toEqual([{ file: 'a.md', isEditing: false }, { file: null, isEditing: false }, null]);
+    expect([editPath(waiting, 'admin'), editPath(waiting, 'moderator')]).toEqual(['/context?file=_Career%2Fprofile.md', null]);
+    expect(editPath(waiting, 'admin')).toBe(contextPath('_Career/profile.md'));
+    const at = { file: null, version: null, folder: null };
+    expect([contextPath('a b/c.md'), contextPath('a.md', 3), contextFolderPath('a/b'), contextFolderPath(''), '/context', '/contexts'].map(contextRoute)).toEqual([{ ...at, file: 'a b/c.md' }, { ...at, file: 'a.md', version: 3 }, { ...at, folder: 'a/b' }, { ...at, folder: '' }, at, null]);
   });
 
   it('moves every kind of card through the same columns', () => {
     const edit = { id: 'one', name: 'One', kind: 'cv' as const, purpose: 'cv' as const, version: 1, ...unchanged, updatedBy: 'ana', updatedAt: AT, readyAt: AT, readyBy: 'ana', reviewNote: null, notedBy: null, notedAt: null };
-    const proposal = { id: 'two', path: 'START.md', content: 'new', base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: AT };
+    const proposal = { id: 'two', path: 'START.md', content: 'new', base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, is_draft: false, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: AT };
     const edits = editCards([edit, { ...edit, approvedAt: AT }, { ...edit, approvedAt: AT, goingLiveAt: AT }]);
     const context = contextCards([proposal, { ...proposal, approved_at: AT }, { ...proposal, approved_at: AT, going_live_at: AT }]);
     for (const cards of [edits, context]) expect(cards.map(({ changes }) => columnOf(changes))).toEqual(['review', 'approved', 'live']);
@@ -107,12 +108,12 @@ describe('commit groups', () => {
 
   it('lists what each kind of card changes', () => {
     const edit = { id: 'one', name: 'One', kind: 'cv' as const, purpose: 'cv' as const, version: 1, ...unchanged, updatedBy: 'ana', updatedAt: AT, readyAt: null, readyBy: null, reviewNote: null, notedBy: null, notedAt: null };
-    const rename: Action = { id: 7, action: 'rename', kind: 'cv', item: 'one', name: 'One', affects: [], madeAt: AT, settledAt: null, revertedAt: null, revertedBy: null, isGone: false, isText: false, isLetter: false, forJob: false, before: { name: 'Zero' }, after: { name: 'One' } };
+    const rename: Action = { id: 7, action: 'rename', kind: 'cv', item: 'one', name: 'One', affects: [], madeAt: AT, settledAt: null, revertedAt: null, revertedBy: null, isGone: false, isText: false, purpose: null, forJob: false, before: { name: 'Zero' }, after: { name: 'One' } };
     const seen = (group: Group) => filesOf(group).map(({ file, what }) => [file, what]);
     const [both, onlyName] = editCards([{ ...edit, files: [{ path: 'photo.png', what: 'Added' }] }, { ...edit, isCodeChanged: false }], () => [rename]);
     expect(seen(both)).toEqual([['code', 'Edited'], ['photo.png', 'Added'], ['claude/7', 'Renamed']]);
     expect(seen(onlyName)).toEqual([['claude/7', 'Renamed']]);
-    const proposal = { id: 'two', path: 'START.md', content: 'new' as string | null, base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: AT };
+    const proposal = { id: 'two', path: 'START.md', content: 'new' as string | null, base_version: 1, revision: 1, note: '', author: 'ana', through_app: true, is_draft: false, returned_at: null, returned_by: null, return_note: null, approved_at: null, approved_by: null, going_live_at: null, request_ids: [], updated_at: AT };
     expect(contextCards([proposal, { ...proposal, base_version: 0 }, { ...proposal, content: null }]).flatMap(seen)).toEqual([['START.md', 'Edited'], ['START.md', 'Added'], ['START.md', 'Deleted']]);
     expect(seen({ id: 'game:snake', label: 'Snake', changes: [change('src/content/games/snake.mdx'), change('src/content/games/snake.webp', 'file')] })).toEqual([['src/content/games/snake.mdx', 'Edited'], ['src/content/games/snake.webp', 'Uploaded']]);
   });

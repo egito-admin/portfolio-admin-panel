@@ -7,6 +7,7 @@
  */
 import { mentions, wordPattern } from '../content/avoid.ts';
 import type { Purpose } from './api.ts';
+import { addressesIn, attachedIn, emailOf, isAddress, type Email } from './email.ts';
 import type { DrawnPage } from './page.ts';
 import type { SourceProblem } from './typst.ts';
 
@@ -100,14 +101,39 @@ const linesOf = (content: string) => content.split('\n').map((text, index) => ({
 /** Typst code or Markdown, which an email or a form shows as it's typed. */
 const CODE = /#[a-z][\w-]*[([]|\*[^\s*][^*]*\*|\[[^\]]+\]\(|\\[#*_$@]|\\$|^#+ /;
 
+const linksIn = (lines: { text: string; line: number }[]) => lines.flatMap(({ text, line }) => (text.match(/\bhttps?:\/\/[^\s)>\]]*/g) ?? []).filter((url) => !isLink(url)).map((url) => ({ message: url, line })));
+
 /** What a letter that's only words has to pass. It has no page, so nothing has to be drawn first. */
 export function checkText({ content, rules }: { content: string; rules: Rules }): Check[] {
   const lines = linesOf(content);
   return [
     check('empty', 'block', 'It says something', content.trim() ? [] : [{ message: 'It has no words yet.' }]),
     check('code', 'warn', 'No code in it, since it goes out as it is', lines.filter(({ text }) => CODE.test(text)).map(({ text, line }) => ({ message: CODE.exec(text)![0], line }))),
-    check('links', 'block', 'Every link is a real address', lines.flatMap(({ text, line }) => (text.match(/\bhttps?:\/\/[^\s)>\]]*/g) ?? []).filter((url) => !isLink(url)).map((url) => ({ message: url, line })))),
+    check('links', 'block', 'Every link is a real address', linksIn(lines)),
     ...checkWords(lines, paragraphsOf(lines), content.replace(/\s+/g, ' '), rules, (text) => LONG_DASH.test(text)),
+  ];
+}
+
+/** What's still to be filled in, like [Company]. A link has its address right after. */
+const LEFT = /\[[^\]\n]+\](?!\()|\bTODO\b|\bX{3,}\b/;
+
+/** What an email has to pass. Its lines are counted from the start of what it says. `hasFile` tells whether an attachment is still there. */
+export function checkEmail({ content, rules, hasFile }: { content: string; rules: Rules; hasFile: (id: string) => boolean }): Check[] {
+  const { fields, body } = emailOf(content) ?? ({ fields: {}, body: content } satisfies Partial<Email>);
+  const lines = linesOf(body);
+  const addresses = [...addressesIn(fields.To), ...addressesIn(fields.Cc)];
+  const files = attachedIn(fields.Attachments);
+  const promise = lines.find(({ text }) => /\battach(ed|ing|ment)/i.test(text));
+  return [
+    check('empty', 'block', 'It says something', body.trim() ? [] : [{ message: 'It has no words yet.' }]),
+    check('subject', 'block', 'It has a subject', fields.Subject?.trim() ? [] : [{ message: 'The subject is empty.' }]),
+    check('to', 'warn', 'It says who it goes to', addressesIn(fields.To).length ? [] : [{ message: 'Nobody is in "To" yet.' }]),
+    check('addresses', 'block', 'Every address is a real one', addresses.filter((address) => !isAddress(address)).map((message) => ({ message }))),
+    check('files', 'block', 'Every attachment is in the library', files.filter(({ id }) => !hasFile(id)).map(({ name }) => ({ message: `${name} was deleted.` }))),
+    check('promise', 'warn', "What it says is attached is there", promise && !files.length ? [{ message: 'It mentions an attachment, and has none.', line: promise.line }] : []),
+    check('left', 'warn', 'Nothing is left to fill in', lines.flatMap(({ text, line }) => (LEFT.exec(text) ? [{ message: LEFT.exec(text)![0], line }] : []))),
+    check('links', 'block', 'Every link is a real address', linksIn(lines)),
+    ...checkWords(lines, paragraphsOf(lines), `${fields.Subject ?? ''} ${body}`.replace(/\s+/g, ' '), rules, (text) => LONG_DASH.test(text)),
   ];
 }
 

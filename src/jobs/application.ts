@@ -72,11 +72,11 @@ export async function loadJobNews(): Promise<{ proposals: JobProposal[]; applica
 /** Asks Claude to change one answer. The database lets that request save nothing else. */
 export const askAnswer = (answer: string, instructions: string) => rpc<string>('Asking Claude', 'job_ask_answer', { answer, instructions });
 
-/** The text before and after an edit by hand. */
-async function loadHandEdit(id: number): Promise<{ before: string; after: string }> {
-  const { data, error } = await supabase.from('job_hand_edits').select('before, after').eq('id', id).single();
+/** An edit by hand, with the text before and after it. */
+export async function loadHandEdit(id: number): Promise<{ item: string; kind: 'cv' | 'answer'; before: string; after: string; by: string | null; at: string }> {
+  const { data, error } = await supabase.from('job_hand_edits').select('answer_id, document_id, made_by, made_at, before, after').eq('id', id).single();
   if (error) throw new ApiError(`Reading the edit: ${error.message}`);
-  return data;
+  return { item: data.answer_id ?? data.document_id, kind: data.answer_id ? 'answer' : 'cv', before: data.before, after: data.after, by: data.made_by, at: data.made_at };
 }
 
 /** Whether this person changed one of them by hand and Claude didn't look at how it sounds yet. */

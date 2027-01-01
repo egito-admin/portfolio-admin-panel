@@ -7,10 +7,10 @@ import { stamp } from './source.ts';
 import { fileNames } from './zip.ts';
 
 /** The library's lists. A layout is in its own, whatever it's for. */
-export type List = 'cv' | 'letter' | 'email' | 'layout';
+export type List = 'cv' | 'letter' | 'email' | 'dm' | 'layout';
 export const listOf = ({ kind, purpose }: Pick<CvDocument, 'kind' | 'purpose'>): List => (kind === 'layout' ? 'layout' : purpose);
 /** What one is called in a sentence. */
-export const nounOf = (cv: Pick<CvDocument, 'kind' | 'purpose'>) => ({ cv: 'CV', letter: 'cover letter', email: 'email', layout: 'layout' })[listOf(cv)];
+export const nounOf = (cv: Pick<CvDocument, 'kind' | 'purpose'>) => ({ cv: 'CV', letter: 'cover letter', email: 'email', dm: 'direct message', layout: 'layout' })[listOf(cv)];
 /** Whether it has a page of its own to draw. */
 export const hasPage = ({ kind, isText }: Pick<CvDocument, 'kind' | 'isText'>) => kind === 'cv' && !isText;
 
@@ -90,22 +90,22 @@ export type Exported = { name: string; data: string } | { name: string; object: 
 /**
  * The library as files that build on a computer as they are: a folder for each layout, with
  * the layout, its files and its CVs in it. A CV that was sent, has files of its own or uses
- * no layout gets a folder to itself. The letters that are only text share one, and so do the emails.
+ * no layout gets a folder to itself. The letters that are only text share one, and so do the emails and the direct messages.
  */
 export function libraryFiles(documents: CvDocument[], files: CvFile[]): Exported[] {
   const kept = documents.filter((cv) => cv.status !== 'trashed');
   const layouts = documents.filter((cv) => cv.kind === 'layout' && (cv.status !== 'trashed' || kept.some((other) => other.layoutId === cv.id)));
   const filesOf = (id: string | null, version?: number) => filesAt(files.filter((file) => file.documentId === id), version);
   const alone = kept.filter((cv) => hasPage(cv) && (cv.frozenAt !== null || cv.layoutId === null || filesOf(cv.id).length > 0));
-  const folders = fileNames(['Sent', 'Text letters', 'Emails', ...[...layouts, ...alone.filter((cv) => !cv.frozenAt)].map((cv) => cv.name)], '');
+  const folders = fileNames(['Sent', 'Text letters', 'Emails', 'Direct messages', ...[...layouts, ...alone.filter((cv) => !cv.frozenAt)].map((cv) => cv.name)], '');
   const sentFolders = fileNames(alone.filter((cv) => cv.frozenAt).map((cv) => cv.name), '');
   const inside = (folder: string, list: { path: string; object: string }[]) => list.map(({ path, object }) => ({ name: `${folder}/${path}`, object }));
-  let [open, sent] = [3 + layouts.length, 0];
+  let [open, sent] = [4 + layouts.length, 0];
   return [
     ...layouts.flatMap((layout, index) => {
       const cvs = kept.filter((cv) => cv.layoutId === layout.id && !alone.includes(cv));
       const names = fileNames(['layout', ...cvs.map((cv) => cv.name)], '.typ');
-      return [...[layout, ...cvs].map((cv, at) => ({ name: `${folders[index + 3]}/${names[at]}`, data: stamp(cv) })), ...inside(folders[index + 3]!, filesOf(layout.id))];
+      return [...[layout, ...cvs].map((cv, at) => ({ name: `${folders[index + 4]}/${names[at]}`, data: stamp(cv) })), ...inside(folders[index + 4]!, filesOf(layout.id))];
     }),
     ...alone.flatMap((cv) => {
       const folder = cv.frozenAt ? `Sent/${sentFolders[sent++]}` : folders[open++]!;
@@ -117,10 +117,10 @@ export function libraryFiles(documents: CvDocument[], files: CvFile[]): Exported
       ];
     }),
     // Without the line that says which one it is, since they're for pasting as they are.
-    ...(['letter', 'email'] as const).flatMap((purpose) => {
+    ...(['letter', 'email', 'dm'] as const).flatMap((purpose) => {
       const texts = kept.filter((cv) => cv.isText && cv.purpose === purpose);
       const names = fileNames(texts.map((cv) => cv.name), '.txt');
-      return texts.map((cv, index) => ({ name: `${purpose === 'email' ? 'Emails' : 'Text letters'}/${names[index]}`, data: readable(cv.content) }));
+      return texts.map((cv, index) => ({ name: `${{ letter: 'Text letters', email: 'Emails', dm: 'Direct messages' }[purpose]}/${names[index]}`, data: readable(cv.content) }));
     }),
   ];
 }

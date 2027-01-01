@@ -7,9 +7,11 @@ import { useEffect, useState } from 'react';
 import { requestAccess } from './api.ts';
 import { useAuth } from './auth.tsx';
 import { atLeast } from './content/paths.ts';
+import { changeRoute } from './jobs/changes.ts';
 import { answersRoute } from './jobs/route.ts';
 import { AnalyticsPage } from './ui/AnalyticsPage.tsx';
 import { AnswersPage } from './ui/AnswersPage.tsx';
+import { JobChangePage } from './ui/JobChangePage.tsx';
 import { CatchUpNotice } from './ui/CatchUpNotice.tsx';
 import { UpdateNotice } from './ui/UpdateNotice.tsx';
 import { ChangesPage } from './ui/ChangesPage.tsx';
@@ -176,6 +178,7 @@ function Shell() {
   const proposal = card && proposalOfCard(card.id);
   const jobs = jobsRoute(hash);
   const answers = answersRoute(hash);
+  const change = changeRoute(hash);
   const context = atLeast(role, 'admin') ? contextRoute(hash) : null;
   const file = context?.version === null ? context.file : null;
   const claude = claudeRoute(hash);
@@ -195,6 +198,7 @@ function Shell() {
   else if (pair) page = <CvPairPage {...pair} />;
   else if (hash === '/cvs' && atLeast(role, 'admin')) page = <CvsPage />;
   else if (answers && atLeast(role, 'admin')) page = <AnswersPage key={hash} {...answers} />;
+  else if (change && atLeast(role, 'admin')) page = <JobChangePage key={hash} {...change} />;
   else if (jobs && atLeast(role, 'admin')) page = <JobsPage {...jobs} />;
   else if (file) page = <ContextEditor key={file} path={file} />;
   else if (context?.file) page = <ContextVersionPage key={hash} path={context.file} version={context.version!} />;

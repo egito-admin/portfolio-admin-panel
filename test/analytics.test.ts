@@ -120,6 +120,11 @@ test('a visitor who ever came from my admin panel is me, switched or not', () =>
   assert.equal(panel.visits.length, 2);
 });
 
+test('the panel on my computer is me too, and a site that only ends like it is not', () => {
+  const kindFrom = (domain: string) => sessionsFrom(collectorEventCsv.replaceAll('egito-admin.github.io', domain)).find((s) => s.id === 'me-panel')!.kind;
+  assert.deepEqual(['localhost', '127.0.0.1', 'notlocalhost'].map(kindFrom), ['me', 'me', 'real']);
+});
+
 test('the Umami era is spared the no-time rule: it never recorded leaving', () => {
   // A one-page Umami visit, never left as far as the export knows, still a person.
   assert.equal(kindOf('real-home'), 'real');

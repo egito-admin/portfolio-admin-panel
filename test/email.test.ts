@@ -2,8 +2,8 @@
 import { collab, receiveUpdates } from '@codemirror/collab';
 import { ChangeSet, EditorState } from '@codemirror/state';
 import { describe, expect, test } from 'vitest';
-import { checkEmail } from '../src/cv/checks.ts';
-import { attachedIn, attachedLine, BLANK_EMAIL, emailHtml, emailOf, fieldEdit, linesOf, mailLink, plainBody, readable, withHead } from '../src/cv/email.ts';
+import { checkEmail, checkMessage } from '../src/cv/checks.ts';
+import { attachedIn, attachedLine, BLANK_EMAIL, emailHtml, emailOf, fieldEdit, linesOf, plainBody, readable, withHead } from '../src/cv/email.ts';
 import { emailLook } from '../src/cv/emailLook.ts';
 
 const ID = '8e28927c-7190-46a1-8042-f5788099436d';
@@ -65,15 +65,17 @@ describe('the look', () => {
   });
 });
 
-test('opens in the mail app with who and what', () => {
-  expect(mailLink(emailOf('To: a@b.co, c@d.co\nSubject: Hi & bye\n\nx')!)).toBe('mailto:a@b.co,c@d.co?subject=Hi%20%26%20bye');
-});
-
 test('stops one with something wrong or missing', () => {
   const levels = (content: string, hasFile = true) => Object.fromEntries(checkEmail({ content, rules: { never: ['Nope'], companies: [] }, hasFile: () => hasFile }).map(({ id, level }) => [id, level]));
   expect(Object.values(levels(EMAIL)).every((level) => level === 'ok')).toBe(true);
   expect(levels(EMAIL, false).files).toBe('block');
   expect(levels('To: Ana\nSubject: \n\nMy CV is attached, [Name].')).toMatchObject({ addresses: 'block', subject: 'block', promise: 'warn', left: 'warn' });
+});
+
+test('a direct message needs no subject, and says what is left to fill in', () => {
+  const levels = Object.fromEntries(checkMessage({ content: 'Hi [Name], I applied.', rules: { never: [], companies: [] } }).map(({ id, level }) => [id, level]));
+  expect(levels).toMatchObject({ empty: 'ok', left: 'warn' });
+  expect(levels).not.toHaveProperty('subject');
 });
 
 describe('the text box', () => {

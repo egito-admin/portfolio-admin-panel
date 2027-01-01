@@ -16,9 +16,9 @@ import { TagIcon } from './TagIcon.tsx';
 const NO_CATEGORY = 'file-lines';
 
 export const CategoryIcon = ({ category }: { category: Category | undefined }) => <TagIcon icon={category?.icon ?? NO_CATEGORY} />;
-/** A CV has its category's icon, a letter an envelope, an email an at sign and a layout a palette. */
+/** A CV has its category's icon, a letter an envelope, an email an at sign, a direct message a speech bubble and a layout a palette. */
 export const DocumentIcon = ({ cv, categories }: { cv: Pick<CvDocument, 'kind' | 'purpose' | 'categoryId'>; categories: Category[] }) =>
-  listOf(cv) === 'cv' ? <CategoryIcon category={categories.find((category) => category.id === cv.categoryId)} /> : <TagIcon icon={cv.kind === 'layout' ? 'palette' : cv.purpose === 'email' ? 'at' : 'envelope'} />;
+  listOf(cv) === 'cv' ? <CategoryIcon category={categories.find((category) => category.id === cv.categoryId)} /> : <TagIcon icon={cv.kind === 'layout' ? 'palette' : { cv: 'file-lines', letter: 'envelope', email: 'at', dm: 'comment' }[cv.purpose]} />;
 
 const exact = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
 export const howMany = (count: number, purpose: Purpose = 'cv') => `${count} ${purpose === 'cv' ? (count === 1 ? 'CV' : 'CVs') : count === 1 ? 'letter' : 'letters'}`;
@@ -27,7 +27,8 @@ type Row = ComponentProps<'tr'>;
 
 /** What each list sorts by, with its heading. */
 const SORTS: Record<SortBy, string> = { name: 'Name', category: 'Category', folder: 'Folder', layout: 'Layout', edited: 'Edited', created: 'Created' };
-export const sortsOf = (list: List, withFolder: boolean) => (Object.keys(SORTS) as SortBy[]).filter((by) => (list === 'layout' ? !['category', 'folder', 'layout'].includes(by) : (by !== 'folder' || withFolder) && (by !== 'layout' || list !== 'email'))).map((id) => ({ id, label: SORTS[id] }));
+export const sortsOf = (list: List, withFolder: boolean) => (Object.keys(SORTS) as SortBy[]).filter((by) => (list === 'layout' ? !['category', 'folder', 'layout'].includes(by) : (by !== 'folder' || withFolder) && (by !== 'layout' || !isOnlyText(list)))).map((id) => ({ id, label: SORTS[id] }));
+const isOnlyText = (list: List) => list === 'email' || list === 'dm';
 /** A date starts with the newest, and a name with A. */
 export const sortBy = (by: SortBy): Sort => ({ by, down: by === 'edited' || by === 'created' });
 
@@ -64,7 +65,7 @@ export function CvList({ list, shown, foldersShown, documents, folders, categori
           { sort: 'category' as const, label: SORTS.category, show: (cv: CvDocument) => categoryOf(cv)?.name ?? <span className="none">None</span> },
           ...(withFolder ? [{ sort: 'folder' as const, label: SORTS.folder, show: (cv: CvDocument) => (cv.folderId ? pathName(folders, cv.folderId) : <span className="none">None</span>) }] : []),
           ...(list === 'email' ? [{ label: 'To', show: (cv: CvDocument) => emailOf(cv.content)?.fields.To || <span className="none">Nobody yet</span> }] : []),
-          ...(list === 'email' ? [] : [{ sort: 'layout' as const, label: SORTS.layout, show: (cv: CvDocument) => (cv.isText ? <span className="none">Only text</span> : (nameOfDocument(cv.layoutId) ?? <span className="none">None</span>)) }]),
+          ...(isOnlyText(list) ? [] : [{ sort: 'layout' as const, label: SORTS.layout, show: (cv: CvDocument) => (cv.isText ? <span className="none">Only text</span> : (nameOfDocument(cv.layoutId) ?? <span className="none">None</span>)) }]),
         ]
       : [
           { label: 'For', show: (cv: CvDocument) => (cv.purpose === 'cv' ? 'CVs' : 'Cover letters') },

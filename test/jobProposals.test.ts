@@ -63,7 +63,7 @@ describe('the jobs with what Claude proposed', () => {
 });
 
 describe("what discarding a job's drafts throws away", () => {
-  const documents: Drafts['documents'] = [{ id: 'c', slot: 'cv' }, { id: 'l', slot: 'letter' }];
+  const documents: Drafts['documents'] = [{ id: 'c', slot: 'cv', name: 'My CV', isSent: false, sentAt: null }, { id: 'l', slot: 'letter', name: 'My letter', isSent: false, sentAt: null }];
   const drafts = (answers = 3): Drafts => ({ documents, answers: Array(answers).fill({}) });
 
   it('is everything, except what someone unticked', () => {

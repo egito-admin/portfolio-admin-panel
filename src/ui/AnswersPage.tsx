@@ -58,10 +58,10 @@ function Answers({ job: id, at }: { job: string; at: string | null }) {
           {job.is_applied && '. It was sent, so these stay as they are.'}
         </p>
         <div className="row job-papers">
-          <JobButton job={id} isSmall />
-          <JobPapers job={id} name={job.title} drafts={work.drafts} isOnAnswers />
+          <JobButton job={id} />
+          <JobPapers job={job} work={work} onChanged={read} isOnAnswers />
           {form && !job.is_applied && (
-            <a className="button small primary" href={form.url} target="_blank" rel="noreferrer">
+            <a className="button primary" href={form.url} target="_blank" rel="noreferrer">
               {form.isForm ? 'Open the form ↗' : 'Open the post to apply ↗'}
             </a>
           )}

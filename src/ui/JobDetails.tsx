@@ -1,7 +1,6 @@
 /** One job in a window: whether it can be taken, what's drafted for it, where it was found, who posted it and its post. */
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ago, madeOn } from '../content/time.ts';
-import { loadPost } from '../jobs/api.ts';
 import { lastAsk } from '../jobs/application.ts';
 import { editedLater } from '../jobs/filters.ts';
 import { timesAt } from '../jobs/places.ts';
@@ -12,8 +11,9 @@ import { AttachButton } from './AttachDocument.tsx';
 import { useNow } from './ClaudeBar.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { JobAsk } from './JobAsk.tsx';
-import { JobDrafts } from './JobDrafts.tsx';
+import { AnswersFold, JobApply } from './JobApply.tsx';
 import { JobPapers } from './JobPapers.tsx';
+import { PostText } from './JobPost.tsx';
 import { Modal } from './Modal.tsx';
 import { Obstacles } from './Obstacles.tsx';
 import { LocalTimes } from './Place.tsx';
@@ -29,22 +29,10 @@ const Out = ({ to, children }: { to: string; children: ReactNode }) => (
 
 /** `children` are what can be done with it. */
 export function JobDetails({ job, nameOf, onClose, onEdit, children }: { job: ShownJob; nameOf: (user: string | null) => string | undefined; onClose: () => void; onEdit: () => void; children: ReactNode }) {
-  const [post, setPost] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const { work, read, error: draftsError } = useApplication(job.id);
   const now = useNow();
   const ask = work && lastAsk(work.requests, null);
   const isDrafted = work !== null && work.drafts.documents.length + work.drafts.answers.length > 0;
-  useEffect(() => {
-    let isHere = true;
-    loadPost(job.id).then(
-      (text) => isHere && setPost(text),
-      (failure: Error) => isHere && setError(failure.message),
-    );
-    return () => {
-      isHere = false;
-    };
-  }, [job.id]);
   const by = (user: string | null) => (nameOf(user) ? ` by ${nameOf(user)}` : '');
   const edited = editedLater(job);
   const facts: [string, ReactNode][] = [
@@ -87,8 +75,8 @@ export function JobDetails({ job, nameOf, onClose, onEdit, children }: { job: Sh
         <p className="hint">{[job.company, job.location].filter(Boolean).join(' · ')}</p>
         {work && (
           <div className="row job-papers">
-            {isDrafted && <JobPapers job={job.id} name={job.title} drafts={work.drafts} />}
-            <AttachButton job={job} drafts={work.drafts} onAttached={read} />
+            {isDrafted && <JobPapers job={job} work={work} onChanged={read} />}
+            <AttachButton job={job} documents={work.drafts.documents} onAttached={read} />
           </div>
         )}
         {job.waiting && (
@@ -109,14 +97,10 @@ export function JobDetails({ job, nameOf, onClose, onEdit, children }: { job: Sh
           )}
         </dl>
         {draftsError && <p className="error">{draftsError}</p>}
-        {work && isDrafted && (
-          <>
-            <h3>The application</h3>
-            <JobDrafts job={job} work={work} onChanged={read} />
-          </>
-        )}
-        <h3>The post</h3>
-        {error ? <p className="error">{error}</p> : post === null ? <p className="hint">Loading…</p> : post ? <div className="job-post" tabIndex={0}>{post}</div> : <p className="hint">Its text wasn't read. The link has it.</p>}
+        {work && isDrafted && <JobApply job={job} work={work} onChanged={read} />}
+        <h3>Job post</h3>
+        <PostText job={job.id} none="Its text wasn't read. The link has it." />
+        {work && <AnswersFold job={job} work={work} onChanged={read} />}
       </div>
       <div className="row modal-actions">
         <button type="button" onClick={onClose}>

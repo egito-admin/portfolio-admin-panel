@@ -238,6 +238,13 @@ export async function markReverted(actions: Action[]): Promise<void> {
   if (actions.length) fail('Writing down what was reverted', (await supabase.rpc('claude_close', { actions: idsOf(actions), reverted: true })).error);
 }
 
+/** One action with its texts, or null once its request was deleted. */
+export async function loadAction(id: number): Promise<Action | null> {
+  const { data, error } = await supabase.from('claude_actions').select(ACTION).eq('id', id).maybeSingle();
+  fail('Reading what Claude wrote', error);
+  return data && asAction(data);
+}
+
 /** The texts of some actions, before and after, oldest first. */
 export async function loadTexts(actions: Action[]): Promise<ClaudeEdit[]> {
   const { data, error } = await supabase.from('claude_actions').select('id, before, after').in('id', idsOf(actions)).order('id');

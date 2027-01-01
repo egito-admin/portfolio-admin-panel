@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { copyWords } from './copying.ts';
 import { Icon } from './Sidebar.tsx';
 
 interface Props {
@@ -26,21 +27,11 @@ export function CopyButton({ text, html, about, label = 'Copy', done = 'Copied',
   const copy = async () => {
     setIsBusy(true);
     setError(null);
-    let failure: Error | null = null;
     try {
-      if (typeof text === 'string') await navigator.clipboard.writeText(text);
-      else {
-        // The browser only allows a copy at the click, so it gets a promise of the words.
-        const words = text().catch((problem: Error) => {
-          failure = problem;
-          throw problem;
-        });
-        const as = (type: string, found: Promise<string>) => ({ [type]: found.then((content) => new Blob([content], { type })) });
-        await navigator.clipboard.write([new ClipboardItem({ ...as('text/plain', words), ...(html && as('text/html', html())) })]);
-      }
+      await copyWords(text, html);
       setCopied(() => text);
-    } catch {
-      setError((failure as Error | null)?.message ?? 'The browser blocked copying. Select the text and copy it yourself.');
+    } catch (failure) {
+      setError((failure as Error).message);
     }
     setIsBusy(false);
   };

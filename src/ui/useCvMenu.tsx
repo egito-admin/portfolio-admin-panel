@@ -182,6 +182,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
     ...(canMake('cv') ? [{ label: 'New CV here', run: () => newOne('cv', folder.id) }] : []),
     { label: 'New cover letter here', run: () => newOne('letter', folder.id) },
     { label: 'New email here', run: () => newOne('email', folder.id) },
+    { label: 'New direct message here', run: () => newOne('dm', folder.id) },
     ...(openFolder ? [{ label: 'New folder inside', run: () => newFolder(folder.id) }] : []),
     null,
     ...changesTo(folder),
@@ -196,6 +197,7 @@ export function useCvMenu({ library, open, seeActivity, openFolder, onGone, onFo
       ...(canMake('cv') ? [{ label: 'New CV', run: () => newOne('cv', folder, category) }] : []),
       { label: 'New cover letter', run: () => newOne('letter', folder, category) },
       { label: 'New email', run: () => newOne('email', folder, category) },
+      { label: 'New direct message', run: () => newOne('dm', folder, category) },
       { label: 'New layout', run: () => newOne('layout', null) },
       ...(canFolder ? [{ label: 'New folder', run: () => newFolder(folder) }] : []),
     ])(event);

@@ -35,9 +35,19 @@ export interface Message {
   notes?: Record<string, string>;
 }
 
+export type Slot = keyof typeof SLOT;
+export interface JobDocument {
+  id: string;
+  slot: Slot;
+  name: string;
+  /** Locked, because it was sent. */
+  isSent: boolean;
+  /** When it was sent, for one that didn't go out with the application. */
+  sentAt: string | null;
+}
 /** What Claude wrote for a job, to read before saying that it's ready. */
 export interface Drafts {
-  documents: { id: string; slot: keyof typeof SLOT }[];
+  documents: JobDocument[];
   answers: Answer[];
 }
 
@@ -90,15 +100,19 @@ async function withCategories(rows: Row[]): Promise<Row[]> {
 
 /** What's drafted for each of these jobs. */
 export async function loadDrafts(ids: string[]): Promise<Map<string, Drafts>> {
-  const [documents, answers] = await Promise.all([
-    read<{ document_id: string; job_id: string; slot: Drafts['documents'][number]['slot'] }[]>("Reading the jobs' drafts", supabase.from('job_documents').select('document_id, job_id, slot').in('job_id', ids).order('slot')),
+  const [rows, answers] = await Promise.all([
+    read<{ document_id: string; job_id: string; slot: Slot; sent_at: string | null }[]>("Reading the jobs' drafts", supabase.from('job_documents').select('document_id, job_id, slot, sent_at').in('job_id', ids).order('added_at')),
     read<(Answer & { job_id: string })[]>("Reading the jobs' answers", supabase.from('job_answers').select(`job_id, ${ANSWER_COLUMNS}`).in('job_id', ids).order('place')),
   ]);
+  const names = rows.length ? await read<{ id: string; name: string; frozen_at: string | null }[]>("Reading the jobs' documents", supabase.from('cv_documents').select('id, name, frozen_at').in('id', rows.map(({ document_id }) => document_id))) : [];
+  const known = new Map(names.map((one) => [one.id, one]));
+  // A document deleted between the two reads is left out.
+  const documentsOf = (job: string) => rows.flatMap(({ document_id: id, job_id, slot, sent_at: sentAt }) => (job_id === job && known.has(id) ? [{ id, slot, name: known.get(id)!.name, isSent: known.get(id)!.frozen_at !== null, sentAt }] : []));
   return new Map(
     ids.map((id) => [
       id,
       {
-        documents: documents.filter(({ job_id }) => job_id === id).map(({ document_id, slot }) => ({ id: document_id, slot })),
+        documents: documentsOf(id).sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)),
         answers: answers.filter(({ job_id }) => job_id === id),
       },
     ]),
@@ -126,8 +140,19 @@ export async function declineJob({ id, revision }: JobProposal, keep: string[] =
   await read("That didn't work", supabase.rpc('job_decline', { proposal: id, expected: revision, keep }));
 }
 
-const SLOT = { cv: 'CV', letter: 'cover letter', text: 'letter as text', email: 'email' };
-export const slotName = (slot: keyof typeof SLOT) => SLOT[slot].replace(/^./, (first) => first.toUpperCase());
+const SLOT = { cv: 'CV', letter: 'cover letter', text: 'letter as text', email: 'email', dm: 'direct message' };
+const SLOTS = Object.keys(SLOT) as Slot[];
+export const slotName = (slot: Slot) => SLOT[slot].replace(/^./, (first) => first.toUpperCase());
+/** What each of a job's documents is called beside the others, with a number when it has more of the same. */
+export function namesOfAll(documents: Pick<JobDocument, 'id' | 'slot'>[]): Map<string, string> {
+  return new Map(
+    documents.map(({ id, slot }) => {
+      const same = documents.filter((one) => one.slot === slot);
+      const place = same.findIndex((one) => one.id === id) + 1;
+      return [id, place > 1 ? `${slotName(slot)} ${place}` : slotName(slot)];
+    }),
+  );
+}
 /** What discarding a job's drafts throws away and what it leaves in the library, in words. */
 export function draftsGone({ documents, answers }: Drafts, kept: ReadonlySet<string>): { gone: string[]; stays: string[] } {
   const names = (isKept: boolean) => documents.filter(({ id }) => kept.has(id) === isKept).map(({ slot }) => `the ${SLOT[slot]}`);

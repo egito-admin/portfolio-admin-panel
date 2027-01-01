@@ -3,7 +3,7 @@
  * it, and a text without what it changed. The panel never talks to Claude. A person sends it a
  * request from their own account, and it saves through the career connector (egito-backend).
  */
-import { CONNECTOR_NAME, CONNECTOR_URL } from '../config.ts';
+import { CONNECTOR_NAME, CONNECTOR_URL, OUTLOOK_NAME } from '../config.ts';
 import { answerPath } from '../jobs/route.ts';
 import { editsBetween } from './diff.ts';
 import { BANNER_PATH, CVS_PATH, EDITORS, gameOf, GAMES_DIR, HERO_PATH, isShared, ORDER_PATH, pagePath, SITE_PATH, TAGS_PATH, THEME_PATH } from './paths.ts';
@@ -161,7 +161,7 @@ export interface Action {
   /** It changed a text, which can be reverted around what people wrote since. */
   isText: boolean;
   /** Of a cover letter, or a layout for them. Not known once it's deleted for good. */
-  purpose: 'cv' | 'letter' | 'email' | null;
+  purpose: 'cv' | 'letter' | 'email' | 'dm' | null;
   /** Of a CV made for a job, which has no card on the Changes page. */
   forJob: boolean;
   /** The name or the details, as they were and as Claude left them. */
@@ -173,7 +173,7 @@ const VERB: Record<Action['action'], string> = { edit: 'Edited', create: 'Create
 export const verbOf = ({ action, kind }: Pick<Action, 'action' | 'kind'>) => (kind === 'pdf' ? 'Made' : VERB[action]);
 const KIND_NAME: Record<Action['kind'], string> = { cv: 'CV', layout: 'layout', post: 'game', site: 'setting', media: 'picture', pdf: 'PDF for the site of', answer: 'answer to' };
 /** What it did something to, as said inside a sentence. */
-export const kindName = ({ kind, item, purpose }: Pick<Action, 'kind' | 'item' | 'purpose'>) => (kind === 'cv' && purpose === 'letter' ? 'cover letter' : kind === 'cv' && purpose === 'email' ? 'email' : kind === 'media' && item.endsWith('.mp4') ? 'clip' : KIND_NAME[kind]);
+export const kindName = ({ kind, item, purpose }: Pick<Action, 'kind' | 'item' | 'purpose'>) => (kind === 'cv' && purpose === 'letter' ? 'cover letter' : kind === 'cv' && purpose === 'email' ? 'email' : kind === 'cv' && purpose === 'dm' ? 'direct message' : kind === 'media' && item.endsWith('.mp4') ? 'clip' : KIND_NAME[kind]);
 
 /** The settings Claude can change, by the ids it knows them by. The same as claude_path in egito-backend. */
 const SETTINGS: Record<string, string> = { background: BANNER_PATH, info: SITE_PATH, colors: THEME_PATH, tags: TAGS_PATH, order: ORDER_PATH, header: HERO_PATH };
@@ -425,6 +425,10 @@ export const rateText = (many: number, unrated: number) =>
 /** Asks for a message about an application, for a person to send: a follow-up, or a note to someone there. */
 export const messageText = (job: string, to: { id: string; name: string } | null) =>
   `Use my "${CONNECTOR_NAME}" connector to write ${to ? `a note to ${to.name} (person ${to.id}) about` : 'a follow-up for'} the application ${job} in my portfolio admin panel.`;
+
+/** Asks for an email of the library as a draft in Outlook. The connector turns away any style, so its look is only what these tags have. */
+export const outlookText = (id: string) =>
+  `Read the email ${id} with read_item (kind cv) from my "${CONNECTOR_NAME}" connector. Then put it in my Outlook as a new draft with my "${OUTLOOK_NAME}" connector, and don't send it. Take To, Cc and the subject from the lines on top. The body is what's under them, word for word, as HTML with only p, br, strong, em, ul, li and a tags and no style attributes: each paragraph in a p, **these marks** as strong, *these* as em, [words](address) as links, lines that start with a dash as a list, and the lines of the signature in one p with br between them. Don't put the Attachments line or any HTML of your own in it. When it's done, tell me what's attached in the library, since I add those files to the draft myself.`;
 
 /**
  * Claude's settings with the connector's name and address filled in. A link can't fill in the

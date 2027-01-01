@@ -83,8 +83,8 @@ export const reportConfig: ReportConfig = {
   // the collector's first is Nov 22, so the boundary falls between them.
   collectorSince: '2026-11-22T00:00:00-03:00',
 
-  // My admin panel. It opens the site in whatever browser I'm using, switched or not.
-  meReferrers: ['egito-admin.github.io'],
+  // My admin panel, live and on my computer. It opens the site in whatever browser I'm using, switched or not.
+  meReferrers: ['egito-admin.github.io', 'localhost', '127.0.0.1'],
 
   me: [
     {

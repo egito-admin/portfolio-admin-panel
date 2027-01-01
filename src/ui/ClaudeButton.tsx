@@ -26,6 +26,8 @@ interface Props {
   ready: () => Promise<unknown>;
   /** What to know before asking, like which CVs a layout changes. */
   note?: string;
+  /** What it's asked for when nothing is written and there are no comments. */
+  usual?: string;
 }
 
 export type ClaudeStep = 'ask' | 'connect';
@@ -51,7 +53,7 @@ const FROM_COMMENTS = 'Do what the open comments ask for.';
  * preview stay in reach, to read them and copy from them. What's written in it stays until Claude starts, also while
  * it's closed.
  */
-export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }: Props & { step: ClaudeStep | null; onStep: (step: ClaudeStep | null) => void }) {
+export function ClaudeBox({ step, onStep, subject, name, comments, ready, note, usual }: Props & { step: ClaudeStep | null; onStep: (step: ClaudeStep | null) => void }) {
   const narrow = useNarrow();
   const [words, setWords] = useState('');
   const [files, setFiles] = useState<SentFile[]>([]);
@@ -74,7 +76,8 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
   });
   const busy = isSending || attached.busy;
   const error = failure ?? attached.error;
-  const canSend = !busy && (words.trim() !== '' || comments > 0);
+  const otherwise = comments > 0 ? FROM_COMMENTS : usual;
+  const canSend = !busy && (words.trim() !== '' || otherwise !== undefined);
 
   const requests = useRequests();
   const request = requests.find(({ id }) => id === sent?.id);
@@ -101,7 +104,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
       await sendToClaude(how, app, async () => {
         const id = crypto.randomUUID();
         await ready();
-        await ask(id, subject, words.trim() || FROM_COMMENTS, files);
+        await ask(id, subject, words.trim() || otherwise!, files);
         setSent({ id, copied: how === 'copy' });
         return requestText(id);
       });
@@ -128,7 +131,7 @@ export function ClaudeBox({ step, onStep, subject, name, comments, ready, note }
         value={words}
         onChange={(event) => setWords(event.target.value)}
         onPaste={attached.onPaste}
-        placeholder={comments ? `What should Claude change? Leave it empty for: ${FROM_COMMENTS}` : 'What should Claude change? Like: make the summary shorter, and say which games are out'}
+        placeholder={otherwise ? `What should Claude change? Leave it empty for: ${otherwise}` : 'What should Claude change? Like: make the summary shorter, and say which games are out'}
       />
       {attached.list}
       <div className="row claude-along">

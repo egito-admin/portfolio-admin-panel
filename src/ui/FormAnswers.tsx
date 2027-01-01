@@ -27,9 +27,11 @@ interface Props {
   isSent?: boolean;
   /** The one to open at first. */
   at?: string | null;
+  /** Shows what was changed in each. A job's window has that in its history. */
+  withChanges?: boolean;
 }
 
-export function FormAnswers({ job, work, onChanged, isSent = false, at = null }: Props) {
+export function FormAnswers({ job, work, onChanged, isSent = false, at = null, withChanges = true }: Props) {
   const { answers } = work.drafts;
   /** The open ones, and whether each needed someone when it was opened: it stays in its place while it's being written. */
   const [open, setOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -53,7 +55,7 @@ export function FormAnswers({ job, work, onChanged, isSent = false, at = null }:
   const left = waiting.filter(needsYou).length;
   const item = (answer: Answer): ReactNode => (
     <div key={answer.id} ref={answer.id === at ? asked : undefined}>
-      <AnswerItem job={job} answer={answer} work={work} onChanged={onChanged} isSent={isSent} isOpen={open.has(answer.id)} onToggle={() => toggle(answer)} />
+      <AnswerItem job={job} answer={answer} work={work} onChanged={onChanged} isSent={isSent} withChanges={withChanges} isOpen={open.has(answer.id)} onToggle={() => toggle(answer)} />
     </div>
   );
   return (
@@ -69,7 +71,7 @@ export function FormAnswers({ job, work, onChanged, isSent = false, at = null }:
   );
 }
 
-function AnswerItem({ job, answer, work, onChanged, isSent, isOpen, onToggle }: Omit<Required<Props>, 'at'> & { answer: Answer; isOpen: boolean; onToggle: () => void }) {
+function AnswerItem({ job, answer, work, onChanged, isSent, withChanges, isOpen, onToggle }: Omit<Required<Props>, 'at'> & { answer: Answer; isOpen: boolean; onToggle: () => void }) {
   const { id, question } = answer;
   const { requests, edits } = work;
   const { role } = useAuth();
@@ -80,7 +82,7 @@ function AnswerItem({ job, answer, work, onChanged, isSent, isOpen, onToggle }: 
   const ask = lastAsk(requests, id);
   const isAsked = ask !== null && !isSaid(ask, standingOf(ask, now));
   const isBusy = isAtWork(requests, now, id);
-  const badge = ask ? (isAsked ? 'Asked Claude' : 'Claude answered') : stepsOn(requests, id).length > 0 && 'Changed';
+  const badge = ask ? (isAsked ? 'Asked Claude' : 'Claude answered') : withChanges && stepsOn(requests, id).length > 0 && 'Changed';
   const revert = (step: Step) => void reverting.revert([step.action]).then(onChanged).catch(() => {});
   /** The Owner's own words are the voice, so only an Admin's are checked. */
   const canCheck = !isSent && role === 'admin' && isUnchecked(edits, id, me);
@@ -100,7 +102,7 @@ function AnswerItem({ job, answer, work, onChanged, isSent, isOpen, onToggle }: 
       {isOpen && (
         <div className="answer-body">
           {isSent ? <p>{answer.answer || 'Left blank.'}</p> : <AnswerEditor job={job} answer={answer} isLocked={isBusy} onChanged={onChanged} />}
-          <JobSteps steps={changesTo(work, id)} name={`the answer to ${question}`} text={answer.answer} isBusy={reverting.busy || isBusy} onRevert={revert} />
+          {withChanges && <JobSteps steps={changesTo(work, id)} name={`the answer to ${question}`} text={answer.answer} isBusy={reverting.busy || isBusy} onRevert={revert} />}
           {reverting.error && <p className="error">{reverting.error}</p>}
           {ask && <JobAsk request={ask} now={now} onDone={onChanged} />}
           {!isAsked && !isAsking && canCheck && !isBusy && <VoiceCheck name={`the answer to ${question}`} make={(words) => askAnswer(id, words)} onAsked={onChanged} />}

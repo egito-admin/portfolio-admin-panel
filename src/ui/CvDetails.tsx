@@ -1,7 +1,7 @@
 /** The forms of the library: the details of a CV, a letter or a layout, a new one, and a folder. */
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { changeCv, copyCv, createCv, presentSource, putFile, saveFolder, type Category, type CvDocument, type Folder, type Purpose } from '../cv/api.ts';
-import { BLANK_EMAIL } from '../cv/email.ts';
+import { BLANK_EMAIL, BLANK_MESSAGE } from '../cv/email.ts';
 import { byWhom, listOf, pathName, pathOf, readTags, type List } from '../cv/library.ts';
 import { asTypst } from '../cv/plainText.ts';
 import { blankFor, PLAIN_LETTER_LAYOUT } from '../cv/source.ts';
@@ -196,7 +196,7 @@ export function CvDetails({ cv, only, documents, folders, categories, nameOf, on
       {!only && isCv && (
         <label className="check-field">
           <input type="checkbox" checked={template} onChange={(event) => setTemplate(event.target.checked)} />
-          Offer it as a template for new {{ cv: 'CVs', letter: 'letters', email: 'emails' }[cv.purpose]}
+          Offer it as a template for new {{ cv: 'CVs', letter: 'letters', email: 'emails', dm: 'direct messages' }[cv.purpose]}
         </label>
       )}
       {!only && (
@@ -276,7 +276,7 @@ interface NewProps {
   onClose: () => void;
 }
 
-export const NewOne = (props: NewProps) => (props.list === 'layout' ? <NewLayout {...props} /> : props.list === 'email' ? <NewEmail {...props} /> : <NewCv {...props} purpose={props.list} />);
+export const NewOne = (props: NewProps) => (props.list === 'layout' ? <NewLayout {...props} /> : props.list === 'email' || props.list === 'dm' ? <NewMessage {...props} list={props.list} /> : <NewCv {...props} purpose={props.list} />);
 
 /** A new layout, from one there is or a plain one for letters. */
 function NewLayout({ documents, onCreated, onClose }: NewProps) {
@@ -326,9 +326,10 @@ async function lettersWords(letter: CvDocument, documents: CvDocument[], isText:
 export const makeTextVersion = (letter: CvDocument, words: string) =>
   createCv({ kind: 'cv', purpose: 'letter', isText: true, name: `${letter.name.slice(0, 113)} (text)`, content: words, folderId: letter.folderId, categoryId: letter.categoryId, tags: letter.tags, copiedFrom: letter.id, copiedVersion: letter.version });
 
-/** A new email, from one there is or from an empty one. */
-function NewEmail({ documents, folders, categories, openFolder, openCategory, onCreated, onClose }: NewProps) {
-  const sources = documents.filter((cv) => listOf(cv) === 'email' && cv.status === 'active').sort((a, b) => Number(b.isTemplate) - Number(a.isTemplate));
+/** A new email or direct message, from one there is or from an empty one. */
+function NewMessage({ list, documents, folders, categories, openFolder, openCategory, onCreated, onClose }: NewProps & { list: 'email' | 'dm' }) {
+  const noun = list === 'email' ? 'email' : 'direct message';
+  const sources = documents.filter((cv) => listOf(cv) === list && cv.status === 'active').sort((a, b) => Number(b.isTemplate) - Number(a.isTemplate));
   const [name, setName] = useState('');
   const [folderId, setFolderId] = useState(openFolder);
   const [categoryId, setCategoryId] = useState(openCategory);
@@ -336,12 +337,12 @@ function NewEmail({ documents, folders, categories, openFolder, openCategory, on
   const source = sources.find((cv) => cv.id === from);
   return (
     <FormModal
-      title="New email"
+      title={`New ${noun}`}
       action="Create"
       onClose={onClose}
       onSave={async () => {
         const kept = { name: name.trim(), folderId, categoryId };
-        onCreated(source ? await copyCv(source, kept) : await createCv({ kind: 'cv', purpose: 'email', isText: true, ...kept, content: BLANK_EMAIL }));
+        onCreated(source ? await copyCv(source, kept) : await createCv({ kind: 'cv', purpose: list, isText: true, ...kept, content: list === 'email' ? BLANK_EMAIL : BLANK_MESSAGE }));
       }}
     >
       <label className="field">
@@ -360,7 +361,7 @@ function NewEmail({ documents, folders, categories, openFolder, openCategory, on
                 {cv.isTemplate ? ' (template)' : ''}
               </option>
             ))}
-            <option value="">An empty email</option>
+            <option value="">An empty {noun}</option>
           </select>
         </label>
       )}

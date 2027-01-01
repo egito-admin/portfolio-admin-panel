@@ -2,7 +2,8 @@
  * Following the applications: which stage each is in, what to do next and by when, and what happened so far.
  * They're the same jobs as in the other piles, from when there's something to send until it's over.
  */
-import { namesOf, slotName, type ShownJob } from './proposals.ts';
+import { changePath, sayChanged, theSlot, type Changed } from './changes.ts';
+import { namesOf, type ShownJob, type Slot } from './proposals.ts';
 import { groupOf, isApplication, STAGES, type Look } from './stages.ts';
 import { isAnswered, type Job } from './stats.ts';
 
@@ -79,7 +80,7 @@ export function summaryOf(jobs: Job[]): string {
 export interface JobEvent {
   id: number;
   action: string;
-  details: { lane?: string; /** What someone changed of the job, by its columns. */ fields?: string[]; to?: string; note?: string; at?: string | null; is_by_unknown?: boolean; step?: string; text?: string; name?: string; state?: string; slot?: Parameters<typeof slotName>[0] };
+  details: { lane?: string; /** What someone changed of the job, by its columns. */ fields?: string[]; to?: string; note?: string; at?: string | null; is_by_unknown?: boolean; step?: string; text?: string; name?: string; state?: string; slot?: Slot; document?: string };
   made_by: string | null;
   through_claude: boolean;
   made_at: string;
@@ -91,10 +92,12 @@ export interface Told {
   words: string;
   more?: string;
   look?: Look;
+  /** Where the whole line leads. */
+  path?: string;
 }
 
 /** What happened to a job, from the oldest to the newest, in words. `nameOf` gives "You" for whoever reads it. */
-export function storyOf(events: JobEvent[], nameOf: (user: string | null) => string): Told[] {
+export function storyOf(events: JobEvent[], nameOf: (user: string | null) => string, of?: { job: string; documents: ReadonlySet<string>; changed: Changed[] }): Told[] {
   const imported = events.find(({ action, details }) => action === 'added' && details.lane === 'import');
   const told = events.flatMap((event): (Told & { at: string; place: number })[] => {
     const { id, action, details, made_by, through_claude, made_at } = event;
@@ -102,16 +105,23 @@ export function storyOf(events: JobEvent[], nameOf: (user: string | null) => str
     const isMine = who === 'You';
     // What came in with the spreadsheet happened before that, and only sending it can have a day.
     const isOld = made_at === imported?.made_at && event !== imported;
-    const tell = (words: string, more?: string, look?: Look, at: string | null = isOld ? null : made_at) => [{ id, day: at && dayOf(at), words, more, look, at: at ?? made_at, place: event === imported ? 1 : 0 }];
+    const tell = (words: string, more?: string, look?: Look, at: string | null = isOld ? null : made_at, path?: string) => [{ id, day: at && dayOf(at), words, more, look, path, at: at ?? made_at, place: event === imported ? 1 : 0 }];
     const by = isMine || isOld ? undefined : `By ${who}`;
+    const to = details.document && of?.documents.has(details.document) ? `/cvs/${details.document}` : undefined;
+    /** What they changed that day has lines of its own, with more to say. */
+    const isTold = (is: (one: Changed) => boolean = () => true) => of?.changed.some((one) => one.day === dayOf(made_at) && one.by === (through_claude ? null : made_by) && is(one)) ?? false;
     switch (action) {
       case 'added':
         return tell(imported ? 'Came from the spreadsheet' : made_by ? `Added by ${isMine ? 'you' : who}` : 'Found by the search');
       case 'attached':
-        return tell(through_claude ? `Claude drafted the ${slotName(details.slot ?? 'cv').replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase())}` : `${who} attached a document`, through_claude ? undefined : details.name);
+        if (through_claude && isTold(({ isNew, document }) => isNew && (details.document ? document?.id === details.document : document?.slot === details.slot))) return [];
+        return tell(through_claude ? `Claude drafted ${theSlot(details.slot ?? 'cv')}` : `${who} attached ${details.slot ? theSlot(details.slot) : 'a document'}`, through_claude ? undefined : details.name, undefined, made_at, to);
+      case 'document_sent':
+        return tell(`Sent ${details.slot ? theSlot(details.slot) : 'a document'}`, [details.name, by].filter(Boolean).join('. '), 'waiting', details.at ?? made_at, to);
       case 'detached':
-        return tell(`${who} took a document off`, details.name);
+        return tell(`${who} took ${details.slot ? theSlot(details.slot) : 'a document'} off`, details.name);
       case 'edited':
+        if (isTold()) return [];
         return tell(through_claude ? 'Claude drafted the answers' : `${who} edited the drafts`);
       case 'discarded':
         return tell(`${who} threw the drafts away`);
@@ -134,6 +144,11 @@ export function storyOf(events: JobEvent[], nameOf: (user: string | null) => str
         return [];
     }
   });
+  for (const [index, one] of (of?.changed ?? []).entries()) {
+    const { at } = one.changes[0];
+    // The table's own ids start at 1, so these are below them.
+    told.push({ id: -1 - index, day: one.day, ...sayChanged(one, nameOf), path: changePath(of!.job, one), at, place: 0 });
+  }
   told.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.place - b.place || a.id - b.id);
   // Each save of the same stretch of work is an event of its own.
   return told.filter(({ words, day, more }, index) => index === 0 || words !== told[index - 1]!.words || day !== told[index - 1]!.day || more !== told[index - 1]!.more).map(({ at: _, place: __, ...one }) => one);

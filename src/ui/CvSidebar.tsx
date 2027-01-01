@@ -4,10 +4,8 @@
  * (useCvMenu.tsx).
  */
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import { faAt } from '@fortawesome/free-solid-svg-icons/faAt';
+import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
-import { faEnvelope } from '@fortawesome/free-solid-svg-icons/faEnvelope';
-import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette';
 import { cvComparePath } from '../content/history.ts';
 import type { CvDocument } from '../cv/api.ts';
 import { listOf, matches, nounOf } from '../cv/library.ts';
@@ -16,9 +14,12 @@ import { useStored } from './useStored.ts';
 import { leaveTo } from './back.ts';
 import { CommentCount } from './CommentCount.tsx';
 import { CategoryIcon } from './CvList.tsx';
+import { DOCUMENT_ICON } from './documentIcon.ts';
 import { useHistory } from './History.tsx';
 import { Icon, Sidebar, useSidebar } from './Sidebar.tsx';
 import { useCvMenu } from './useCvMenu.tsx';
+
+const GROUP_ICON: Record<string, IconDefinition> = { letters: DOCUMENT_ICON.letter, emails: DOCUMENT_ICON.email, messages: DOCUMENT_ICON.dm, layouts: DOCUMENT_ICON.layout };
 
 type Mode = 'open' | 'compare';
 
@@ -73,7 +74,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
   const row = (cv: CvDocument) => {
     const inside = (
       <>
-        {listOf(cv) === 'cv' ? <CategoryIcon category={categories.find((category) => category.id === cv.categoryId)} /> : <Icon of={cv.kind === 'layout' ? faPalette : cv.purpose === 'email' ? faAt : faEnvelope} />}
+        {listOf(cv) === 'cv' ? <CategoryIcon category={categories.find((category) => category.id === cv.categoryId)} /> : <Icon of={DOCUMENT_ICON[listOf(cv)]} />}
         <span>{cv.name}</span>
         <CommentCount count={noteCounts[cv.id]} />
         {other && (cv.id === id || cv.id === other) && <span className={`sidebar-dot ${cv.id === id ? 'gone' : 'new'}`} title={cv.id === id ? 'On the left' : 'On the right'} />}
@@ -104,7 +105,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
           <div className="sidebar-item" onContextMenu={menu}>
             <button type="button" className="sidebar-row sidebar-folder" aria-expanded={open} onClick={() => setClosed(open ? [...closed, key] : closed.filter((item) => item !== key))}>
               <span className={`history-chevron${open ? ' open' : ''}`}>›</span>
-              <Icon of={key === 'layouts' ? faPalette : key === 'letters' ? faEnvelope : key === 'emails' ? faAt : faFolder} />
+              <Icon of={GROUP_ICON[key] ?? faFolder} />
               <span>{name}</span>
             </button>
             {menu && more(`the folder ${name}`, menu)}
@@ -122,6 +123,7 @@ export function CvSidebar({ id, other }: { id: string; other: string | null }) {
     group('none', 'CVs in no folder', shown.filter((cv) => listOf(cv) === 'cv' && cv.folderId === null).map(row)),
     group('letters', 'Letters in no folder', shown.filter((cv) => listOf(cv) === 'letter' && cv.folderId === null).map(row)),
     group('emails', 'Emails in no folder', shown.filter((cv) => listOf(cv) === 'email' && cv.folderId === null).map(row)),
+    group('messages', 'Direct messages in no folder', shown.filter((cv) => listOf(cv) === 'dm' && cv.folderId === null).map(row)),
     group('layouts', 'Layouts', shown.filter((cv) => cv.kind === 'layout').map(row)),
   ].filter(Boolean);
 

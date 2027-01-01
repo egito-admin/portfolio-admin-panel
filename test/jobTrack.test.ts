@@ -1,5 +1,6 @@
 /** What the applications list works out. Every job, company and person here is made up. */
 import { describe, expect, test } from 'vitest';
+import { groupChanges } from '../src/jobs/changes.ts';
 import type { ShownJob } from '../src/jobs/proposals.ts';
 import { groupOf, isApplication, stagesFor } from '../src/jobs/stages.ts';
 import { addTo, dayOf, dueSoon, nextOf, shortDay, storyOf, summaryOf, tenseOf, untilDay, type JobEvent } from '../src/jobs/track.ts';
@@ -103,7 +104,18 @@ describe('what happened', () => {
 
   test('names the documents a person attached or took off', () => {
     const story = storyOf([event('attached', at('2026-12-07'), { details: { slot: 'cv', name: 'Writer CV' } }), event('detached', at('2026-12-08'), { made_by: 'b', details: { name: 'Writer CV' } })], nameOf);
-    expect(story.map(({ words, more }) => [words, more])).toEqual([['You attached a document', 'Writer CV'], ['Bia took a document off', 'Writer CV']]);
+    expect(story.map(({ words, more }) => [words, more])).toEqual([['You attached the CV', 'Writer CV'], ['Bia took a document off', 'Writer CV']]);
+  });
+
+  test('puts a message on the day it was sent, and leads from an edit to what changed', () => {
+    const document = { id: 'd', slot: 'dm' as const, name: 'To Ana', isSent: true, sentAt: at('2026-12-08') };
+    const [change] = groupChanges({ documents: [document], answers: [] }, [{ id: 'c5', item: 'd', by: null, at: at('2026-12-07'), isNew: true }], []);
+    const story = storyOf([event('document_sent', at('2026-12-20'), { details: { slot: 'dm', name: 'To Ana', document: 'd', at: at('2026-12-08') } }), event('note', at('2026-12-10'), { details: { text: 'Hm' } })], nameOf, { job: 'j', documents: new Set(['d']), changed: [change!] });
+    expect(story.map(({ day, words, path }) => [day, words, path])).toEqual([
+      ['2026-12-07', 'Claude drafted the direct message', '/change?job=j&of=c5'],
+      ['2026-12-08', 'Sent the direct message', expect.toBeOneOf([undefined, expect.any(String)])],
+      ['2026-12-10', 'Hm', undefined],
+    ]);
   });
 
   test('one from the spreadsheet only has the days the sheet had', () => {

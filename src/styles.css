@@ -503,14 +503,15 @@ main { padding: 1.25rem; }
 
 /* Floats next to what it edits (Popover.tsx). On a phone, a sheet along the bottom. */
 .popover {
-  position: fixed; z-index: 20;
+  /* Over the lists on both sides, and the line that sizes one. */
+  position: fixed; z-index: 25;
   max-height: calc(100vh - 16px); overflow: auto;
   padding: 0.6rem 0.85rem 0.8rem;
   border: 1px solid #2c3445; border-radius: 10px; background: #171a20;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
 }
-/* The actions on something in a list, at the mouse (Menu.tsx). */
-.context-menu { position: fixed; z-index: 30; min-width: 13rem; max-height: calc(100dvh - 16px); overflow: auto; padding: 0.3rem; border: 1px solid #2c3445; border-radius: 10px; background: #171a20; box-shadow: 0 10px 30px rgb(0 0 0 / 0.55); outline: none; }
+/* The actions on something in a list, at the mouse (Menu.tsx). It can open from a pop-up, so it goes over those. */
+.context-menu { position: fixed; z-index: 50; min-width: 13rem; max-height: calc(100dvh - 16px); overflow: auto; padding: 0.3rem; border: 1px solid #2c3445; border-radius: 10px; background: #171a20; box-shadow: 0 10px 30px rgb(0 0 0 / 0.55); outline: none; }
 .context-menu :is(button, a) { display: flex; gap: 0.7rem; align-items: center; width: 100%; padding: 0.45em 0.8em; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; text-decoration: none; }
 .context-menu a .tag-glyph { color: var(--muted); }
 .context-menu a[aria-current] { color: var(--accent); }
@@ -719,13 +720,19 @@ main { padding: 1.25rem; }
 .job-rating .job-changes { font-size: 1em; }
 .job-text { margin: 0.4rem 0; font-size: 0.9em; }
 .row.job-papers:empty { display: none; }
-.row.job-papers { gap: 0.4rem; margin: 0; }
+.row.job-papers { gap: 0.5rem; margin: 0; }
+.job-details > .job-papers { margin-bottom: 0.8rem; }
+.paper { display: inline-flex; max-width: 100%; }
+.paper > a { min-width: 0; border-radius: var(--radius) 0 0 var(--radius); }
+.paper > a > span { min-width: 0; overflow-wrap: anywhere; }
+.paper > button { padding: 0 0.6rem; border-left-width: 0; border-radius: 0 var(--radius) var(--radius) 0; }
+.paper small { display: block; }
+.paper-said { flex-basis: 100%; color: var(--muted); }
 .job-drafts { display: grid; gap: 0.6rem; margin: 0.6rem 0; }
 .job-drafts :is(.row, p) { margin: 0; }
 .job-drafts .job-text { margin: 0; }
 .job-document { display: inline-flex; gap: 0.45rem; align-items: center; margin-right: 0.4rem; white-space: nowrap; }
-:is(.ready-document, .form-details) { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
-.ready-document > a { justify-content: center; min-width: 7.5rem; }
+.form-details { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
 .copy-button.done { border-color: var(--ok); color: var(--ok); }
 .job-needs { padding: 0.6rem 0.7rem 0.2rem; border-radius: 6px; background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .job-needs h4 { margin: 0 0 0.2rem; color: var(--warn); font-size: 0.9em; }
@@ -1277,6 +1284,16 @@ main:has(> .analytics) { padding: 0; }
 .mail-dot { display: inline-block; width: 1rem; text-indent: 0; }
 .mail-name { margin-top: 0.4rem; padding-top: 0.6rem !important; border-top: 1px solid #d0d0d0; font-size: 12pt; font-weight: 700; }
 .mail-reach { color: #555; font-size: 10pt; }
+.beside-post { flex: 1; min-height: 0; overflow: auto; }
+.beside-post .job-post { max-height: none; }
+.conversation { display: flex; flex: 1; flex-direction: column; gap: 0.6rem; min-height: 0; }
+.conversation > * { margin: 0; }
+.conversation .field { display: flex; flex: 1; flex-direction: column; min-height: 12rem; }
+.conversation textarea { flex: 1; resize: none; }
+.compare-answers > section + section { margin-top: 1.5rem; }
+/* An answer can be one line, so each is as tall as what it says. */
+.compare-answers .compare-columns { grid-auto-rows: auto; min-height: 0; }
+.compare-answers h3 { margin: 0 0 0.5rem; }
 .editor.narrow .mail-head { padding: 0.4rem 1rem 0; }
 .editor.narrow .mail .prose-editor { padding: 1rem 1rem 1.5rem 0.1rem; }
 .prose-editor .cm-panels { font-family: system-ui, sans-serif; color-scheme: dark; }

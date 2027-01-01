@@ -6,8 +6,8 @@ import { useCallback, useEffect, useState, type FormEvent, type MouseEvent, type
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { useAuth } from '../auth.tsx';
-import { loadPost } from '../jobs/api.ts';
 import { lastAsk } from '../jobs/application.ts';
+import type { Changed } from '../jobs/changes.ts';
 import { clocksOf } from '../jobs/places.ts';
 import type { ShownJob } from '../jobs/proposals.ts';
 import { groupOf, STAGES } from '../jobs/stages.ts';
@@ -15,6 +15,7 @@ import { sourceName, type Contact } from '../jobs/stats.ts';
 import { dayOf, isUndecided, shortDay, storyOf, timeOf, type JobEvent, type Next } from '../jobs/track.ts';
 import { addNote, didWhat, loadEvents, loadOpens, saveFollowUp, setHelper, setPaid, undoLast, type Payment } from '../jobs/tracker.ts';
 import { useApplication } from '../jobs/useApplication.ts';
+import { useChanged } from '../jobs/useChanged.ts';
 import { useNews } from '../news.ts';
 import { usePeople } from '../people.ts';
 import { useWho } from '../useWho.ts';
@@ -24,8 +25,9 @@ import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { useConfirm } from './Confirm.tsx';
 import { JobAsk } from './JobAsk.tsx';
 import { Contacts } from './JobContacts.tsx';
-import { JobDrafts } from './JobDrafts.tsx';
+import { AnswersFold, JobApply } from './JobApply.tsx';
 import { JobPapers } from './JobPapers.tsx';
+import { PostFold } from './JobPost.tsx';
 import type { Act } from './JobTracker.tsx';
 import { useMenu } from './Menu.tsx';
 import { MessageBox } from './MessageBox.tsx';
@@ -67,6 +69,7 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
   const hold = useCallback((what: string, isUnsaved: boolean) => setUnsaved((now) => (now.has(what) === isUnsaved ? now : new Set(isUnsaved ? [...now, what] : [...now].filter((one) => one !== what)))), []);
   const { work, read, error: draftsError } = useApplication(job.id);
+  const { changed, error: changedError } = useChanged(work);
   const now = useNow();
   const ask = work && lastAsk(work.requests, null);
   const drafts = work?.drafts;
@@ -99,13 +102,15 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
           <p>{[job.company, job.location].filter(Boolean).join(' · ')}</p>
           <StagePill status={job.status} onOpen={onStage} />
         </div>
-        {drafts && (
+        {work && (
           <div className="row job-papers">
-            <JobPapers job={job.id} name={job.title} drafts={drafts} />
-            <AttachButton job={job} drafts={drafts} onAttached={read} />
+            <JobPapers job={job} work={work} onChanged={read} />
+            <AttachButton job={job} documents={work.drafts.documents} onAttached={read} />
           </div>
         )}
+        {job.is_applied && drafts && drafts.documents.length > 0 && <Opens job={job} />}
         {error && <p className="error">{error}</p>}
+        {(draftsError ?? changedError) && <p className="error">{draftsError ?? changedError}</p>}
         {isWaiting && <p className="warning">{job.status === 'ready' ? 'Claude says its drafts are ready.' : 'Claude wants to move it here.'} It's not final until you approve it in Changes.</p>}
         {ask && !job.is_applied && <JobAsk request={ask} now={now} onDone={read} />}
         <div className="job-columns">
@@ -127,20 +132,8 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
                 )}
               </section>
             )}
-            <Story job={job} turn={turn} onAct={onAct} hold={hold} />
-            <section>
-              <h3>{job.is_applied ? 'What was sent' : 'The application'}</h3>
-              {draftsError && <p className="error">{draftsError}</p>}
-              {!work || !drafts ? (
-                !draftsError && <p className="hint">Loading…</p>
-              ) : drafts.documents.length + drafts.answers.length > 0 ? (
-                <JobDrafts job={job} work={work} onChanged={read} isSent={job.is_applied} />
-              ) : (
-                <p className="hint">{job.is_applied ? 'It was sent without documents from the panel.' : 'Nothing is drafted for it yet.'}</p>
-              )}
-              {job.is_applied && drafts && drafts.documents.length > 0 && <Opens job={job} />}
-            </section>
-            <Post job={job.id} />
+            <Story job={job} documents={drafts?.documents.map(({ id }) => id) ?? []} changed={changed ?? (draftsError || changedError ? [] : null)} turn={turn} onAct={onAct} hold={hold} />
+            {!job.is_applied && work && <JobApply job={job} work={work} onChanged={read} />}
           </div>
           <div>
             <Contacts job={job} onAct={onAct} onWrite={(to) => void leave(() => onWrite(to))} hold={hold} />
@@ -163,6 +156,8 @@ export function JobWindow({ job, others, next, payments, turn, error, onAct, onP
             )}
           </div>
         </div>
+        <PostFold job={job.id} />
+        {work && <AnswersFold job={job} work={work} onChanged={read} />}
       </div>
       <div className="row modal-actions">
         <button type="button" onClick={() => void leave(onClose)}>
@@ -244,7 +239,8 @@ function StepForm({ job, next, onPlan, onFinish, hold }: Pick<Props, 'job' | 'ne
   );
 }
 
-function Story({ job, turn, onAct, hold }: Pick<Props, 'job' | 'turn' | 'onAct'> & { hold: Hold }) {
+/** What was changed in the drafts is read apart from the rest, and is null until then. */
+function Story({ job, documents, changed, turn, onAct, hold }: Pick<Props, 'job' | 'turn' | 'onAct'> & { documents: string[]; changed: Changed[] | null; hold: Hold }) {
   const { nameOf } = useWho();
   const [events, setEvents] = useState<JobEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -266,17 +262,24 @@ function Story({ job, turn, onAct, hold }: Pick<Props, 'job' | 'turn' | 'onAct'>
     <section>
       <h3>What happened</h3>
       {error && <p className="error">{error}</p>}
-      {!events ? (
+      {!events || !changed ? (
         !error && <p className="hint">Loading…</p>
       ) : (
         <ol className="story">
-          {storyOf(events, nameOf).map(({ id, day, words, more, look }) => (
+          {storyOf(events, nameOf, { job: id, documents: new Set(documents), changed }).map(({ id, day, words, more, look, path }) => (
             <li key={id} className={look && lookOf(look)}>
               {day ? <time dateTime={day}>{shortDay(day, today)}</time> : <span className="story-day">No date</span>}
-              <span>
-                {words}
-                {more && <small>{more}</small>}
-              </span>
+              {path ? (
+                <a href={`#${path}`}>
+                  {words}
+                  {more && <small>{more}</small>}
+                </a>
+              ) : (
+                <span>
+                  {words}
+                  {more && <small>{more}</small>}
+                </span>
+              )}
             </li>
           ))}
         </ol>
@@ -303,24 +306,11 @@ function Opens({ job }: { job: ShownJob }) {
     };
   }, [id]);
   if (!opens) return null;
-  if (!opens.length) return <p className="hint">Nobody opened the links in it yet.</p>;
+  if (!opens.length) return <p className="hint">Nobody opened the links in what you sent yet.</p>;
   return (
     <p>
-      The links in it were opened {opens.length} {opens.length === 1 ? 'time, on' : 'times, last on'} {shortDay(dayOf(opens.at(-1)!), dayOf(new Date()))}.
+      The links in what you sent were opened {opens.length} {opens.length === 1 ? 'time, on' : 'times, last on'} {shortDay(dayOf(opens.at(-1)!), dayOf(new Date()))}.
     </p>
-  );
-}
-
-/** The post as it was saved, since links die. It's long, so it's read once someone opens it. */
-function Post({ job }: { job: string }) {
-  const [post, setPost] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const read = () => void loadPost(job).then(setPost, (failure: Error) => setError(failure.message));
-  return (
-    <details className="job-text saved-post" onToggle={(event) => event.currentTarget.open && post === null && read()}>
-      <summary>The post</summary>
-      {error ? <p className="error">{error}</p> : post === null ? <p className="hint">Loading…</p> : post ? <div className="job-post" tabIndex={0}>{post}</div> : <p className="hint">Its text wasn't saved.</p>}
-    </details>
   );
 }
 

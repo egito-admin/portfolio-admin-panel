@@ -5,9 +5,9 @@ import { canAttach, copyName, isBase, likelyFirst, names, onlyCopied, slotOf } f
 const cv = (more: Partial<CvDocument> = {}) => ({ id: 'one', kind: 'cv', purpose: 'cv', isText: false, name: 'Writer CV', job: null, frozenAt: null, sitePath: null, copiedFrom: null, isTemplate: false, status: 'active', ...more }) as CvDocument;
 
 describe('attaching a document to a job', () => {
-  it('only goes with a job that can still change', () => {
+  it('goes with a job until it is over, and with one that was sent at any time', () => {
     expect(['new', 'ready', 'skipped', 'expired'].map((status) => canAttach({ is_applied: false, status }))).toEqual([true, true, false, false]);
-    expect(canAttach({ is_applied: true, status: 'waiting' })).toBe(false);
+    expect(canAttach({ is_applied: true, status: 'waiting' })).toBe(true);
   });
 
   it('is one of the four things a job has', () => {

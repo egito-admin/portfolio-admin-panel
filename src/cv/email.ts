@@ -34,6 +34,9 @@ const HEAD = FIELDS.map((name) => `${name}: \n`).join('');
 export const withHead = (text: string) => (emailOf(text) ? text : `${HEAD}\n${text}`);
 export const BLANK_EMAIL = `${HEAD}\nHi team,\n\n\n\nBest regards,\nRoger Egito\n`;
 
+/** A direct message has none of those lines. */
+export const BLANK_MESSAGE = 'Hi ';
+
 /** The edit that gives a line on top another value. A line that isn't there yet goes after the others. */
 export function fieldEdit(text: string, field: Field, value: string): { from: number; to: number; insert: string } {
   const said = value.replace(/\s*\n\s*/g, ' ');
@@ -177,13 +180,4 @@ export function plainBody(body: string): string {
     .map((line) => write(line, 0, line.length, piecesIn(line)))
     .join('\n')
     .trim();
-}
-
-/** Opens a new email in the computer's mail app with everything but the text, which a link can only give without its look. */
-export function mailLink({ fields }: Email): string {
-  const more = [
-    ['cc', addressesIn(fields.Cc).join(',')],
-    ['subject', fields.Subject?.trim()],
-  ].flatMap(([name, value]) => (value ? [`${name}=${encodeURIComponent(value)}`] : []));
-  return `mailto:${addressesIn(fields.To).map(encodeURIComponent).join(',').replaceAll('%40', '@')}${more.length ? `?${more.join('&')}` : ''}`;
 }

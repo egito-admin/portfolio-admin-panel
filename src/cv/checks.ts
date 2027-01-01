@@ -117,6 +117,11 @@ export function checkText({ content, rules }: { content: string; rules: Rules })
 /** What's still to be filled in, like [Company]. A link has its address right after. */
 const LEFT = /\[[^\]\n]+\](?!\()|\bTODO\b|\bX{3,}\b/;
 
+const leftIn = (lines: { text: string; line: number }[]) => check('left', 'warn', 'Nothing is left to fill in', lines.flatMap(({ text, line }) => (LEFT.exec(text) ? [{ message: LEFT.exec(text)![0], line }] : [])));
+
+/** What a direct message has to pass. */
+export const checkMessage = (of: { content: string; rules: Rules }): Check[] => [...checkText(of), leftIn(linesOf(of.content))];
+
 /** What an email has to pass. Its lines are counted from the start of what it says. `hasFile` tells whether an attachment is still there. */
 export function checkEmail({ content, rules, hasFile }: { content: string; rules: Rules; hasFile: (id: string) => boolean }): Check[] {
   const { fields, body } = emailOf(content) ?? ({ fields: {}, body: content } satisfies Partial<Email>);
@@ -131,7 +136,7 @@ export function checkEmail({ content, rules, hasFile }: { content: string; rules
     check('addresses', 'block', 'Every address is a real one', addresses.filter((address) => !isAddress(address)).map((message) => ({ message }))),
     check('files', 'block', 'Every attachment is in the library', files.filter(({ id }) => !hasFile(id)).map(({ name }) => ({ message: `${name} was deleted.` }))),
     check('promise', 'warn', "What it says is attached is there", promise && !files.length ? [{ message: 'It mentions an attachment, and has none.', line: promise.line }] : []),
-    check('left', 'warn', 'Nothing is left to fill in', lines.flatMap(({ text, line }) => (LEFT.exec(text) ? [{ message: LEFT.exec(text)![0], line }] : []))),
+    leftIn(lines),
     check('links', 'block', 'Every link is a real address', linksIn(lines)),
     ...checkWords(lines, paragraphsOf(lines), `${fields.Subject ?? ''} ${body}`.replace(/\s+/g, ' '), rules, (text) => LONG_DASH.test(text)),
   ];

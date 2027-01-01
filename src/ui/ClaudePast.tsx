@@ -3,6 +3,7 @@
  * of the context. The newest is over the text itself (ClaudeAnswer.tsx), and closing that one leaves it here.
  */
 import { useEffect, useState } from 'react';
+import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { loadPast, useTalk } from '../claude.ts';
 import { countDone, isAnswered, type ClaudeRequest, type Subject } from '../content/claude.ts';
 import { versionTime } from '../content/time.ts';
@@ -11,13 +12,15 @@ import { useWho } from '../useWho.ts';
 import { ClaudeIcon } from './ClaudeIcon.tsx';
 import { Modal } from './Modal.tsx';
 import { OutcomeTag } from './OutcomeTag.tsx';
+import { Icon } from './Sidebar.tsx';
 import { useRequestPath } from './useChangesPath.ts';
 
-export function PastButton({ subject, name }: { subject: Subject; /** What it's about, like "Designer CV". */ name?: string }) {
+export function PastButton({ subject, name, icon }: { subject: Subject; /** What it's about, like "Designer CV". */ name?: string; /** Makes it as big as the buttons it's with. */ icon?: IconDefinition }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <button type="button" className="small ghost" title="Everything you asked Claude about this, and what it said" onClick={() => setIsOpen(true)}>
+      <button type="button" className={icon ? 'ghost with-icon' : 'small ghost'} title="Everything you asked Claude about this, and what it said" onClick={() => setIsOpen(true)}>
+        {icon && <Icon of={icon} />}
         Past messages
       </button>
       {isOpen && <Past subject={subject} name={name} onClose={() => setIsOpen(false)} />}

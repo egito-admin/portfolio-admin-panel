@@ -15,7 +15,8 @@ import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { orderBy } from '../content/order.ts';
 import { ago, madeOn } from '../content/time.ts';
 import { loadCategories, type Category } from '../cv/api.ts';
-import { keepMiss, markApplied, rejectJob, setCategory, setFavorite, takeBack } from '../jobs/api.ts';
+import { keepMiss, rejectJob, setCategory, setFavorite, takeBack } from '../jobs/api.ts';
+import { loadGoing, sendJob } from '../jobs/tracker.ts';
 import { DAYS, editedLater, FITS, NO_FILTERS, NOT_RATED, passes, pileOf, rolesOf, sourcesOf, type JobFilters, type Pile } from '../jobs/filters.ts';
 import { ASK, MOST } from '../jobs/draft.ts';
 import { isByFilter, type ShownJob } from '../jobs/proposals.ts';
@@ -138,7 +139,7 @@ export function JobPiles({ list: { jobs, error: failure, read }, asked }: { list
   };
   const applied = async (job: Job) => {
     const yes = await confirm({ title: 'Did you send this application?', body: <p>{job.title} at {job.company} goes to Applications under your name, from today. It can't go back to New.</p>, action: 'I sent it' });
-    if (yes) await act(job, () => markApplied(job));
+    if (yes) await act(job, async () => sendJob(job, await loadGoing(job)));
   };
   const reject = (job: Job) => (setOpened(null), setRejecting(job));
   const putBack = (job: Job) => void act(job, () => takeBack(job));

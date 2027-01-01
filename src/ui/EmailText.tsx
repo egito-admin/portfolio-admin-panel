@@ -1,7 +1,7 @@
 /**
- * An email as it will look in Outlook: who it's to, its subject and what's attached in fields of their own, and
- * under them what it says, on the white page it will be read on. All of it is one text that everyone types in at
- * once (cv/email.ts).
+ * An email as it will look in Outlook, or a direct message as the plain text it is. An email has who it's to, its
+ * subject and what's attached in fields of their own, and under them what it says, on the white page it will be read
+ * on. All of it is one text that everyone types in at once (cv/email.ts).
  */
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
@@ -45,13 +45,15 @@ interface Props {
   onPointer: (position: number) => void;
   onOpenComment: (id: string) => void;
   readOnly: boolean;
+  /** Only words, with no fields on top and no look. */
+  isPlain?: boolean;
 }
 
-export function EmailText({ cv, editor, value, onChange, live, documents, comments, onComment, onPointer, onOpenComment, readOnly }: Props) {
+export function EmailText({ cv, editor, value, onChange, live, documents, comments, onComment, onPointer, onOpenComment, readOnly, isPlain = false }: Props) {
   const latest = useRef({ onComment, onOpenComment, onSelect: comments.onSelect });
   latest.current = { onComment, onOpenComment, onSelect: comments.onSelect };
   // Made once, like the editor itself.
-  const [extensions] = useState(() => [live, cursors, commentMarks((id) => latest.current.onOpenComment(id), () => latest.current.onComment(), () => latest.current.onSelect()), SEARCH, emailLook]);
+  const [extensions] = useState(() => [live, cursors, commentMarks((id) => latest.current.onOpenComment(id), () => latest.current.onComment(), () => latest.current.onSelect()), SEARCH, ...(isPlain ? [] : [emailLook])]);
   const email = useMemo(() => emailOf(value), [value]);
   const set = (field: Field, words: string) => {
     const view = editor.current!.view()!;
@@ -71,12 +73,13 @@ export function EmailText({ cv, editor, value, onChange, live, documents, commen
     <div className="mail">
       <div className="toolbar" role="toolbar" aria-label="Formatting">
         {!readOnly &&
+          !isPlain &&
           TOOLS.map(({ label, name, title, run }) => (
             <button key={name} type="button" aria-label={name} title={title} onClick={() => editor.current!.run(run)}>
               {label}
             </button>
           ))}
-        <span className="toolbar-gap" />
+        {!isPlain && <span className="toolbar-gap" />}
         <button type="button" title="Find and replace (Ctrl+F)" onClick={() => editor.current!.run(openSearchPanel)}>
           Find
         </button>
@@ -92,10 +95,10 @@ export function EmailText({ cv, editor, value, onChange, live, documents, commen
             {line('Subject', 'What it is about')}
             <Attachments job={cv.job} files={attachedIn(email.fields.Attachments)} documents={documents} onChange={readOnly ? undefined : (files) => set('Attachments', attachedLine(files))} />
           </div>
-        ) : (
+        ) : isPlain ? null : (
           <p className="notice-bar">This text doesn't start with who it's to and its subject, so there are no fields for them.</p>
         )}
-        <CodeEditor ref={editor} value={value} onChange={onChange} problems={[]} onPointer={(_line, position) => onPointer(position)} language={extensions} live isProse label="What the email says" readOnly={readOnly} keys={[{ key: 'Mod-Alt-m', run: () => (latest.current.onComment(), true) }]} />
+        <CodeEditor ref={editor} value={value} onChange={onChange} problems={[]} onPointer={(_line, position) => onPointer(position)} language={extensions} live isProse label={isPlain ? 'What the message says' : 'What the email says'} readOnly={readOnly} keys={[{ key: 'Mod-Alt-m', run: () => (latest.current.onComment(), true) }]} />
       </div>
     </div>
   );

@@ -209,9 +209,6 @@ export async function rejectJob({ id, status }: Job, why: string): Promise<void>
 export async function takeBack({ id, status }: Job): Promise<void> {
   fail('Putting the job back', (await supabase.rpc('job_set_status', { job: id, status: 'new', seen: status })).error);
 }
-export async function markApplied({ id }: Job): Promise<void> {
-  fail('Marking it as applied', (await supabase.rpc('job_send', { job: id })).error);
-}
 /** Null takes it out of its category. */
 export async function setCategory({ id }: Job, category: string | null): Promise<void> {
   fail('Saving the category', (await supabase.from('jobs').update({ category_id: category }).eq('id', id)).error);

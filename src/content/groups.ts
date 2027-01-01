@@ -128,7 +128,7 @@ export const editCards = (edits: CvEdit[], claudeOn: (card: string) => Action[] 
     return {
       id: editCard(id),
       label: name,
-      what: kind === 'layout' ? 'Layout' : { cv: 'CV', letter: 'Cover letter', email: 'Email' }[purpose],
+      what: kind === 'layout' ? 'Layout' : { cv: 'CV', letter: 'Cover letter', email: 'Email', dm: 'Direct message' }[purpose],
       changes: [{ path: `cvs/${id}`, kind: 'text', content: null, baseSha: null, updatedBy, updatedAt, throughClaude, readyAt, readyBy, approvedAt, approvedBy, goingLiveAt, reviewNote, notedBy, notedAt }],
       files: editFiles(edit, claude),
       claude,

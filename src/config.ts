@@ -8,6 +8,8 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_yc_P_DGrjXtPmz3pmp1-fQ_2
 
 /** The connector people add to their Claude account: the career function in egito-backend. */
 export const CONNECTOR_NAME = 'Portfolio Context';
+/** Claude's own connector for Outlook. */
+export const OUTLOOK_NAME = 'Microsoft 365';
 export const CONNECTOR_URL = `${SUPABASE_URL}/functions/v1/career`;
 /** The app Supabase knows Claude as (Authentication, OAuth Apps in its dashboard). Public, like every ID here: it has no secret. */
 export const CLAUDE_CLIENT_ID = 'c4bb061e-3bd6-4308-9d10-facaf36dfaeb';

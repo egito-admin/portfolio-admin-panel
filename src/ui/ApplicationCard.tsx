@@ -69,7 +69,7 @@ export function ApplicationCard({ application }: { application: Application }) {
   const all: ReactNode = (
     <>
       {ask && <JobAsk request={ask} now={now} isOnCard={!isWide} onDone={lookAtJobs} />}
-      <JobDrafts job={job} work={application} onChanged={lookAtJobs} isCard keeping={ready && !stale ? { kept, onKeep } : undefined} />
+      <JobDrafts job={job} work={application} onChanged={lookAtJobs} keeping={ready && !stale ? { kept, onKeep } : undefined} />
     </>
   );
   const actions: ReactNode = (

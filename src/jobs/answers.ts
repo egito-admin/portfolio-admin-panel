@@ -35,6 +35,14 @@ export async function loadAnswer(id: string): Promise<Pick<Answer, 'id' | 'answe
   return data;
 }
 
+/** What these ask, by their ids. */
+export async function loadQuestions(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const { data, error } = await supabase.from('job_answers').select('id, question').in('id', ids);
+  if (error) throw new ApiError(`Reading the questions: ${error.message}`);
+  return new Map((data ?? []).map(({ id, question }) => [id, question]));
+}
+
 /** Puts back what it said before Claude. */
 export const restoreAnswer = (answer: Pick<Answer, 'id' | 'version'>, text: string) => change(answer, { answer: text });
 

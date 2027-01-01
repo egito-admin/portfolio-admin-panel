@@ -92,7 +92,7 @@ export function CvEditor({ id, at }: { id: string; at: string | null }) {
   }
   // Opened anew once it's sent or restored, since that changes what can be done with it.
   const key = `${cv.id}-${cv.purpose}-${cv.frozenAt}-${cv.status === 'trashed'}`;
-  if (cv.purpose === 'email') return <EmailEditor key={key} cv={cv} documents={library.documents} library={library} />;
+  if (cv.purpose === 'email' || cv.purpose === 'dm') return <EmailEditor key={key} cv={cv} documents={library.documents} library={library} />;
   return <Editing key={key} cv={cv} at={at} documents={library.documents} library={library} />;
 }
 

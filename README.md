@@ -126,7 +126,7 @@ the ones of Documents, and the other filters are in `src/jobs/filters.ts`. Rejec
 can come back.
 
 "Add job" (`src/ui/JobForm.tsx`) takes the facts by hand, or a link, a text or a screenshot of the post for
-Claude to read. Its boxes ask Claude to rate the job and to draft a CV, a letter or an email for it, tied to the
+Claude to read. Its boxes ask Claude to rate the job and to draft a CV, a letter, an email, a direct message or the form's answers for it, tied to the
 job. "Edit" in a job's window works the same way. A reason written with an edit by hand is kept
 (`job_reasons` in egito-backend) and changes nothing by itself: Claude proposes rules from the reasons, and a
 rule counts once it's approved in Changes.
@@ -138,7 +138,8 @@ order, and a `⋯` menu with the rest (`src/ui/ListTools.tsx`). Each filter that
 A job is an application from when its drafts are ready, and moves to the Applications view
 (`src/ui/JobTracker.tsx`): what to do next on top, then all of them as a list or a board. The stages are in
 `src/jobs/stages.ts`, and what's due and what happened are worked out in `src/jobs/track.ts`. An application
-has a window of its own (`src/ui/JobWindow.tsx`), with who to write to and what to tell them. Nothing is sent
+has a window of its own (`src/ui/JobWindow.tsx`), with who to write to and what to tell them. A line of its history about
+a changed text opens the text before and after (`src/jobs/changes.ts`, `src/ui/JobChangePage.tsx`). Nothing is sent
 from there: a person copies the message. The Owner also sees who helped and marks who was paid
 (`src/ui/JobPay.tsx`), and a helper only sees their own part. `src/ui/JobImport.tsx` brings in the old
 spreadsheet, which `src/jobs/sheet.ts` reads in the browser.
@@ -245,35 +246,41 @@ A change can also be asked for in any chat with Claude, with nothing pressed her
 - **An application** is one card in review (`src/ui/ApplicationCard.tsx`), with Claude's whole answer, the
   conversation, and what it changed in the CV, the letter and the email, before and after, each with its own
   Revert (`src/ui/JobSteps.tsx`). The answers are one line there, with a button to their own tab. It's there while something of Claude's waits for a yes, or it asked something. Its
-  window on the Jobs page has the same parts and reads the same data (`src/jobs/application.ts`).
+  window on the Jobs page reads the same data (`src/jobs/application.ts`), and has the changes in its history.
 - **"Ask Claude to adjust"** on an answer (`src/ui/JobAsk.tsx`) makes a request that can only save that one, which
   the database holds it to (`job_ask_answer` in egito-backend).
 - **Edits by hand** to an answer, a CV or a letter show beside Claude's, with who made them, when, and the text
   before and after. When an Admin made them, "Does it still sound like Roger?" asks their Claude, which only
   answers and changes nothing (`VoiceCheck` in `src/ui/JobAsk.tsx`).
-- **A job's drafts** (`src/ui/JobDrafts.tsx`) are on its card and in its window: the CV and the letter, a
-  link to the form, and the answers. The questions Claude couldn't answer come first. `applyAt` in `src/jobs/search.ts` knows where each job board has its
+- **A job's drafts** are on its card (`src/ui/JobDrafts.tsx`) and in its window, which has a button for each
+  document on top (`src/ui/JobPapers.tsx`), then the link to the form (`src/ui/JobApply.tsx`), the post and the
+  answers. The questions Claude couldn't answer come first. `applyAt` in `src/jobs/search.ts` knows where each job board has its
   form. For any other site, the link opens the post.
-- **Attaching a document** (`src/ui/AttachDocument.tsx`, `src/jobs/attach.ts`) puts a CV, a letter or an email of
-  the library with a job, from the job's window, the document's editor or its menu in the library. One that's on the
-  site, was sent or belongs to another job goes as a copy. Attaching the document itself takes its card off the
+- **Attaching a document** (`src/ui/AttachDocument.tsx`, `src/jobs/attach.ts`) puts a document of
+  the library with a job, or one that's written or pasted there. It's in the job's window, the document's editor and
+  its menu in the library. Anything can still go with a job that was sent, with the day it was sent on, which is where
+  it shows in the history. One that's on the
+  site or belongs to another job goes as a copy, and so does one that was sent, when the job wasn't. Attaching the document itself takes its card off the
   Changes page, and the form says so. "Take off" leaves it in the library.
 - **Filling in a form** is done by hand. The job's window has a button that copies each answer
-  (`src/ui/CopyButton.tsx`), the PDFs and the letter's words (`src/cv/ready.ts`), and what every form asks
+  (`src/ui/CopyButton.tsx`), a menu for the PDFs and the letter's words (`src/cv/ready.ts`), and what every form asks
   for, like an email and a phone number (`src/ui/FormDetails.tsx`). Those are kept in the database, never here.
 
 Commits name the person Claude worked for. Claude is never an author of one, or named in it.
 
 What Claude may do is held by the database and the `career` function in egito-backend.
 
-## Emails and form answers
+## Emails, direct messages and form answers
 
-Both are documents too, with their own tabs in Documents and buttons to and from their job.
+They are documents too, with their own tabs in Documents and buttons to and from their job.
 
 - **An email** (`src/ui/EmailEditor.tsx`) is text with a few lines on top: To, Cc, Subject and Attachments
   (`src/cv/email.ts`). It's typed as it will look. "Copy for Outlook" copies it with its look
-  (`src/cv/emailLook.ts`), and "New email in Outlook" opens one with the addresses and the subject. An
-  attachment is another document of the library, and downloads as a PDF from there. Nothing is sent from the panel.
+  (`src/cv/emailLook.ts`), and "New email in Outlook" has the Owner's Claude put it in Outlook as a
+  draft (`src/ui/OutlookDraft.tsx`). Claude's Outlook connector can't attach files, so the PDFs are downloaded there
+  and added by hand. An attachment is another document of the library. Nothing is sent from the panel.
+- **A direct message** is for LinkedIn or Reddit, in the same editor, as plain text. What was said before it is one
+  text beside it (`src/ui/Conversation.tsx`), which Claude reads to write the answer. A job can have several.
 - **Form answers** (`src/ui/AnswersPage.tsx`) are by job, with one question per row. Each opens in an editor
   with the same live typing, comments and history as the rest (`src/ui/AnswerEditor.tsx`).
 

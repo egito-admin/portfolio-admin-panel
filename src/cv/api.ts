@@ -32,14 +32,15 @@ export interface Category {
   siteRole: string | null;
 }
 
-export type Purpose = 'cv' | 'letter' | 'email';
+/** A `dm` is a direct message, for LinkedIn or Reddit. */
+export type Purpose = 'cv' | 'letter' | 'email' | 'dm';
 
 export interface CvDocument {
   id: string;
   kind: 'cv' | 'layout';
   /** What it's for, a layout too. A letter only takes a layout made for letters. */
   purpose: Purpose;
-  /** Only words: an email, or a letter for a form. No Typst code, layout or page. */
+  /** Only words: an email, a direct message, or a letter for a form. No Typst code, layout or page. */
   isText: boolean;
   name: string;
   /** Null for one in no folder, like every layout. */
@@ -53,6 +54,8 @@ export interface CvDocument {
   tags: string[];
   isTemplate: boolean;
   content: string;
+  /** Of a direct message: what was said with that person before it, pasted as one text. */
+  conversation: string;
   version: number;
   /** The version that was published last, on the Changes page. */
   approvedVersion: number;
@@ -95,7 +98,7 @@ export interface CvVersion {
 
 const FILES = 'cv-files';
 const COLUMNS =
-  'id, kind, purpose, is_text, name, folder_id, category_id, tags, is_template, content, version, approved_version, layout_id, copied_from, copied_version, status, site_path, site_version, site_layout_id, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, frozen_role, sent_to, created_by, created_at, updated_by, updated_at';
+  'id, kind, purpose, is_text, name, folder_id, category_id, tags, is_template, content, conversation, version, approved_version, layout_id, copied_from, copied_version, status, site_path, site_version, site_layout_id, site_layout_version, frozen_at, frozen_layout, frozen_layout_version, frozen_role, sent_to, created_by, created_at, updated_by, updated_at';
 
 const fail = (what: string, error: { message: string } | null) => {
   if (error) throw new ApiError(`${what}: ${error.message}`);
@@ -126,6 +129,7 @@ const asDocument = (row: Record<string, unknown>, { categories, jobs }: Around) 
     tags: row.tags,
     isTemplate: row.is_template,
     content: row.content,
+    conversation: row.conversation ?? '',
     version: row.version,
     approvedVersion: row.approved_version,
     layoutId: row.layout_id,
@@ -172,12 +176,13 @@ export interface NewCv {
   layoutId?: string | null;
   copiedFrom?: string | null;
   copiedVersion?: number | null;
+  conversation?: string;
 }
 
 export async function createCv(cv: NewCv): Promise<CvDocument> {
   const { data, error } = await supabase
     .from('cv_documents')
-    .insert({ kind: cv.kind, purpose: cv.purpose, is_text: cv.isText ?? false, name: cv.name, content: cv.content, folder_id: cv.folderId ?? null, category_id: cv.categoryId ?? null, tags: cv.tags ?? [], layout_id: cv.layoutId ?? null, copied_from: cv.copiedFrom ?? null, copied_version: cv.copiedVersion ?? null })
+    .insert({ kind: cv.kind, purpose: cv.purpose, is_text: cv.isText ?? false, name: cv.name, content: cv.content, ...(cv.conversation && { conversation: cv.conversation }), folder_id: cv.folderId ?? null, category_id: cv.categoryId ?? null, tags: cv.tags ?? [], layout_id: cv.layoutId ?? null, copied_from: cv.copiedFrom ?? null, copied_version: cv.copiedVersion ?? null })
     .select(COLUMNS)
     .single();
   fail(`Adding ${cv.name}`, error);
@@ -198,6 +203,12 @@ export async function changeCv(id: string, details: Details): Promise<void> {
 export async function letterToEmail(id: string): Promise<void> {
   const { error } = await supabase.rpc('cv_to_email', { doc: id });
   fail('Turning it into an email', error);
+}
+
+/** Writes down what was said with someone. `was` is what it said when they started, so nobody saves over someone else's words. */
+export async function saveConversation(id: string, words: string, was: string): Promise<void> {
+  const { error } = await supabase.rpc('cv_set_conversation', { doc: id, words, was });
+  if (error) throw new ApiError(error.message);
 }
 
 /** Copies a CV or a layout as it is now, with its files. */

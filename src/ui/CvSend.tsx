@@ -4,7 +4,7 @@
  * stays that PDF whatever happens to the CV later. Locking it as sent keeps the PDF an
  * employer got, and it never changes again. A letter that's only text has no PDF to keep. Both need every check that blocks to pass.
  */
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { cvFile, cvLabel, cvTitle, cvVersions, putCv, readCvs } from '../content/cvs.ts';
 import { CVS_PATH } from '../content/paths.ts';
 import { freezeCv, keepPackage, keepPdf, labelVersion, loadCv, putOnSite, sentSource, type CvDocument } from '../cv/api.ts';
@@ -13,6 +13,9 @@ import type { Source } from '../cv/files.ts';
 import { nounOf } from '../cv/library.ts';
 import { onSite, pinned } from '../cv/site.ts';
 import { buildPdf } from '../cv/typst.ts';
+import { canBeSentApart, markDocumentSent, slotOf } from '../jobs/attach.ts';
+import { loadJobs, type Now } from '../jobs/proposals.ts';
+import { dayOf } from '../jobs/track.ts';
 import { useWorkspace } from '../workspace.tsx';
 import { Modal } from './Modal.tsx';
 
@@ -156,6 +159,23 @@ export function MarkSent(props: Omit<Props, 'source'> & { source: Source | null 
   const { cv, source, checks, onDone, onClose } = props;
   const noun = nounOf(cv);
   const [recipient, setRecipient] = useState('');
+  const today = dayOf(new Date());
+  const [day, setDay] = useState(today);
+  /** Its job, when it goes there on a day of its own. Undefined until that's known. */
+  const [job, setJob] = useState<Now | null | undefined>(cv.job ? undefined : null);
+  const [error, setError] = useState<string | null>(null);
+  const { job: id } = cv;
+  const slot = slotOf(cv);
+  useEffect(() => {
+    if (!id) return;
+    loadJobs([id]).then(
+      (jobs) => {
+        const found = jobs.get(id);
+        setJob(found && canBeSentApart(found, slot) ? found : null);
+      },
+      (failure: Error) => setError(failure.message),
+    );
+  }, [id, slot]);
 
   const submit = async () => {
     const version = await settle(props);
@@ -164,19 +184,31 @@ export function MarkSent(props: Omit<Props, 'source'> & { source: Source | null 
       const { packages } = await buildPdf(source);
       for (const [name, bytes] of packages) await keepPackage(cv.id, name, bytes);
     }
-    await freezeCv(cv.id, version, recipient);
+    if (job) await markDocumentSent(cv.id, day);
+    else await freezeCv(cv.id, version, recipient);
     // Built from what was frozen, so the kept PDF is always the kept text.
     if (source) await keepPdf(cv.id, 'sent', (await buildPdf(await sentSource((await loadCv(cv.id))!))).pdf);
-    onDone(`Locked as sent${recipient.trim() ? ` to ${recipient.trim()}` : ''}. To reuse it, make a copy.`);
+    onDone(job ? `Locked as sent to ${job.company}. It's in what happened with that job.` : `Locked as sent${recipient.trim() ? ` to ${recipient.trim()}` : ''}. To reuse it, make a copy.`);
   };
 
   return (
-    <SendForm title="Lock as sent" action="Lock it" ready checks={checks} submit={submit} onClose={onClose}>
-      <p>For a {noun} you already sent to a company. It writes down who got it and keeps {source ? 'the text, the layout, the files and the PDF as they are' : 'the text as it is'} now, so you can always see what that company has. It doesn't send anything, and it can't be undone. To change the {noun} later, make a copy.</p>
-      <label className="field">
-        <span>Who got it</span>
-        <input autoFocus value={recipient} onChange={(event) => setRecipient(event.target.value)} maxLength={200} placeholder="Company, job title" />
-      </label>
+    <SendForm title="Lock as sent" action="Lock it" ready={job !== undefined} checks={checks} submit={submit} onClose={onClose}>
+      <p>For when you already sent this {noun}. It writes down who got it and keeps {source ? 'the text, the layout, the files and the PDF as they are' : 'the text as it is'} now, so you can always see what they have. It doesn't send anything, and it can't be undone. To change the {noun} later, make a copy.</p>
+      {error && <p className="error">{error}</p>}
+      {job ? (
+        <>
+          <label className="field">
+            <span>Sent on</span>
+            <input type="date" autoFocus required max={today} value={day} onChange={(event) => setDay(event.target.value)} />
+          </label>
+          {!job.is_applied && cv.purpose === 'email' && <p className="hint">If this email was the application itself, press "I sent it" on the job instead. That locks the email too.</p>}
+        </>
+      ) : (
+        <label className="field">
+          <span>Who got it</span>
+          <input autoFocus value={recipient} onChange={(event) => setRecipient(event.target.value)} maxLength={200} placeholder="Company, job title" />
+        </label>
+      )}
     </SendForm>
   );
 }
